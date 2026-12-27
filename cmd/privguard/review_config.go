@@ -46,14 +46,25 @@ func (c reviewConfig) check() error {
 	return nil
 }
 
-// mayReview is the reason why content of the repository must not be given to
-// the command of [review], or nil.
-func (s settings) mayReview() error {
+// namesState is the reason why the repository has no review state of its own,
+// or nil.
+func (s settings) namesState() error {
 	switch {
 	case s.Name == "":
 		return errors.New("no [[repo]] of config.toml names this repository")
 	case s.sharedName: // both would use one state file
 		return errors.New("config.toml has two [[repo]] with the same name")
+	}
+	return nil
+}
+
+// mayReview is the reason why content of the repository must not be given to
+// the command of [review], or nil.
+func (s settings) mayReview() error {
+	if err := s.namesState(); err != nil {
+		return err
+	}
+	switch {
 	case s.Visibility == private && (s.Review == nil || !*s.Review):
 		return errors.New("the repository is private and its [[repo]] does not say review = true")
 	case s.Review != nil && !*s.Review:

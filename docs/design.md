@@ -22,6 +22,7 @@ It runs only when it is called, and a private repository has to allow it.
 | `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
+| `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -332,10 +333,20 @@ at HEAD. It is then removed, with one notice that the history still holds it. On
 in a commit message stays, and so does one in a file that has become binary or
 too large. Without new content the command is not started.
 
+`review dismiss` moves findings, named by their ID, from the open ones to the
+dismissed ones. From then on the model may name such a line again, with `--full`
+too: it is not stored, not printed and does not change the exit code. Since the
+ID is made of the path and the line, this holds after the line moved, and a line
+with other content is a new finding. So is the same line in another file. A
+dismissal is not undone by the line leaving HEAD. An ID that is dismissed already
+may be given again. With an ID that is neither open nor dismissed the exit code
+is 2 and nothing is changed. It starts no command and needs no `[review]`; the
+repository has to be named by one `[[repo]]`.
+
 ### State
 
     review/key           # 32 random bytes, made at the first review
-    review/<name>.json   # the position and the findings of a repository
+    review/<name>.json   # the position, findings and dismissed IDs of a repository
     review/<name>.lock   # held while a review of it runs; a second one is exit 2
 
 The directory has mode 0700, the files 0600; the state is written to a temporary
@@ -343,14 +354,17 @@ file that is then renamed, after each batch that succeeded. So a failed batch is
 given again by the next run, and a run that reached the limit is continued.
 `--full` starts over with the whole tree at HEAD and keeps the findings.
 
-A finding is stored as its ID, file, line, commit and code, never with the text.
+A finding is stored as its ID, file, line, commit and code, never with the text;
+a dismissed one as its ID only.
 A file name that is not UTF-8 or starts with a quote is stored quoted, with
 escapes for the other bytes, so that JSON can hold every name git allows.
 The ID is the first 8 hexadecimal digits of the HMAC-SHA256 of the path and the
 line. It does not depend on the line number or the code, so a line that moves or
 is given another reason stays the same finding; equal lines of one file, and equal
-lines of commit messages, are one. A state with findings and no key, a damaged
-state and one of an unknown version are exit 2; no new key is made then.
+lines of commit messages, are one. A state with open or dismissed findings and
+no key, a damaged state and one of an unknown version are
+exit 2; no new key is made then. A privguard without `review dismiss` calls a
+state with dismissed IDs damaged: upgrade first.
 
 ### Material
 

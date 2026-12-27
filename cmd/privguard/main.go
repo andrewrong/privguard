@@ -9,6 +9,7 @@
 //	                                               configured command prints
 //	privguard review [--home dir] [--full] [dir]   give new commits to a
 //	                                               configured model command
+//	privguard review dismiss [--home dir] <id>...  do not report these again
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
 // 3: the model gave no usable answer; 4: not everything was read. Output names
@@ -36,7 +37,8 @@ const usage = `usage:
   privguard check-push [--home dir] [remote url] < pre-push lines
   privguard fake --seed N [--keep field]... <file|->
   privguard vault refresh [--home dir] <name>
-  privguard review [--home dir] [--full] [dir]`
+  privguard review [--home dir] [--full] [dir]
+  privguard review dismiss [--home dir] <id>...`
 
 const (
 	exitClean   = 0

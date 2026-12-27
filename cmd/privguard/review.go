@@ -23,6 +23,9 @@ const (
 // review runs "review": it gives the new committed content of a repository to
 // the command of [review].
 func (a app) review(ctx context.Context, args []string) int {
+	if len(args) > 0 && args[0] == "dismiss" {
+		return a.dismiss(ctx, args[1:])
+	}
 	flags := flag.NewFlagSet("review", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	home := flags.String("home", "", "config directory")

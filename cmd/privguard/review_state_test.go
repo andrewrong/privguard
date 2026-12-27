@@ -57,7 +57,7 @@ func TestReviewRefusesDamagedState(t *testing.T) {
 		"empty":         "",
 		"cut short":     good[:len(good)/2],
 		"later version": strings.Replace(good, `"version": 1`, `"version": 2`, 1),
-		"later member":  strings.Replace(good, `"version": 1`, `"version": 1, "dismissed": []`, 1),
+		"later member":  strings.Replace(good, `"version": 1`, `"version": 1, "later": []`, 1),
 		"unknown code":  strings.Replace(good, `"other"`, `"zqsecret"`, 1),
 		"no line":       strings.Replace(good, `"line": 1`, `"line": 0`, 1),
 		"broken name":   strings.Replace(good, `"a.txt"`, `"\"a.txt"`, 1),

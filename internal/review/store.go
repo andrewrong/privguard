@@ -27,6 +27,8 @@ type state struct {
 	Version  int       `json:"version"`
 	Position Position  `json:"position"`
 	Findings []Finding `json:"findings"`
+	// Dismissed are the IDs of the findings the owner has dealt with.
+	Dismissed []string `json:"dismissed,omitzero"`
 }
 
 // store keeps the state of one repository in the config directory.
@@ -67,7 +69,8 @@ func openStore(home, name string) (*store, error) {
 	return s, nil
 }
 
-// openKey is the key in dir. It makes one only when no state holds an ID.
+// openKey is the key in dir. It makes one only when no state holds an ID, a
+// dismissed one included.
 func openKey(dir string) ([]byte, error) {
 	file := filepath.Join(dir, "key")
 	key, err := homefile.ReadKey(file)
@@ -85,7 +88,7 @@ func openKey(dir string) ([]byte, error) {
 		if !strings.HasSuffix(f.Name(), stateSuffix) {
 			continue
 		}
-		if s, err := readState(filepath.Join(dir, f.Name())); err != nil || len(s.Findings) > 0 {
+		if s, err := readState(filepath.Join(dir, f.Name())); err != nil || len(s.Findings)+len(s.Dismissed) > 0 {
 			return nil, errors.New("there are findings but their key is missing: restore review/key")
 		}
 	}
@@ -121,14 +124,18 @@ func readState(file string) (state, error) {
 			return state{}, homefile.ErrDamaged
 		}
 	}
+	if slices.ContainsFunc(s.Dismissed, func(id string) bool { return !idRE.MatchString(id) }) {
+		return state{}, homefile.ErrDamaged
+	}
 	return s, nil
 }
 
-// add remembers what the model named; a line that is known stays as it is.
+// add remembers what the model named; a line that is known stays as it is, and
+// a dismissed one is left out.
 func (s *store) add(found []suspicion) {
 	for _, f := range found {
 		id := lineID(s.key, f.block.path, f.line.raw)
-		if slices.ContainsFunc(s.Findings, func(k Finding) bool { return k.ID == id }) {
+		if slices.Contains(s.Dismissed, id) || slices.ContainsFunc(s.Findings, func(k Finding) bool { return k.ID == id }) {
 			continue
 		}
 		s.Findings = append(s.Findings, Finding{ID: id, File: f.block.Name, Line: f.line.Number, Commit: f.block.Commit, Code: f.code})
