@@ -41,3 +41,7 @@
     exec privguard check-push "$@"
 
 退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。
+
+## License
+
+本项目采用 MIT 许可证，见 [LICENSE](LICENSE)。内嵌的 gitleaks 规则保留其自身的许可证（MIT，Copyright (c) 2019 Zachary Rice），见 [internal/gitleaks/gitleaks-LICENSE.txt](internal/gitleaks/gitleaks-LICENSE.txt)。
