@@ -6,6 +6,7 @@
 // found in its content. The only exemptions are an inline marker whose reason
 // id is registered by the caller (Config.AllowReasons, loaded from
 // .privguard/allow.yaml) and, for secrets, a rule plus a specific fingerprint
-// (Config.Fingerprints). Owner-specific values (user name, host names) are
-// never part of this package; the caller supplies them in Config.
+// (Config.Fingerprints). Nothing exempts a value that Config.Vault finds.
+// Owner-specific values (user name, host names) are never part of this package;
+// the caller supplies them in Config.
 package privguard

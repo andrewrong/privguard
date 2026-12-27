@@ -12,10 +12,12 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/vault"
 )
 
-// The config directory (--home or PRIVGUARD_HOME) holds config.toml and the
-// private words lists words/global.txt and words/<name>.txt.
+// The config directory (--home or PRIVGUARD_HOME) holds config.toml, the
+// private words lists words/global.txt and words/<name>.txt, and the
+// fingerprints under vault/.
 
 const (
 	homeEnv = "PRIVGUARD_HOME"
@@ -24,8 +26,9 @@ const (
 )
 
 type fileConfig struct {
-	Version int          `toml:"version"`
-	Repos   []repoConfig `toml:"repo"`
+	Version int            `toml:"version"`
+	Repos   []repoConfig   `toml:"repo"`
+	Vaults  []vault.Source `toml:"vault"`
 }
 
 type repoConfig struct {
@@ -76,7 +79,7 @@ func loadConfig(home string) (fileConfig, error) {
 			return cfg, fmt.Errorf("config.toml: repo %d needs name (no path separators), path and visibility \"public\" or \"private\"", i+1)
 		}
 	}
-	return cfg, nil
+	return cfg, vault.CheckSources(cfg.Vaults)
 }
 
 // commonDir identifies a repository, the same from any of its worktrees.

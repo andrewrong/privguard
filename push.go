@@ -55,6 +55,8 @@ type PushCheck struct {
 	// Types are extra file types (".py", or a base name) this repository may
 	// add; forbidden types stay forbidden.
 	Types []string
+	// Vault finds real values (see LoadVault); nil finds none.
+	Vault ValueFinder
 	// Warn receives the advisory findings, and the reminder of precise amounts
 	// in test data, each as one text (no values).
 	Warn func(string)
@@ -72,7 +74,7 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	if len(pushed) == 0 {
 		return nil
 	}
-	names, err := New(Config{Literals: c.Terms, NoMarkers: true})
+	names, err := New(Config{Literals: c.Terms, NoMarkers: true, Vault: c.Vault})
 	if err != nil {
 		return err
 	}
@@ -102,7 +104,7 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 		}
 		known[t] = true
 	}
-	cfg := Config{Literals: c.Terms, NoMarkers: c.NoMarkers, Approved: c.Approved}
+	cfg := Config{Literals: c.Terms, NoMarkers: c.NoMarkers, Approved: c.Approved, Vault: c.Vault}
 	if !c.NoMarkers {
 		for _, id := range published {
 			cfg.AllowReasons = append(cfg.AllowReasons, allowReasonsAt(ctx, dir, id)...)

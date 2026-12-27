@@ -3,7 +3,8 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`internal/fake`.
+`internal/fake`; the fingerprints of real values are in `internal/vault`:
+`vault refresh` fills it and every check reads it.
 
 ## Commands
 
@@ -13,6 +14,7 @@ and their loader are in `internal/gitleaks`; the `fake` command is in
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
 | `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
+| `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -30,7 +32,7 @@ pushed to one remote is not judged again when it is pushed to another.
 | --- | --- |
 | 0 | Clean. |
 | 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
-| 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. |
+| 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
 
 A finding names the rule, the commit, the file, the line and the fix. It never
 holds the matched text; a match that is part of a file name is masked in the
@@ -41,7 +43,7 @@ name.
 | Rule | Content |
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
-| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists. |
+| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists, real values of the vault. |
 | P3 files | File type allow list, size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
 
@@ -146,6 +148,119 @@ Messages name fields by path (`$.rows[0].note`), or a byte offset, never a
 value. A key that looks like data or holds a replaced value is named by its
 position: `$.rows[0].<key 2>`.
 
+## Vault
+
+`internal/vault` recognises real values without keeping them. A value is brought
+to one writing, fingerprinted with a secret key and stored; the values a line may
+hold are treated the same way and compared. It has nothing to do with
+`Config.Fingerprints` of the root package, which exempts known findings.
+
+One writing:
+
+- A number loses its currency symbol or code, white space, thousands separators
+  (comma, underscore, apostrophe), sign or parentheses, leading zeros and the
+  trailing zeros of its fraction. `$1,357,924.60`, `-1357924.6` and
+  `(1_357_924.60)` are the same.
+- An id with letters is put in upper case and loses its spaces, hyphens and
+  underscores. An id of digits only is a number.
+- A value needs 6 significant digits: those of a number without the zeros at
+  both ends, or all digits of an id. A shorter value, a name for example, is
+  neither stored nor looked for; the words lists are for those.
+
+What a line may hold: letters and digits written together are never cut, so the
+digits inside a hash are no value, and neither are the parts of a decimal. Up to
+12 neighbouring groups with one separator between them are tried in every
+sequence, because a comma may separate thousands or values: the whole, each
+segment and what is between. `1,234,567` is therefore also compared as
+`234,567`. A value of more than 12 groups is not stored.
+
+The fingerprint is the first 8 bytes of the HMAC-SHA256 of that writing. Files,
+in the config directory:
+
+    vault/key           # 32 random bytes, for every vault of the directory
+    vault/<name>.fp
+
+    privguard-vault 1
+    refreshed 2000-01-01T00:00:00Z
+    fp account 0123456789abcdef
+
+The directory has mode 0700, the files 0600. A write appends to the old content,
+in a temporary file that is then renamed; fingerprints are never removed.
+Writers take turns (a lock on the directory). A key with a wider mode, a damaged
+file, an unknown version, and fingerprints without their key are errors; a new
+key is only made when the directory has no fingerprints. Keep a copy of the key:
+without it the fingerprints are useless.
+
+Not recognised: a rounded value, a point as the thousands separator, a number
+with an exponent, a value split over two lines. A key replaced by another one is
+not noticed: nothing matches any more.
+
+A category is words of lower-case letters and digits joined by `-` or `_`, with
+fewer than 6 digits in all: it is written in clear, so it must not be able to
+hold a value.
+
+### Checks
+
+`scan`, `check-text` and `check-push` look for the values of every `[[vault]]`,
+in every repository, wherever the text rules look: lines, file names, messages,
+names of authors and tags, ref names, standard input. Files whose content the
+other rules do not read (binary, over 1 MiB) are not read for this either. A hit
+is the finding `real-data` (P2; `path-real-data` and so on in a name), once per
+line. It tells the place only: not the value, its category or its vault. Where a
+name is printed, the value in it is masked.
+
+No marker allows it, in a private repository neither: not `gitleaks:allow`, not
+`privguard:allow`, not `privguard:computed`. A number that equals a real one by
+chance has to be changed.
+
+The checks read files only; the command of a `[[vault]]` is run by `vault
+refresh` and nothing else.
+
+| State of a `[[vault]]` | Public or unregistered, and every `scan` | Private |
+| --- | --- | --- |
+| Never refreshed (no fingerprint file) | exit 2 | warning, the other vaults are used |
+| Damaged file or key, key missing | exit 2 | exit 2 |
+| Last refresh over `max_age_days` ago | warning | warning |
+
+Warnings go to standard error, name the vault and change no exit code. Without
+`[[vault]]` nothing under `vault/` is read.
+
+A program that uses the library calls `LoadVault` with the config directory and
+passes the result as `Vault` in `Config`, `PushCheck` or `PublicationCheck`. It
+has to look at `Missing` and `Stale` itself.
+
+Within one check a value is fingerprinted once, also when several vaults hold
+it. After 262,144 different values the memory of them is emptied, to bound it.
+
+`go test . -run '^$' -bench BenchmarkVaultScan` scans about 100,000 generated
+lines, one in four with numbers, with and without 10,000 fingerprints. On an
+Apple M4 Pro: 0.8 s without, 1.3 s with (reading the fingerprints included).
+There is no time limit in the tests.
+
+### Refresh
+
+`vault refresh <name>` runs the command of the `[[vault]]` called `name` and
+adds what it prints to `vault/<name>.fp`. It needs no repository and no words
+list. privguard has no database driver and handles no password: the command
+gets its own (a password file, a keychain, its environment). It is started
+without a shell, in the config directory (a relative path in it starts there),
+with the environment of privguard and no standard input.
+
+Its standard output is one `category<TAB>value` per line, at most 64 MiB. Here a
+category has no `_`. Empty lines are ignored. Its standard error is discarded.
+
+Exit 2, with every file of the vault left as it was, when the command cannot be
+started, ends with another status than 0, runs longer than `timeout_seconds`, is
+still holding its output open a second after it ended, or prints too much; when
+a line has another form (only its number is told); and when no value can be
+stored. At the time limit only the command itself is killed, not what it
+started: a wrapper script should `exec` its program.
+
+Success is one line of counts on standard output: values read, accepted (long
+enough to be stored), new fingerprints, and too short (every value that is not
+accepted, one that is neither a number nor an id included). Nothing the command
+writes is ever repeated.
+
 ## Config directory
 
 Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
@@ -153,6 +268,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     config.toml
     words/global.txt
     words/<name>.txt
+    vault/                          # see Vault
 
 `config.toml`:
 
@@ -168,7 +284,16 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     path = "docs/logo.png"
     sha256 = "<hex digest of the file>"
 
-A missing `config.toml`, a wrong version or an unknown key is exit 2. A
+    [[vault]]
+    name = "example"                # names vault/example.fp; written like a repo name
+    command = ["/path/to/export-values", "--all"]   # program and arguments, no shell
+    timeout_seconds = 120           # optional, default 120
+    max_age_days = 30               # optional, default 30; older: the checks warn
+
+A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
+a `[[vault]]` without a command, with a number that is not positive, or with the
+name of another one (case ignored). A privguard older than `[[vault]]` refuses
+the whole file: upgrade first. A
 repository no `[[repo]]` names is public.
 
 | Visibility | Empty or missing words lists | Inline allow markers |
@@ -187,6 +312,8 @@ in `.privguard/allow.yaml` as a remote already has it:
     reasons:
       - id: rule-definition
         why: the line defines a rule
+
+Neither exempts a real value of the vault.
 
 ## Known limits
 

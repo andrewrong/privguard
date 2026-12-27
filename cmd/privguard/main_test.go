@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/privguard"
 )
@@ -86,7 +87,8 @@ func invoke(t *testing.T, dir, stdin string, env map[string]string, args ...stri
 	t.Helper()
 	var out, errs bytes.Buffer
 	code := run(app{dir: dir, stdin: strings.NewReader(stdin), stdout: &out, stderr: &errs,
-		getenv: func(k string) string { return env[k] }}, args)
+		getenv: func(k string) string { return env[k] }, now: func() time.Time { return refreshedAt },
+		withTimeout: noDeadline}, args)
 	return result{code, out.String(), errs.String()}
 }
 
