@@ -55,7 +55,8 @@ type PushCheck struct {
 	// Types are extra file types (".py", or a base name) this repository may
 	// add; forbidden types stay forbidden.
 	Types []string
-	// Warn receives the advisory findings as one text (no values).
+	// Warn receives the advisory findings, and the reminder of precise amounts
+	// in test data, each as one text (no values).
 	Warn func(string)
 }
 
@@ -111,7 +112,7 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	if err != nil {
 		return err
 	}
-	commits, advice, err := sc.checkRevs(ctx, dir, known, revs...)
+	commits, said, err := sc.checkRevs(ctx, dir, known, revs...)
 	if err != nil {
 		return err
 	}
@@ -119,8 +120,11 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	for _, t := range tags {
 		found = append(found, names.checkTag(t)...)
 	}
-	if c.Warn != nil && len(advice) > 0 {
-		c.Warn(AdviceText(advice))
+	if c.Warn != nil && len(said.advice) > 0 {
+		c.Warn(AdviceText(said.advice))
+	}
+	if c.Warn != nil && len(said.precise) > 0 {
+		c.Warn(preciseText(said.precise))
 	}
 	if len(found) > 0 {
 		return &Refusal{Findings: found}

@@ -188,5 +188,22 @@ func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, e
 	if len(s.words) == 0 {
 		return nil, errors.New("the words lists are missing or empty; a first publication is not judged without them")
 	}
-	return privguard.ScanPublication(ctx, dir, s.words, s.approved()...)
+	found, err := privguard.ScanPublication(ctx, dir, s.words, s.approved()...)
+	if err != nil {
+		return nil, err
+	}
+	a.remind(ctx, dir, s.words)
+	return found, nil
+}
+
+// remind says on stderr where the test data at HEAD holds precise amounts. It
+// never changes the result of the scan, also when it cannot be done.
+func (a app) remind(ctx context.Context, dir string, terms []string) {
+	text, err := privguard.PreciseAmountReminder(ctx, dir, "HEAD", terms)
+	switch {
+	case err != nil:
+		fmt.Fprintf(a.stderr, "privguard scan: reminder not checked: %v\n", err)
+	case text != "":
+		fmt.Fprintln(a.stderr, text)
+	}
 }

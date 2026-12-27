@@ -62,6 +62,37 @@ Words lists: a word matches as a whole word, ignoring case. A numeric word (at
 least four digits) also matches however it is written: thousands separators,
 spaces, dashes and a `+86` prefix are ignored.
 
+## Precise amounts in test data
+
+An amount, share count or cost with more than 3 significant digits in test data
+was likely copied from real data. `check-push` (in the lines the push adds) and
+`scan` (in the files at HEAD, not in the history) say so on standard error, for
+public and private repositories alike. `check-text` has no path and does not.
+What to write instead: [test-data.md](test-data.md).
+
+This is a reminder, not a finding: standard output, the exit code, the findings
+and a refusal are the same with and without it. A path never changes what a rule
+concludes; here it only selects where to remind.
+
+- Test path: a directory named `test`, `tests`, `testdata`, `fixtures` or
+  `__tests__`, or a file named `*_test.*`, `test_*.*`, `*.test.*` or
+  `*.spec.*`.
+- Field: the name, split at underscores, hyphens and changes of case, has the
+  word amount, amt, cost, shares, qty, quantity or balance, or holds 金额, 股数,
+  数量, 成本 or 余额.
+- Value: on the same line, after `:`, `=` or `:=`, a number literal, possibly
+  quoted, with a sign, a currency symbol or thousands separators. Significant
+  digits are what is left without separators, the point and the zeros at both
+  ends.
+- A line holding `privguard:computed` is not reminded. The marker allows no
+  finding of any rule.
+
+Each place is `file:line`, never the value; 20 are listed and the rest counted.
+Binary files and files over 1 MiB are not read. A format whose field name is on
+another line (CSV) is not seen. In `check-push` the line number is that of the
+commit that added the line. A library caller of `PushCheck` receives the
+reminder through `Warn`.
+
 ## Fake data
 
 `fake` writes a copy of one JSON document that can be used in tests and
