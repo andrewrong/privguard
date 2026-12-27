@@ -26,7 +26,7 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc, err := privguard.New(privguard.Config{Literals: req.Terms, NoMarkers: true, Vault: req.Vault})
+	sc, err := newScanner(req.Terms, req.Vault)
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +45,11 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 		return nil, fmt.Errorf("review: the position (block %d, line %d) is outside the material", start.Block, start.Line)
 	}
 	return m, nil
+}
+
+// newScanner finds what must be withheld.
+func newScanner(terms []string, known privguard.ValueFinder) (*privguard.Scanner, error) {
+	return privguard.New(privguard.Config{Literals: terms, NoMarkers: true, Vault: known})
 }
 
 // startOf is the position to read from, its commits looked up. Done is "" for
@@ -90,13 +95,14 @@ func (m *Material) has(p Position) bool {
 
 // addBlock appends t without the lines sc matches.
 func (m *Material) addBlock(sc *privguard.Scanner, t privguard.CommittedText) {
-	b := Block{Number: len(m.Blocks) + 1, Commit: t.Commit, Message: t.Path == "", Name: shownName(sc, t.Path)}
+	b := Block{Number: len(m.Blocks) + 1, Commit: t.Commit, Message: t.Path == "", Name: shownName(sc, t.Path), path: t.Path}
 	withheld := sc.Withheld(t)
 	for i, l := range t.Lines {
+		line := Line{Number: l.Number, Text: l.Text, raw: l.Text}
 		if withheld[i] {
-			l.Text = WithheldLine
+			line.Text = WithheldLine
 		}
-		b.Lines = append(b.Lines, Line{Number: l.Number, Text: l.Text})
+		b.Lines = append(b.Lines, line)
 	}
 	m.Blocks = append(m.Blocks, b)
 }

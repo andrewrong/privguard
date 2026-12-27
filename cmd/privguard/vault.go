@@ -6,17 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os/exec"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/andrewrong/privguard/internal/vault"
-)
-
-const (
-	waitDelay = time.Second
-	maxOutput = 64 << 20
 )
 
 // vault runs "vault refresh". It prints counts and line numbers only: what the
@@ -45,7 +38,7 @@ func (a app) refresh(ctx context.Context, home, name string) error {
 	if err != nil {
 		return err
 	}
-	output, err := a.runSource(ctx, home, source)
+	output, err := a.output(ctx, program{argv: source.Command, dir: home, limit: source.Timeout()})
 	if err != nil {
 		return err
 	}
@@ -106,54 +99,4 @@ func parseValues(output string) ([]vault.Value, error) {
 		values = append(values, vault.Value{Category: category, Text: text})
 	}
 	return values, nil
-}
-
-// limitedOutput keeps at most maxOutput bytes; more calls stop and fails.
-type limitedOutput struct {
-	data     []byte
-	exceeded bool
-	stop     func()
-}
-
-func (o *limitedOutput) Write(p []byte) (int, error) {
-	if len(p) > maxOutput-len(o.data) {
-		o.exceeded = true
-		o.stop()
-		return 0, errors.New("too much output")
-	}
-	o.data = append(o.data, p...)
-	return len(p), nil
-}
-
-// runSource is the standard output of the command of source, run in the config
-// directory. Its standard error is discarded, and no error repeats anything the
-// command wrote.
-func (a app) runSource(ctx context.Context, home string, source vault.Source) ([]byte, error) {
-	limit := source.Timeout()
-	ctx, cancel := a.withTimeout(ctx, limit)
-	defer cancel()
-	runCtx, stop := context.WithCancel(ctx)
-	defer stop()
-	out := &limitedOutput{stop: stop}
-	cmd := exec.CommandContext(runCtx, source.Command[0], source.Command[1:]...)
-	cmd.Dir, cmd.Stdout = home, out
-	// A process the command leaves behind may hold its output open.
-	cmd.WaitDelay = waitDelay
-	err := cmd.Run()
-	var exited *exec.ExitError
-	switch {
-	case out.exceeded:
-		return nil, fmt.Errorf("the command printed more than %d MiB", maxOutput>>20)
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return nil, fmt.Errorf("the command did not end within its time limit of %v", limit)
-	case errors.As(err, &exited):
-		return nil, fmt.Errorf("the command failed: %v", exited.ProcessState)
-	case errors.Is(err, exec.ErrWaitDelay):
-		return nil, errors.New("the command ended but its output stayed open")
-	case err != nil && cmd.Process == nil: // the error would name the program's path
-		return nil, errors.New("the command cannot be started")
-	case err != nil:
-		return nil, errors.New("the output of the command cannot be read")
-	}
-	return out.data, nil
 }

@@ -7,8 +7,11 @@
 //	                                               fake data from a JSON document
 //	privguard vault refresh [--home dir] <name>    fingerprint the values a
 //	                                               configured command prints
+//	privguard review [--home dir] [--full] [dir]   give new commits to a
+//	                                               configured model command
 //
-// Exit 0: clean; 1: a finding; 2: the check could not be done. Output names
+// Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
+// 3: the model gave no usable answer; 4: not everything was read. Output names
 // rule, commit, file, line and the fix, never the matched text.
 package main
 
@@ -32,7 +35,8 @@ const usage = `usage:
   privguard check-text [--home dir] < text
   privguard check-push [--home dir] [remote url] < pre-push lines
   privguard fake --seed N [--keep field]... <file|->
-  privguard vault refresh [--home dir] <name>`
+  privguard vault refresh [--home dir] <name>
+  privguard review [--home dir] [--full] [dir]`
 
 const (
 	exitClean   = 0
@@ -50,7 +54,7 @@ type app struct {
 	stdout, stderr io.Writer
 	getenv         func(string) string
 	now            func() time.Time
-	// withTimeout limits how long a source command may run.
+	// withTimeout limits how long a configured command may run.
 	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
@@ -76,6 +80,8 @@ func run(a app, args []string) int {
 		return a.fake(args[1:])
 	case "vault": // it needs no repository
 		return a.vault(ctx, args[1:])
+	case "review": // it has flags and exit codes of its own
+		return a.review(ctx, args[1:])
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

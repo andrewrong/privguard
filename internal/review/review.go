@@ -1,6 +1,7 @@
-// Package review prepares the committed text of a repository for a reader
-// outside the machine: it takes what was not read yet, withholds every line a
-// rule matches and cuts the rest into batches. It sends nothing.
+// Package review lets a language model read the committed text of a repository.
+// It takes what was not read yet, withholds every line a rule matches, cuts the
+// rest into batches and gives them to the model through its caller (Run). It
+// keeps the position and the places the model named in the config directory.
 package review
 
 import "github.com/andrewrong/privguard"
@@ -21,13 +22,13 @@ type Request struct {
 type Position struct {
 	// Done is the last commit that was read completely; "" when there is none,
 	// and while a whole tree is being read.
-	Done string `json:"done,omitempty"`
+	Done string `json:"done,omitzero"`
 	// Target is the commit being read; "" when no reading is unfinished.
-	Target string `json:"target,omitempty"`
+	Target string `json:"target,omitzero"`
 	// Block and Line count the blocks before the position, and the lines
 	// before it in its block.
-	Block int `json:"block,omitempty"`
-	Line  int `json:"line,omitempty"`
+	Block int `json:"block,omitzero"`
+	Line  int `json:"line,omitzero"`
 }
 
 // Material is everything to read up to one commit, in an order that depends on
@@ -51,6 +52,8 @@ type Block struct {
 	Message bool
 	Name    string // the path, or WithheldName; "" for a message
 	Lines   []Line
+
+	path string // of the file, also when Name does not tell it
 }
 
 // Line is one line with its number in the file or message. Text is
@@ -58,6 +61,8 @@ type Block struct {
 type Line struct {
 	Number int
 	Text   string
+
+	raw string // the line as it is, also when Text does not tell it
 }
 
 // What stands for a line and for a file name that a rule matches.
@@ -75,6 +80,14 @@ type Batch struct {
 	Unread []Place
 	// Next is the position once this batch was read.
 	Next Position
+
+	rows []row // for each line of Text
+}
+
+// row is what a line of a batch shows: a line of a block, or its header.
+type row struct {
+	block *Block
+	line  *Line // nil: the header
 }
 
 // Place is one line of the material.
@@ -84,3 +97,6 @@ type Place struct {
 	Name   string // Block.Name
 	Line   int    // Line.Number
 }
+
+// String is the place as it is printed.
+func (p Place) String() string { return place(p.Name, p.Commit, p.Line) }

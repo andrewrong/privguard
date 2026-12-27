@@ -25,9 +25,11 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 		current = Batch{}
 		text.Reset()
 	}
-	for i, b := range m.Blocks {
+	for i := range m.Blocks {
+		b := &m.Blocks[i]
 		header := b.header()
-		for n, l := range b.Lines {
+		for n := range b.Lines {
+			l := &b.Lines[n]
 			if i < m.start.Block || i == m.start.Block && n < m.start.Line {
 				continue // read before
 			}
@@ -43,6 +45,10 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 			} else if text.Len()+len(whole) > maxBytes {
 				finish(at)
 			}
+			if whole != line {
+				current.rows = append(current.rows, row{block: b})
+			}
+			current.rows = append(current.rows, row{block: b, line: l})
 			text.WriteString(whole)
 			headed = b.Number
 		}
@@ -58,11 +64,17 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 func (b Block) header() string {
 	what := "commit message"
 	if !b.Message {
-		name := b.Name
-		if strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
-			name = strconv.Quote(name) // a line break in a name ends no header
-		}
-		what = "file " + name
+		what = "file " + shown(b.Name) // a line break in a name ends no header
 	}
-	return fmt.Sprintf("#%d %s (commit %s)\n", b.Number, what, b.Commit[:8])
+	return fmt.Sprintf("#%d %s (commit %s)\n", b.Number, what, short(b.Commit))
 }
+
+// shown is name on one line, quoted when it holds a control character.
+func shown(name string) string {
+	if strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return strconv.Quote(name)
+	}
+	return name
+}
+
+func short(commit string) string { return commit[:min(len(commit), 8)] }

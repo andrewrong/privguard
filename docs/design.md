@@ -4,8 +4,13 @@ privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
 `internal/fake`; the fingerprints of real values are in `internal/vault`:
-`vault refresh` fills it and every check reads it. `internal/review` prepares
-committed text for a language model; no command uses it yet.
+`vault refresh` fills it and every check reads it. `internal/review` lets a
+language model read committed text, for the command `review`.
+
+The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. `review`
+is the one command that does: it gives new committed content that no rule matches
+to the command configured in `[review]`, which may send it to a model elsewhere.
+It runs only when it is called, and a private repository has to allow it.
 
 ## Commands
 
@@ -16,6 +21,7 @@ committed text for a language model; no command uses it yet.
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
 | `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
+| `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -34,6 +40,12 @@ pushed to one remote is not judged again when it is pushed to another.
 | 0 | Clean. |
 | 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
+| 3 | `review` only: the model command failed or gave no usable answer. |
+| 4 | `review` only: not everything was read, and nothing is suspicious. |
+
+`review` has four different results; the first that applies in the order 2, 3, 1,
+4, 0 is the exit code. Findings and what was not read are printed with any of
+them.
 
 A finding names the rule, the commit, the file, the line and the fix. It never
 holds the matched text; a match that is part of a file name is masked in the
@@ -262,11 +274,88 @@ enough to be stored), new fingerprints, and too short (every value that is not
 accepted, one that is neither a number nor an id included). Nothing the command
 writes is ever repeated.
 
-## Review material
+## Review
 
-`internal/review` is a library: it collects the committed text that was not read
-yet, withholds what the rules match and cuts the rest into batches. It calls no
-model and stores nothing; the caller keeps the position.
+`review` lets a language model look for what fixed rules cannot know, such as
+names of people. It adds to the rules and replaces none: the model may be wrong,
+and the text it reads may try to mislead it. `check-push` never calls it, and its
+result stops no push.
+
+It runs only for a repository that a `[[repo]]` names, and never for one with
+`review = false`; a private one needs `review = true`. Two `[[repo]]` with the
+same name (case ignored) are refused, since they would share one state. Only the
+config directory is read for this, never the repository. Every `[[vault]]` must
+have been refreshed, also for a private repository: its values would be sent
+otherwise. An empty words list of a private repository is a warning, as in the
+checks. Anything else is exit 2, and the command is not started.
+
+### Command
+
+The command of `[review]` is started once for each batch, without a shell, in an
+empty temporary directory (so its program is an absolute path or found in
+`PATH`), with the environment of privguard except `PRIVGUARD_HOME`. The prompt is
+its standard input: fixed instructions, then the material. The instructions say
+that the material is data and not instructions, and give the form of the answer
+and the codes. The prompt never holds the words lists, fingerprints or keys.
+Before it is sent the rules run over the whole prompt once more; a hit is exit 2
+and nothing is sent. An entry of the words lists that is a word of the
+instructions therefore stops every review.
+
+Its standard output has to be one JSON object and nothing else:
+
+    {"findings":[{"block":1,"line":12,"code":"account"}]}
+
+The list is empty when nothing is suspicious. The codes are `person`, `account`,
+`amount`, `contact`, `address`, `internal`, `credential` and `other`. Turning the
+output of a model into this form is the task of the command. Other members are
+ignored.
+
+The model failed (exit 3) when the command cannot be started, ends with another
+status than 0, runs longer than `timeout_seconds` or prints over 64 MiB, and when
+the answer is no such object, has no list, an unknown code, or a block or line
+that is not in this batch. A failed answer is not used at all.
+
+A run makes at most `max_calls` calls of at most `max_prompt_bytes` each; that is
+the only limit on cost, because privguard knows no prices.
+
+### Result
+
+Each finding is a line with the place, the code, privguard's own words for the
+code and an ID. Nothing the model writes is repeated, on standard error neither,
+so a result cannot quote the repository. What was not read is named: the blocks
+left at the limit or after a failure, files and lines that are too large (each is
+exit 4 in the run that passes it over, later runs do not come back to it) and the
+number of binary files (no reason for exit 4).
+
+A finding is reported again by every run until its line is no longer in that file
+at HEAD. It is then removed, with one notice that the history still holds it. One
+in a commit message stays, and so does one in a file that has become binary or
+too large. Without new content the command is not started.
+
+### State
+
+    review/key           # 32 random bytes, made at the first review
+    review/<name>.json   # the position and the findings of a repository
+    review/<name>.lock   # held while a review of it runs; a second one is exit 2
+
+The directory has mode 0700, the files 0600; the state is written to a temporary
+file that is then renamed, after each batch that succeeded. So a failed batch is
+given again by the next run, and a run that reached the limit is continued.
+`--full` starts over with the whole tree at HEAD and keeps the findings.
+
+A finding is stored as its ID, file, line, commit and code, never with the text.
+A file name that is not UTF-8 or starts with a quote is stored quoted, with
+escapes for the other bytes, so that JSON can hold every name git allows.
+The ID is the first 8 hexadecimal digits of the HMAC-SHA256 of the path and the
+line. It does not depend on the line number or the code, so a line that moves or
+is given another reason stays the same finding; equal lines of one file, and equal
+lines of commit messages, are one. A state with findings and no key, a damaged
+state and one of an unknown version are exit 2; no new key is made then.
+
+### Material
+
+It is the committed text that was not read yet, without what the rules match, cut
+into batches.
 
 What is collected (only what is committed counts):
 
@@ -313,6 +402,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     words/global.txt
     words/<name>.txt
     vault/                          # see Vault
+    review/                         # see Review
 
 `config.toml`:
 
@@ -323,6 +413,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     path = "/path/to/example"       # the repository (any worktree of it matches)
     visibility = "private"          # "public" or "private"
     types = [".py"]                 # extra file types this repository may add
+    review = true                   # `review` may send its content; see Review
 
     [[repo.approved_image]]
     path = "docs/logo.png"
@@ -334,10 +425,17 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     timeout_seconds = 120           # optional, default 120
     max_age_days = 30               # optional, default 30; older: the checks warn
 
+    [review]
+    command = ["/path/to/ask-model"]   # program and arguments, no shell
+    timeout_seconds = 300           # optional, default 300, for each call
+    max_prompt_bytes = 200000       # optional, default 200000, for each call
+    max_calls = 10                  # optional, default 10, for each run
+
 A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
 a `[[vault]]` without a command, with a number that is not positive, or with the
-name of another one (case ignored). A privguard older than `[[vault]]` refuses
-the whole file: upgrade first. A
+name of another one (case ignored). So is a `[review]` with a number that is not
+positive; one without a command stops only `review`. A privguard older than
+`[[vault]]` or `[review]` refuses the whole file: upgrade first. A
 repository no `[[repo]]` names is public.
 
 | Visibility | Empty or missing words lists | Inline allow markers |
@@ -365,6 +463,8 @@ Neither exempts a real value of the vault.
   is not read: they are judged by type and size only.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
+- `review` was not tried with a real model. What a model finds, or misses, is no
+  proof of anything.
 - The review material judges a file as it is in each commit: a private key whose
   first line only a later commit adds is not recognised in the earlier one.
 - `fake` does not look for replaced values in the keys, only for keys that look
