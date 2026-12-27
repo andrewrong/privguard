@@ -95,12 +95,12 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if err != nil {
 		return err
 	}
-	out, advice, err := sc.checkRevs(ctx, dir, known, base+".."+head)
+	out, said, err := sc.checkRevs(ctx, dir, known, base+".."+head)
 	if err != nil {
 		return err
 	}
-	if g.Warn != nil && len(advice) > 0 {
-		g.Warn(AdviceText(advice))
+	if g.Warn != nil && len(said.advice) > 0 {
+		g.Warn(AdviceText(said.advice))
 	}
 	if len(out) > 0 {
 		return &Refusal{Findings: out}
@@ -111,11 +111,11 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 // checkRevs scans every commit selected by revs (rev-list arguments), content
 // and metadata. A root commit is compared with the empty tree, so "from the
 // first commit" works.
-func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]bool, revs ...string) (out, advice []Finding, err error) {
+func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]bool, revs ...string) (out []Finding, said notes, err error) {
 	args := append([]string{"rev-list", "--reverse", "--parents"}, revs...)
 	lines, err := gitOut(ctx, dir, append(args, "--")...)
 	if err != nil {
-		return nil, nil, err
+		return nil, notes{}, err
 	}
 	for _, l := range strings.Split(string(lines), "\n") {
 		ids := strings.Fields(l)
@@ -126,22 +126,23 @@ func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]b
 		if len(parents) == 0 {
 			empty, err := emptyTree(ctx, dir)
 			if err != nil {
-				return nil, nil, err
+				return nil, notes{}, err
 			}
 			parents = []string{empty}
 		}
-		fs, adv, err := sc.scanCommit(ctx, dir, ids[0], parents, known)
+		fs, n, err := sc.scanCommit(ctx, dir, ids[0], parents, known)
 		if err != nil {
-			return nil, nil, err
+			return nil, notes{}, err
 		}
 		out = append(out, fs...)
-		advice = append(advice, adv...)
+		said.advice = append(said.advice, n.advice...)
+		said.precise = append(said.precise, n.precise...)
 	}
 	meta, err := sc.CheckRange(ctx, dir, revs...)
 	if err != nil {
-		return nil, nil, err
+		return nil, notes{}, err
 	}
-	return append(out, meta...), advice, nil
+	return append(out, meta...), said, nil
 }
 
 // emptyTree is the id of the empty tree in dir's object format.

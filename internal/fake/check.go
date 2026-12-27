@@ -1,0 +1,260 @@
+package fake
+
+import (
+	"fmt"
+	"index/suffixarray"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+// The self-check looks for the real values that were not kept in the document
+// about to be written. A leaf that was replaced must have the exact form of a
+// fake, which has no room for a real value; a kept leaf is searched.
+
+const (
+	minContained = 6 // characters from which a string is searched inside a text
+	minNamed     = 4 // characters from which a string hides a key that holds it
+	minDigits    = 4 // significant digits from which a number is searched
+	maxProblems  = 20
+)
+
+// Refusal says why there is no output: one line per problem, each naming the
+// fields and never a value.
+type Refusal struct{ Problems []string }
+
+func (r *Refusal) Error() string { return strings.Join(r.Problems, "\n") }
+
+// problem is a place that stops the output and, for a value, the field it is
+// from.
+type problem struct{ at, from *node }
+
+// refuse turns problems into an error, with the text of the first ones.
+func (c *checker) refuse(problems []problem, describe func(problem) string) error {
+	if len(problems) == 0 {
+		return nil
+	}
+	r := &Refusal{}
+	for _, p := range problems[:min(len(problems), maxProblems)] {
+		r.Problems = append(r.Problems, describe(p))
+	}
+	if more := len(problems) - maxProblems; more > 0 {
+		r.Problems = append(r.Problems, fmt.Sprintf("and %d more", more))
+	}
+	return r
+}
+
+// secret is a real value that must not be in the output, and the first field
+// that holds it.
+type secret struct {
+	at      *node
+	text    string // a string value
+	number  number // without the sign
+	numeric bool
+}
+
+// checker knows the real values of a document.
+type checker struct {
+	secrets []secret // one of each, in document order
+	kept    []*node  // the leaves that stay
+	keys    *keyJudge
+}
+
+// newChecker collects the values of the document; call it before they are
+// replaced.
+func newChecker(root *node) (*checker, error) {
+	keys, err := newKeyJudge()
+	if err != nil {
+		return nil, err
+	}
+	c := &checker{keys: keys}
+	c.collect(root, map[secret]bool{})
+	return c, nil
+}
+
+// checkKeys refuses keys that look like data: they would be written as is.
+func (c *checker) checkKeys(root *node) error {
+	return c.refuse(c.keys.find(root, nil), func(p problem) string {
+		return c.path(p.at) + ": the key itself looks like data"
+	})
+}
+
+func (c *checker) collect(n *node, seen map[secret]bool) {
+	for _, kid := range n.kids {
+		c.collect(kid, seen)
+	}
+	if n.kind != '"' && n.kind != '0' {
+		return
+	}
+	if n.kept {
+		c.kept = append(c.kept, n)
+		return
+	}
+	var s secret
+	if n.kind == '"' {
+		s.text = unquote(n.raw)
+	}
+	s.number, s.numeric = n.number()
+	if !seen[s] {
+		seen[s] = true
+		s.at = n
+		c.secrets = append(c.secrets, s)
+	}
+}
+
+// value is the text of a leaf: of a string without its quotes.
+func (n *node) value() string {
+	if n.kind == '"' {
+		return unquote(n.raw)
+	}
+	return string(n.raw)
+}
+
+// number is the number a leaf is, without its sign.
+func (n *node) number() (number, bool) {
+	text := n.value()
+	if n.kind != '0' && !numberRE.MatchString(text) {
+		return number{}, false
+	}
+	value := parseNumber(text)
+	value.negative = false
+	return value, true
+}
+
+// check judges the document after its values were replaced.
+func (c *checker) check(root *node) error {
+	problems := unreplaced(root, nil)
+	texts, numbers := c.findTexts(), c.findNumbers()
+	for _, s := range c.secrets {
+		at := texts[s.text]
+		if at == nil && s.numeric {
+			at = numbers[s.number]
+		}
+		if at != nil {
+			problems = append(problems, problem{at: at, from: s.at})
+		}
+	}
+	return c.refuse(problems, func(p problem) string {
+		return fmt.Sprintf("%s still holds the value of %s", c.path(p.at), c.path(p.from))
+	})
+}
+
+// unreplaced adds a problem for each leaf that is neither kept nor a fake.
+func unreplaced(n *node, problems []problem) []problem {
+	if n.kept {
+		return problems
+	}
+	for _, kid := range n.kids {
+		problems = unreplaced(kid, problems)
+	}
+	if (n.kind == '"' || n.kind == '0') && !n.looksFake() {
+		problems = append(problems, problem{at: n, from: n})
+	}
+	return problems
+}
+
+var fakeRE = regexp.MustCompile(`^(?:FAKE-\d+|FAKE-TEXT-\d+(?: placeholder)?|user\d+@example\.com|https://example\.com/\d+|` +
+	`(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d+|2001:db8:[0-9a-f:]+|` + fakePhone + `)$`)
+
+func (n *node) looksFake() bool {
+	value := n.value()
+	if number, ok := n.number(); ok && len(number.digits) <= 3 {
+		return true
+	}
+	return value == "" || n.kind == '"' && (fakeRE.MatchString(value) || anyFixedDate(value) == value)
+}
+
+// findTexts returns the kept leaf that holds each long enough string. A value
+// some kept leaf is equal to was released with it.
+func (c *checker) findTexts() map[string]*node {
+	var joined []byte // the kept leaves, separated by a byte no text holds
+	var ends []int
+	released := map[string]bool{}
+	for _, n := range c.kept {
+		released[n.value()] = true
+		joined = append(append(joined, n.value()...), 0xff)
+		ends = append(ends, len(joined))
+	}
+	index := suffixarray.New(joined)
+	found := map[string]*node{}
+	for _, s := range c.secrets {
+		if released[s.text] || utf8.RuneCountInString(s.text) < minContained {
+			continue
+		}
+		if at := index.Lookup([]byte(s.text), 1); len(at) > 0 {
+			found[s.text] = c.kept[sort.SearchInts(ends, at[0]+1)]
+		}
+	}
+	return found
+}
+
+// findNumbers returns the kept leaf whose text holds each long enough number,
+// however it is written. A number some kept leaf is was released with it.
+func (c *checker) findNumbers() map[number]*node {
+	wanted := map[number]bool{}
+	for _, s := range c.secrets {
+		if s.numeric && len(s.number.digits) >= minDigits {
+			wanted[s.number] = true
+		}
+	}
+	var texts []*node
+	for _, n := range c.kept {
+		if released, ok := n.number(); ok {
+			delete(wanted, released)
+		} else {
+			texts = append(texts, n)
+		}
+	}
+	found := map[number]*node{}
+	if len(wanted) == 0 {
+		return found
+	}
+	for _, n := range texts {
+		for value := range numbersIn(n.value()) {
+			if wanted[value] && found[value] == nil {
+				found[value] = n
+			}
+		}
+	}
+	return found
+}
+
+// path names a leaf from the root "$". A key that looks like data, or holds a
+// value that was not kept, is named by its position among the keys.
+func (c *checker) path(n *node) string {
+	if n.parent == nil {
+		return "$"
+	}
+	up := c.path(n.parent)
+	switch {
+	case n.parent.kind == '[':
+		return fmt.Sprintf("%s[%d]", up, n.pos)
+	case c.hides(n.name):
+		return fmt.Sprintf("%s.<key %d>", up, n.pos+1)
+	case plainKeyRE.MatchString(n.name):
+		return up + "." + n.name
+	}
+	return fmt.Sprintf("%s[%q]", up, n.name)
+}
+
+var plainKeyRE = regexp.MustCompile(`^[\p{L}_$@][\p{L}\p{N}_$@-]*$`)
+
+func (c *checker) hides(key string) bool {
+	if c.keys.dataLike(key) {
+		return true
+	}
+	numbers := map[number]bool{}
+	for value := range numbersIn(key) {
+		numbers[value] = true
+	}
+	for _, s := range c.secrets {
+		if utf8.RuneCountInString(s.text) >= minNamed && strings.Contains(key, s.text) {
+			return true
+		}
+		if s.numeric && len(s.number.digits) >= minDigits && numbers[s.number] {
+			return true
+		}
+	}
+	return false
+}

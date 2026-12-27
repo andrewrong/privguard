@@ -34,6 +34,7 @@
     privguard scan <仓库目录>          首次公开前扫描全部历史
     privguard check-text < 文件        检查一段文字
     privguard check-push               作为 git pre-push 钩子
+    privguard fake --seed 1 real.json  把真实 JSON 变成假数据，写到标准输出
 
 钩子文件 `.git/hooks/pre-push`（需可执行）：
 
@@ -41,6 +42,20 @@
     exec privguard check-push "$@"
 
 退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。
+
+### 测试数据提醒
+
+测试路径下的金额、股数、成本、余额超过 3 位有效数字时，`check-push` 和 `scan` 在标准错误里提醒 `文件:行号`，不改变结果。假值怎么写见 [测试数据标准](docs/test-data.md)。
+
+### 假数据
+
+`fake` 把一份真实 JSON 变成可以放进测试和样本的假数据：结构、字段名、类型和数组长度不变；null、true、false 和空字符串保留，其余的值全部换掉。相同的值换成相同的假值；同一个种子和同样的结构得到同样的结果。
+
+    privguard fake --seed 1 --keep status --keep currency real.json > sample.json
+
+`--seed` 必填；`--keep` 可重复，按字段名原样保留整个子树；文件写 `-` 表示从标准输入读。不需要配置目录。
+
+输出前会自查：保留的内容里还含有被换掉的值，或者某个键名本身像数据（4 位以上连续数字、邮箱、IP 等）时，不输出任何 JSON，以退出码 1 报出字段路径。用法错误、读不了文件或不是合法 JSON 时退出码为 2。保留的字段由使用者自己负责，不会再扫描。普通名字（例如人名）作键名时不会被发现，需要自己检查。
 
 ## License
 

@@ -8,15 +8,21 @@ import (
 	"strings"
 )
 
+// notes is what a scan says without refusing.
+type notes struct {
+	advice  []Finding
+	precise []string // "file:line" of precise amounts in test data
+}
+
 // scanCommit applies the text rules to the lines commit id adds, P3 to the
 // files it adds or changes and the text rules to their names. For a merge only
 // what differs from every parent counts: what a parent holds was judged with
 // that parent's history. Findings are named path@<short id>, the path redacted.
-func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []string, known map[string]bool) ([]Finding, []Finding, error) {
+func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []string, known map[string]bool) ([]Finding, notes, error) {
 	short := shortID(id)
 	names, err := changedNames(ctx, dir, id, parents)
 	if err != nil {
-		return nil, nil, err
+		return nil, notes{}, err
 	}
 	// P3 first: a file refused as too large or binary is not read line by line
 	// (it is refused anyway, and a huge line is slow to match). So is a small
@@ -26,7 +32,7 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 	for _, name := range names {
 		blob, err := gitOut(ctx, dir, "cat-file", "blob", id+":"+name)
 		if err != nil {
-			return nil, nil, err
+			return nil, notes{}, err
 		}
 		found := sc.checkFiles(name, blob, known)
 		skip[name] = skipsText(strings.ToLower(path.Ext(name)), blob, found)
@@ -42,9 +48,9 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 	}
 	added, err := newLines(ctx, dir, id, parents)
 	if err != nil {
-		return nil, nil, err
+		return nil, notes{}, err
 	}
-	var advice []Finding
+	var said notes
 	for _, a := range added {
 		if skip[a.file] {
 			continue
@@ -53,10 +59,13 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 		out = append(out, sc.scanLine(a.file, at, a.line, a.text)...)
 		for _, adv := range sc.Advise(a.file, a.text) {
 			adv.File, adv.Line = at, a.line
-			advice = append(advice, adv)
+			said.advice = append(said.advice, adv)
+		}
+		if p := sc.preciseAt(a.file, a.line, a.text); p != "" {
+			said.precise = append(said.precise, p)
 		}
 	}
-	return out, advice, nil
+	return out, said, nil
 }
 
 func shortID(id string) string { return id[:min(len(id), 8)] }
