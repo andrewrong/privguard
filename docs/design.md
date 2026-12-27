@@ -4,7 +4,8 @@ privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
 `internal/fake`; the fingerprints of real values are in `internal/vault`:
-`vault refresh` fills it and every check reads it.
+`vault refresh` fills it and every check reads it. `internal/review` prepares
+committed text for a language model; no command uses it yet.
 
 ## Commands
 
@@ -261,6 +262,49 @@ enough to be stored), new fingerprints, and too short (every value that is not
 accepted, one that is neither a number nor an id included). Nothing the command
 writes is ever repeated.
 
+## Review material
+
+`internal/review` is a library: it collects the committed text that was not read
+yet, withholds what the rules match and cuts the rest into batches. It calls no
+model and stores nothing; the caller keeps the position.
+
+What is collected (only what is committed counts):
+
+- With the last commit that was read: the message and the added lines of every
+  commit that HEAD has and that commit has not. Of a merge, only the lines that
+  differ from every parent.
+- Without one, when the full tree is asked for, or when that commit is not in the
+  repository any more: every tracked file at HEAD, without messages.
+
+The material is a list of numbered blocks, each the new lines of one file in one
+commit or one commit message, with their line numbers. Parents come before their
+children; within a commit the message comes first, then the files by path.
+
+A line is replaced by `[withheld]` when any rule matches it: the words lists, the
+vault, every text rule, and the two that never block (`generic-api-key` and, in
+test data, precise amounts). No marker exempts a line, `privguard:computed`
+included, and a rule for one type of file applies to all. Also withheld are
+
+- every line of a private key, from its first to its last line. The whole file
+  decides, so lines added in the middle of an old key count. A key without an end
+  goes on to the end of the file.
+- every line of a file of a forbidden kind (`.env`, key files).
+
+A file name that a rule matches is shown as `[withheld name]`. Binary files and
+files over 1 MiB are not in the material; their names are listed apart, each
+once.
+
+A batch is text of at most the given number of bytes: a header for each block,
+`#2 file a.txt (commit 01234567)`, then `<line number>: <line>`. A block may be
+cut between two lines; the next batch repeats its header. A line that does not
+fit into a batch with its header alone is listed as unread and passed over.
+
+A position is the last commit read completely, the commit being read, and the
+block and line to go on from. Until that commit is read completely, later
+commits wait, so the blocks keep their order. When a commit of the position is
+gone, the reading starts over; a block or line that does not exist is an error.
+The words lists and the vault are applied anew each time and move no line.
+
 ## Config directory
 
 Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
@@ -321,5 +365,7 @@ Neither exempts a real value of the vault.
   is not read: they are judged by type and size only.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
+- The review material judges a file as it is in each commit: a private key whose
+  first line only a later commit adds is not recognised in the earlier one.
 - `fake` does not look for replaced values in the keys, only for keys that look
   like data themselves. A name of a person used as a key passes.

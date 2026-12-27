@@ -109,28 +109,14 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 }
 
 // checkRevs scans every commit selected by revs (rev-list arguments), content
-// and metadata. A root commit is compared with the empty tree, so "from the
-// first commit" works.
+// and metadata.
 func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]bool, revs ...string) (out []Finding, said notes, err error) {
-	args := append([]string{"rev-list", "--reverse", "--parents"}, revs...)
-	lines, err := gitOut(ctx, dir, append(args, "--")...)
+	commits, err := listRevisions(ctx, dir, revs...)
 	if err != nil {
 		return nil, notes{}, err
 	}
-	for _, l := range strings.Split(string(lines), "\n") {
-		ids := strings.Fields(l)
-		if len(ids) == 0 {
-			continue
-		}
-		parents := ids[1:]
-		if len(parents) == 0 {
-			empty, err := emptyTree(ctx, dir)
-			if err != nil {
-				return nil, notes{}, err
-			}
-			parents = []string{empty}
-		}
-		fs, n, err := sc.scanCommit(ctx, dir, ids[0], parents, known)
+	for _, c := range commits {
+		fs, n, err := sc.scanCommit(ctx, dir, c.id, c.parents, known)
 		if err != nil {
 			return nil, notes{}, err
 		}
@@ -143,6 +129,40 @@ func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]b
 		return nil, notes{}, err
 	}
 	return append(out, meta...), said, nil
+}
+
+// revision is a commit and what it is compared with.
+type revision struct {
+	id      string
+	parents []string
+}
+
+// listRevisions lists the commits selected by revs (rev-list arguments), old
+// ones first. A root commit is compared with the empty tree, so "from the
+// first commit" works.
+func listRevisions(ctx context.Context, dir string, revs ...string) ([]revision, error) {
+	args := append([]string{"rev-list", "--reverse", "--parents"}, revs...)
+	lines, err := gitOut(ctx, dir, append(args, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	var out []revision
+	for _, l := range strings.Split(string(lines), "\n") {
+		ids := strings.Fields(l)
+		if len(ids) == 0 {
+			continue
+		}
+		parents := ids[1:]
+		if len(parents) == 0 {
+			empty, err := emptyTree(ctx, dir)
+			if err != nil {
+				return nil, err
+			}
+			parents = []string{empty}
+		}
+		out = append(out, revision{id: ids[0], parents: parents})
+	}
+	return out, nil
 }
 
 // emptyTree is the id of the empty tree in dir's object format.
@@ -206,7 +226,7 @@ func gitOut(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("privguard: git failed: %v: %s", err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("privguard: git failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
 }
