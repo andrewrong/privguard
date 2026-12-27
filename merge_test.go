@@ -36,8 +36,8 @@ func conflictedMerge(t *testing.T) *gateRepo {
 	r.commit("main", noreplyAddr, map[string]string{"a.txt": "main\n"})
 	cmd := exec.Command("git", "merge", "--no-commit", "side")
 	cmd.Dir, cmd.Env = r.dir, append(ScrubbedGitEnv(), testIdentity...)
-	if out, err := cmd.CombinedOutput(); err == nil {
-		t.Fatalf("no conflict: %s", out)
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "CONFLICT") {
+		t.Fatalf("expected a merge conflict (%v):\n%s", err, out)
 	}
 	return r
 }

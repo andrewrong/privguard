@@ -18,12 +18,17 @@ var (
 	email = strings.Join([]string{"qa", "@", "zqmail", ".", "zz"}, "")
 )
 
+// gitEnv carries a test identity: a CI runner has none configured.
+func gitEnv() []string {
+	return append(privguard.ScrubbedGitEnv(), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL="+noreply,
+		"GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL="+noreply)
+}
+
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(privguard.ScrubbedGitEnv(), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL="+noreply,
-		"GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL="+noreply)
+	cmd.Env = gitEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)

@@ -63,9 +63,9 @@ func TestPrePushHook(t *testing.T) {
 	git(t, repo, "checkout", "-q", "main")
 	commit(t, repo, "m.txt", "main\n")
 	cmd := exec.Command("git", "merge", "side")
-	cmd.Dir, cmd.Env = repo, privguard.ScrubbedGitEnv()
-	if out, err := cmd.CombinedOutput(); err == nil {
-		t.Fatalf("expected a merge conflict:\n%s", out)
+	cmd.Dir, cmd.Env = repo, gitEnv()
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "CONFLICT") {
+		t.Fatalf("expected a merge conflict (%v):\n%s", err, out)
 	}
 	commit(t, repo, "m.txt", "resolved "+email+"\n")
 	if len(strings.Fields(git(t, repo, "rev-list", "--parents", "-n", "1", "HEAD"))) != 3 {
