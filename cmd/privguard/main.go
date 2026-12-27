@@ -1,0 +1,189 @@
+// Command privguard keeps private data out of git remotes.
+//
+//	privguard scan [--home dir] <dir>              before a first publication
+//	privguard check-text [--home dir]              text on standard input
+//	privguard check-push [--home dir] [remote url] as a git pre-push hook
+//
+// Exit 0: clean; 1: a finding; 2: the check could not be done. Output names
+// rule, commit, file, line and the fix, never the matched text.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/andrewrong/privguard"
+)
+
+const usage = `usage:
+  privguard scan [--home dir] <dir>
+  privguard check-text [--home dir] < text
+  privguard check-push [--home dir] [remote url] < pre-push lines`
+
+const (
+	exitClean   = 0
+	exitFinding = 1
+	exitError   = 2
+)
+
+// maxText bounds the text check-text reads; longer input is a tool error.
+const maxText = 16 << 20
+
+// app is the process surroundings of one run.
+type app struct {
+	dir            string
+	stdin          io.Reader
+	stdout, stderr io.Writer
+	getenv         func(string) string
+}
+
+func main() {
+	dir, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "privguard:", err)
+		os.Exit(exitError)
+	}
+	os.Exit(run(app{dir: dir, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv}, os.Args[1:]))
+}
+
+func run(a app, args []string) int {
+	ctx := context.Background()
+	if len(args) == 0 {
+		fmt.Fprintln(a.stderr, usage)
+		return exitError
+	}
+	cmd := args[0]
+	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	home := flags.String("home", "", "config directory")
+	err := flags.Parse(args[1:])
+	if *home == "" {
+		*home = a.getenv(homeEnv)
+	}
+	rest := flags.Args()
+	var found []privguard.Finding
+	switch {
+	case err == nil && cmd == "scan" && len(rest) == 1:
+		found, err = a.scan(ctx, *home, rest[0])
+	case err == nil && cmd == "check-text" && len(rest) == 0:
+		found, err = a.checkText(ctx, *home)
+	case err == nil && cmd == "check-push" && len(rest) <= 2: // git passes the remote's name and URL
+		found, err = a.checkPush(ctx, *home)
+	default:
+		fmt.Fprintln(a.stderr, usage)
+		return exitError
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "privguard %s: not checked: %v\n", cmd, err)
+		return exitError
+	}
+	if len(found) == 0 {
+		return exitClean
+	}
+	report(a.stdout, found)
+	return exitFinding
+}
+
+// report prints one line per distinct finding and how to fix each kind.
+func report(w io.Writer, found []privguard.Finding) {
+	var lines, fixes []string
+	for _, f := range found {
+		lines = append(lines, f.String())
+		fixes = append(fixes, fix(f.Kind))
+	}
+	slices.Sort(lines)
+	slices.Sort(fixes)
+	lines, fixes = slices.Compact(lines), slices.Compact(fixes)
+	for _, l := range slices.Concat(lines, fixes, privguard.ImageNotes(found)) {
+		fmt.Fprintln(w, l)
+	}
+	fmt.Fprintf(w, "privguard: refused, %d finding(s). Each commit is judged on its own: rewrite the commit that holds the value; "+
+		"a later commit that removes it is not enough. A public or unregistered repository honours no allow marker.\n", len(lines))
+}
+
+// fix is the advice for a kind; path-<kind> and ref-<kind> are text rules
+// applied to a file or ref name.
+func fix(kind string) string {
+	if h := privguard.Hint(kind); h != "" {
+		return "fix: " + kind + " is " + h
+	}
+	if _, inner, ok := strings.Cut(kind, "-"); ok {
+		if h := privguard.Hint(inner); h != "" {
+			return "fix: " + kind + ": rename it, the name holds " + h
+		}
+	}
+	return "fix: " + kind + ": remove the value from the commit that holds it"
+}
+
+func (a app) warnNoWords(s settings) {
+	if len(s.words) == 0 {
+		fmt.Fprintln(a.stderr, "privguard: warning: the words lists are empty; only the built-in rules run (private repository)")
+	}
+}
+
+func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, error) {
+	s, err := resolve(ctx, home, a.dir)
+	if err != nil {
+		return nil, err
+	}
+	a.warnNoWords(s)
+	refs, err := privguard.ParsePushRefs(a.stdin)
+	if err != nil {
+		return nil, err
+	}
+	// A push of deletions only reaches no git command in Check.
+	if _, err := commonDir(ctx, a.dir); err != nil {
+		return nil, err
+	}
+	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types,
+		Warn: func(text string) { fmt.Fprintln(a.stderr, text) }}.Check(ctx, a.dir, refs)
+	var refused *privguard.Refusal
+	if errors.As(err, &refused) {
+		return refused.Findings, nil
+	}
+	return nil, err
+}
+
+// checkText judges text of no file, so no allow marker applies to it.
+func (a app) checkText(ctx context.Context, home string) ([]privguard.Finding, error) {
+	s, err := resolve(ctx, home, a.dir)
+	if err != nil {
+		return nil, err
+	}
+	a.warnNoWords(s)
+	text, err := io.ReadAll(io.LimitReader(a.stdin, maxText+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(text) > maxText {
+		return nil, fmt.Errorf("input is over %d bytes", maxText)
+	}
+	sc, err := privguard.New(privguard.Config{Literals: s.words, NoMarkers: true})
+	if err != nil {
+		return nil, err
+	}
+	return sc.ScanText("stdin", string(text)), nil
+}
+
+// scan judges a repository as a first publication; it needs the words lists
+// whatever the visibility.
+func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, error) {
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(a.dir, dir)
+	}
+	s, err := resolve(ctx, home, dir)
+	if err != nil {
+		return nil, err
+	}
+	if len(s.words) == 0 {
+		return nil, errors.New("the words lists are missing or empty; a first publication is not judged without them")
+	}
+	return privguard.ScanPublication(ctx, dir, s.words, s.approved()...)
+}

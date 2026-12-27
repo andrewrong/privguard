@@ -1,0 +1,157 @@
+package privguard
+
+import (
+	"context"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// scanCommit applies the text rules to the lines commit id adds, P3 to the
+// files it adds or changes and the text rules to their names. For a merge only
+// what differs from every parent counts: what a parent holds was judged with
+// that parent's history. Findings are named path@<short id>, the path redacted.
+func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []string, known map[string]bool) ([]Finding, []Finding, error) {
+	short := shortID(id)
+	names, err := changedNames(ctx, dir, id, parents)
+	if err != nil {
+		return nil, nil, err
+	}
+	// P3 first: a file refused as too large or binary is not read line by line
+	// (it is refused anyway, and a huge line is slow to match). So is a small
+	// asset: it is not text.
+	var out []Finding
+	skip := map[string]bool{}
+	for _, name := range names {
+		blob, err := gitOut(ctx, dir, "cat-file", "blob", id+":"+name)
+		if err != nil {
+			return nil, nil, err
+		}
+		found := sc.checkFiles(name, blob, known)
+		skip[name] = skipsText(strings.ToLower(path.Ext(name)), blob, found)
+		at := sc.Redact(name) + "@" + short
+		for _, f := range sc.ScanText(at, name) {
+			f.Kind, f.Line = "path-"+f.Kind, 0
+			out = append(out, f)
+		}
+		for _, f := range found {
+			f.File = at
+			out = append(out, f)
+		}
+	}
+	added, err := newLines(ctx, dir, id, parents)
+	if err != nil {
+		return nil, nil, err
+	}
+	var advice []Finding
+	for _, a := range added {
+		if skip[a.file] {
+			continue
+		}
+		at := sc.Redact(a.file) + "@" + short
+		out = append(out, sc.scanLine(a.file, at, a.line, a.text)...)
+		for _, adv := range sc.Advise(a.file, a.text) {
+			adv.File, adv.Line = at, a.line
+			advice = append(advice, adv)
+		}
+	}
+	return out, advice, nil
+}
+
+func shortID(id string) string { return id[:min(len(id), 8)] }
+
+// changedNames lists the files of commit id that differ from every parent.
+// Submodule links are not files; a type change (file to symlink) is a change.
+func changedNames(ctx context.Context, dir, id string, parents []string) ([]string, error) {
+	var out []string
+	for i, parent := range parents {
+		raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z",
+			"--diff-filter=AMT", "--no-renames", "--ignore-submodules=all", parent, id, "--")
+		if err != nil {
+			return nil, err
+		}
+		names := strings.FieldsFunc(string(raw), func(r rune) bool { return r == 0 })
+		if i == 0 {
+			out = names
+			continue
+		}
+		out = common(out, names)
+	}
+	return out, nil
+}
+
+// newLines lists the lines of commit id that no parent has.
+func newLines(ctx context.Context, dir, id string, parents []string) ([]addedLine, error) {
+	var out []addedLine
+	for i, parent := range parents {
+		added, err := addedLines(ctx, dir, parent, id)
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			out = added
+			continue
+		}
+		out = common(out, added)
+	}
+	return out, nil
+}
+
+// common keeps the elements of a that are in b, in the order of a.
+func common[T comparable](a, b []T) []T {
+	in := make(map[T]bool, len(b))
+	for _, v := range b {
+		in[v] = true
+	}
+	var out []T
+	for _, v := range a {
+		if in[v] {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+type addedLine struct {
+	file string
+	line int
+	text string
+}
+
+var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
+
+// addedLines lists the lines added between base and head, with their line
+// number in head. A removed line is never scanned: the gate is about what the
+// push publishes. --text: a .gitattributes entry cannot hide a file's lines.
+func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error) {
+	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"--no-renames", "--text", "--ignore-submodules=all", "--unified=0", "--src-prefix=a/", "--dst-prefix=b/", base, head, "--")
+	if err != nil {
+		return nil, err
+	}
+	var out []addedLine
+	var file string
+	inHunk := false
+	next := 0
+	for _, l := range strings.Split(string(raw), "\n") {
+		switch {
+		case strings.HasPrefix(l, "diff --git "):
+			inHunk, file = false, ""
+		case !inHunk && strings.HasPrefix(l, "+++ "):
+			file = strings.TrimPrefix(diffName(strings.TrimPrefix(l, "+++ ")), "b/")
+			if strings.HasPrefix(l, "+++ /dev/null") {
+				file = ""
+			}
+		case hunkRE.MatchString(l):
+			n, _ := strconv.Atoi(hunkRE.FindStringSubmatch(l)[1])
+			inHunk, next = true, n
+		case inHunk && strings.HasPrefix(l, "+"):
+			if file != "" {
+				out = append(out, addedLine{file: file, line: next, text: l[1:]})
+			}
+			next++
+		}
+	}
+	return out, nil
+}

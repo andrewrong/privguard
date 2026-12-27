@@ -1,0 +1,232 @@
+package privguard
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+)
+
+// PushRef is one line of the git pre-push protocol.
+type PushRef struct{ LocalRef, LocalID, RemoteRef, RemoteID string }
+
+// deletion reports that the push removes the remote ref: the local id is zero.
+func (r PushRef) deletion() bool { return strings.Trim(r.LocalID, "0") == "" }
+
+func objectID(id string) bool {
+	return (len(id) == 40 || len(id) == 64) && strings.Trim(id, "0123456789abcdef") == ""
+}
+
+// ParsePushRefs reads the standard input of a pre-push hook: one
+// "<local ref> <local id> <remote ref> <remote id>" line per ref. Its errors
+// name the line number only.
+func ParsePushRefs(in io.Reader) ([]PushRef, error) {
+	var out []PushRef
+	lines := bufio.NewScanner(in)
+	for n := 1; lines.Scan(); n++ {
+		f := strings.Fields(lines.Text())
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) != 4 || !objectID(f[1]) || !objectID(f[3]) {
+			return nil, fmt.Errorf("privguard: pre-push input line %d is not \"<ref> <id> <ref> <id>\"", n)
+		}
+		out = append(out, PushRef{f[0], f[1], f[2], f[3]})
+	}
+	if err := lines.Err(); err != nil {
+		return nil, fmt.Errorf("privguard: read pre-push input: %w", err)
+	}
+	return out, nil
+}
+
+// PushCheck judges what a "git push" is about to publish: every commit the
+// pushed refs reach and no remote-tracking ref has (content, file names and
+// metadata, merge resolutions included), the annotated tags and the ref names.
+type PushCheck struct {
+	// Terms is the owner's words list.
+	Terms []string
+	// NoMarkers ignores inline allow markers (a public repository). Otherwise
+	// markers count, with the reasons registered in .privguard/allow.yaml as a
+	// remote already has it.
+	NoMarkers bool
+	Approved  []ApprovedImage
+	// Types are extra file types (".py", or a base name) this repository may
+	// add; forbidden types stay forbidden.
+	Types []string
+	// Warn receives the advisory findings as one text (no values).
+	Warn func(string)
+}
+
+// Check returns *Refusal when something matched and another error when the
+// check could not be done; in both cases nothing may be pushed.
+func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error {
+	var pushed []PushRef
+	for _, r := range refs {
+		if !r.deletion() {
+			pushed = append(pushed, r)
+		}
+	}
+	if len(pushed) == 0 {
+		return nil
+	}
+	names, err := New(Config{Literals: c.Terms, NoMarkers: true})
+	if err != nil {
+		return err
+	}
+	var found []Finding
+	var tips []string
+	var tags []tagObject
+	for _, r := range pushed {
+		tip, chain, err := peel(ctx, dir, r.LocalID)
+		if err != nil {
+			return err
+		}
+		tips = append(tips, tip)
+		tags = append(tags, chain...)
+		for _, f := range names.ScanText("ref "+names.Redact(r.RemoteRef), r.RemoteRef) {
+			f.Kind, f.Line = "ref-"+f.Kind, 0
+			found = append(found, f)
+		}
+	}
+	revs := append(append([]string(nil), tips...), "--not", "--remotes")
+	published, known, err := publishedState(ctx, dir, tips, revs)
+	if err != nil {
+		return err
+	}
+	for _, t := range c.Types {
+		if strings.HasPrefix(t, ".") {
+			t = strings.ToLower(t) // extensions match in lower case, base names as written
+		}
+		known[t] = true
+	}
+	cfg := Config{Literals: c.Terms, NoMarkers: c.NoMarkers, Approved: c.Approved}
+	if !c.NoMarkers {
+		for _, id := range published {
+			cfg.AllowReasons = append(cfg.AllowReasons, allowReasonsAt(ctx, dir, id)...)
+		}
+	}
+	sc, err := New(cfg)
+	if err != nil {
+		return err
+	}
+	commits, advice, err := sc.checkRevs(ctx, dir, known, revs...)
+	if err != nil {
+		return err
+	}
+	found = append(found, commits...)
+	for _, t := range tags {
+		found = append(found, names.checkTag(t)...)
+	}
+	if c.Warn != nil && len(advice) > 0 {
+		c.Warn(AdviceText(advice))
+	}
+	if len(found) > 0 {
+		return &Refusal{Findings: found}
+	}
+	return nil
+}
+
+// publishedState is what a remote already has next to the new commits: the
+// commits they build on, and the file types tracked there. Only a repository
+// with no remote-tracking ref at all (a first publication) takes the types of
+// the pushed tips.
+func publishedState(ctx context.Context, dir string, tips, revs []string) ([]string, map[string]bool, error) {
+	raw, err := gitOut(ctx, dir, append(append([]string{"rev-list", "--boundary"}, revs...), "--")...)
+	if err != nil {
+		return nil, nil, err
+	}
+	var boundary []string
+	for _, l := range strings.Fields(string(raw)) {
+		if id, ok := strings.CutPrefix(l, "-"); ok {
+			boundary = append(boundary, id)
+		}
+	}
+	remotes, err := gitOut(ctx, dir, "for-each-ref", "--count=1", "refs/remotes")
+	if err != nil {
+		return nil, nil, err
+	}
+	at := boundary
+	if len(remotes) == 0 {
+		at = tips
+	}
+	known := map[string]bool{}
+	for _, id := range at {
+		types, err := typesAt(ctx, dir, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		for t := range types {
+			known[t] = true
+		}
+	}
+	return boundary, known, nil
+}
+
+// tagObject is one annotated tag.
+type tagObject struct{ name, tagger, email, message string }
+
+// peel follows annotated tags from id to the commit they name, returning the
+// tags passed. A ref to anything else (a tree, a blob) cannot be checked.
+func peel(ctx context.Context, dir, id string) (string, []tagObject, error) {
+	var chain []tagObject
+	for {
+		kind, err := gitOut(ctx, dir, "cat-file", "-t", id)
+		if err != nil {
+			return "", nil, err
+		}
+		switch k := strings.TrimSpace(string(kind)); k {
+		case "commit":
+			return id, chain, nil
+		case "tag":
+			raw, err := gitOut(ctx, dir, "cat-file", "tag", id)
+			if err != nil {
+				return "", nil, err
+			}
+			var t tagObject
+			id, t = parseTag(string(raw))
+			chain = append(chain, t)
+		default:
+			return "", nil, fmt.Errorf("privguard: a pushed ref names a %s, which cannot be checked; push commits or tags of commits", path.Base(k))
+		}
+	}
+}
+
+// parseTag reads a tag object: the id it names and the tag's own text. The
+// trailing signature block is not text anyone wrote.
+func parseTag(raw string) (target string, t tagObject) {
+	head, body, _ := strings.Cut(raw, "\n\n")
+	for _, l := range strings.Split(head, "\n") {
+		key, value, _ := strings.Cut(l, " ")
+		switch key {
+		case "object":
+			target = value
+		case "tag":
+			t.name = value
+		case "tagger":
+			if i, j := strings.IndexByte(value, '<'), strings.LastIndexByte(value, '>'); i >= 0 && j > i {
+				t.tagger, t.email = strings.TrimSpace(value[:i]), value[i+1:j]
+			}
+		}
+	}
+	for _, mark := range []string{"-----BEGIN PGP SIGNATURE-----", "-----BEGIN SSH SIGNATURE-----"} {
+		body, _, _ = strings.Cut(body, mark)
+	}
+	t.message = strings.TrimRight(body, "\n")
+	return target, t
+}
+
+// checkTag applies P4 and the text rules to an annotated tag.
+func (sc *Scanner) checkTag(t tagObject) []Finding {
+	id := "tag:" + sc.Redact(t.name)
+	var out []Finding
+	if !isNoreply(t.email) {
+		out = append(out, Finding{Rule: RuleCommit, Kind: "tagger-email", File: id})
+	}
+	for _, f := range sc.ScanText(id, t.name+"\n"+t.tagger) {
+		f.Kind, f.Rule, f.Line = "name-"+f.Kind, RuleCommit, 0
+		out = append(out, f)
+	}
+	return append(out, sc.ScanText(id+" message", t.message)...)
+}
