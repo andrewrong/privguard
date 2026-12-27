@@ -29,6 +29,7 @@ type fileConfig struct {
 	Version int            `toml:"version"`
 	Repos   []repoConfig   `toml:"repo"`
 	Vaults  []vault.Source `toml:"vault"`
+	Review  reviewConfig   `toml:"review"`
 }
 
 type repoConfig struct {
@@ -36,7 +37,10 @@ type repoConfig struct {
 	Path       string   `toml:"path"`
 	Visibility string   `toml:"visibility"`
 	Types      []string `toml:"types"`
-	Approved   []struct {
+	// Review says whether "privguard review" may send content of the repository
+	// to the command of [review]; nil is no answer.
+	Review   *bool `toml:"review"`
+	Approved []struct {
 		Path   string `toml:"path"`
 		SHA256 string `toml:"sha256"`
 	} `toml:"approved_image"`
@@ -45,7 +49,10 @@ type repoConfig struct {
 // settings are what applies to one repository.
 type settings struct {
 	repoConfig
-	words []string
+	words  []string
+	review reviewConfig
+	// sharedName: another [[repo]] has the same name, case ignored.
+	sharedName bool
 }
 
 // strict: anything not declared private is judged as public.
@@ -79,6 +86,9 @@ func loadConfig(home string) (fileConfig, error) {
 			return cfg, fmt.Errorf("config.toml: repo %d needs name (no path separators), path and visibility \"public\" or \"private\"", i+1)
 		}
 	}
+	if err := cfg.Review.check(); err != nil {
+		return cfg, err
+	}
 	return cfg, vault.CheckSources(cfg.Vaults)
 }
 
@@ -109,6 +119,7 @@ func resolve(ctx context.Context, home, dir string) (settings, error) {
 	if err != nil {
 		return s, err
 	}
+	s.review = cfg.Review
 	here, hereErr := commonDir(ctx, dir)
 	found := 0
 	for _, r := range cfg.Repos {
@@ -116,6 +127,13 @@ func resolve(ctx context.Context, home, dir string) (settings, error) {
 			s.repoConfig, found = r, found+1
 		}
 	}
+	named := 0
+	for _, r := range cfg.Repos {
+		if strings.EqualFold(r.Name, s.Name) {
+			named++
+		}
+	}
+	s.sharedName = named > 1
 	if found > 1 {
 		return s, errors.New("config.toml names this repository more than once")
 	}

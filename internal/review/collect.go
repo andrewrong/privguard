@@ -1,0 +1,126 @@
+package review
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/andrewrong/privguard"
+)
+
+// Collect reads what is committed and was not read yet. An unfinished reading
+// goes on up to the same commit as before; what was committed since then is for
+// the next one. When a commit of the position is not there any more, the
+// reading starts over.
+func Collect(ctx context.Context, req Request) (*Material, error) {
+	start, err := startOf(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	var texts []privguard.CommittedText
+	if start.Done == "" {
+		texts, err = privguard.TreeTexts(ctx, req.Dir, start.Target)
+	} else {
+		texts, err = privguard.AddedTexts(ctx, req.Dir, start.Done, start.Target)
+	}
+	if err != nil {
+		return nil, err
+	}
+	sc, err := newScanner(req.Terms, req.Vault)
+	if err != nil {
+		return nil, err
+	}
+	m := &Material{End: Position{Done: start.Target}, start: start}
+	unread := map[string]bool{}
+	for _, t := range texts {
+		switch {
+		case t.Unread == "":
+			m.addBlock(sc, t)
+		case !unread[t.Path]:
+			unread[t.Path] = true
+			m.addUnread(t.Unread, shownName(sc, t.Path))
+		}
+	}
+	if !m.has(start) {
+		return nil, fmt.Errorf("review: the position (block %d, line %d) is outside the material", start.Block, start.Line)
+	}
+	return m, nil
+}
+
+// newScanner finds what must be withheld.
+func newScanner(terms []string, known privguard.ValueFinder) (*privguard.Scanner, error) {
+	return privguard.New(privguard.Config{Literals: terms, NoMarkers: true, Vault: known})
+}
+
+// startOf is the position to read from, its commits looked up. Done is "" for
+// a whole tree; Target is always set.
+func startOf(ctx context.Context, req Request) (Position, error) {
+	head, ok, err := privguard.CommitID(ctx, req.Dir, "HEAD")
+	if err != nil {
+		return Position{}, err
+	}
+	if !ok {
+		return Position{}, errors.New("review: the repository has no commit")
+	}
+	from := req.From
+	if req.Full {
+		return Position{Target: head}, nil
+	}
+	if from.Done != "" {
+		if from.Done, ok, err = privguard.CommitID(ctx, req.Dir, from.Done); err != nil {
+			return Position{}, err
+		}
+		if !ok {
+			return Position{Target: head}, nil
+		}
+	}
+	if from.Target != "" {
+		if from.Target, ok, err = privguard.CommitID(ctx, req.Dir, from.Target); err != nil {
+			return Position{}, err
+		}
+		if ok {
+			return from, nil
+		}
+	}
+	return Position{Done: from.Done, Target: head}, nil
+}
+
+// has reports whether p is the place of a line of m, or its very beginning.
+func (m *Material) has(p Position) bool {
+	if p.Block == 0 && p.Line == 0 {
+		return true
+	}
+	return p.Block >= 0 && p.Block < len(m.Blocks) && p.Line >= 0 && p.Line < len(m.Blocks[p.Block].Lines)
+}
+
+// addBlock appends t without the lines sc matches.
+func (m *Material) addBlock(sc *privguard.Scanner, t privguard.CommittedText) {
+	b := Block{Number: len(m.Blocks) + 1, Commit: t.Commit, Message: t.Path == "", Name: shownName(sc, t.Path), path: t.Path}
+	withheld := sc.Withheld(t)
+	for i, l := range t.Lines {
+		line := Line{Number: l.Number, Text: l.Text, raw: l.Text}
+		if withheld[i] {
+			line.Text = WithheldLine
+		}
+		b.Lines = append(b.Lines, line)
+	}
+	m.Blocks = append(m.Blocks, b)
+}
+
+// addUnread names a file that is not read, for the reason why.
+func (m *Material) addUnread(why, name string) {
+	if why == privguard.UnreadBinary {
+		m.Binary = append(m.Binary, name)
+		return
+	}
+	m.TooLarge = append(m.TooLarge, name)
+}
+
+// shownName is path, or WithheldName when a rule matches it.
+func shownName(sc *privguard.Scanner, path string) string {
+	name := privguard.CommittedText{Lines: []privguard.CommittedLine{{Number: 1, Text: path}}}
+	if sc.Withheld(name)[0] {
+		return WithheldName
+	}
+	return path
+}

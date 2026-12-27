@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/andrewrong/privguard/internal/homefile"
 )
 
 // Value is a real value and what kind of value it is.
@@ -91,9 +93,9 @@ func (v *Vault) Add(now time.Time, values []Value) (Result, error) {
 			return Result{}, fmt.Errorf("value %d: not a category", i+1)
 		}
 	}
-	unlock, err := lock(v.dir)
+	unlock, err := homefile.Lock(v.dir)
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("the vault: %w", err)
 	}
 	defer unlock()
 	// Another writer may have added fingerprints since v was read.
@@ -102,14 +104,14 @@ func (v *Vault) Add(now time.Time, values []Value) (Result, error) {
 		return Result{}, err
 	}
 	if st.key == nil {
-		if st.key, err = createKey(v.dir); err != nil {
-			return Result{}, err
+		if st.key, err = homefile.CreateKey(filepath.Join(v.dir, keyFile)); err != nil {
+			return Result{}, fmt.Errorf("write the vault key: %w", err)
 		}
 	}
 	res, added := st.addAll(values)
 	st.data = appendRefresh(st.data, now, added)
 	st.refreshed = now
-	if err := replaceFile(filepath.Join(v.dir, v.name+fileSuffix), st.data); err != nil {
+	if err := homefile.Replace(filepath.Join(v.dir, v.name+fileSuffix), st.data); err != nil {
 		return Result{}, fmt.Errorf("write the fingerprints of %s: %w", v.name, err)
 	}
 	v.state = st
