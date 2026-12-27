@@ -5,16 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/vault"
 )
 
 // The config directory (--home or PRIVGUARD_HOME) holds config.toml, the
@@ -28,17 +26,9 @@ const (
 )
 
 type fileConfig struct {
-	Version int           `toml:"version"`
-	Repos   []repoConfig  `toml:"repo"`
-	Vaults  []vaultConfig `toml:"vault"`
-}
-
-// vaultConfig is one source of real values: a command that prints them.
-type vaultConfig struct {
-	Name    string   `toml:"name"`
-	Command []string `toml:"command"` // the program and its arguments, no shell
-	Timeout *int64   `toml:"timeout_seconds"`
-	MaxAge  *int64   `toml:"max_age_days"`
+	Version int            `toml:"version"`
+	Repos   []repoConfig   `toml:"repo"`
+	Vaults  []vault.Source `toml:"vault"`
 }
 
 type repoConfig struct {
@@ -89,33 +79,7 @@ func loadConfig(home string) (fileConfig, error) {
 			return cfg, fmt.Errorf("config.toml: repo %d needs name (no path separators), path and visibility \"public\" or \"private\"", i+1)
 		}
 	}
-	return cfg, checkVaults(cfg.Vaults)
-}
-
-// maxTimeout is the longest timeout_seconds a time.Duration holds.
-const maxTimeout = int64(math.MaxInt64 / time.Second)
-
-func checkVaults(vaults []vaultConfig) error {
-	for i, v := range vaults {
-		var wrong string
-		switch {
-		case !repoName.MatchString(v.Name):
-			wrong = "needs a name (no path separators)"
-		// Case is ignored: some file systems give both names one file.
-		case slices.ContainsFunc(vaults[:i], func(o vaultConfig) bool { return strings.EqualFold(o.Name, v.Name) }):
-			wrong = "has a name that is there twice"
-		case len(v.Command) == 0 || v.Command[0] == "":
-			wrong = "needs a command: the program and its arguments"
-		case v.Timeout != nil && (*v.Timeout <= 0 || *v.Timeout > maxTimeout):
-			wrong = "has a timeout_seconds that is not a usable positive number"
-		case v.MaxAge != nil && *v.MaxAge <= 0:
-			wrong = "has a max_age_days that is not positive"
-		default:
-			continue
-		}
-		return fmt.Errorf("config.toml: vault %d %s", i+1, wrong)
-	}
-	return nil
+	return cfg, vault.CheckSources(cfg.Vaults)
 }
 
 // commonDir identifies a repository, the same from any of its worktrees.

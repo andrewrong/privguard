@@ -182,19 +182,21 @@ func scanWorkers(base, termSc *Scanner, t *tally) (jobs chan scanJob, wait func(
 // scanned by one worker per CPU. No inline allow marker is honoured, and a
 // term or other match that is part of a file name is masked in the result.
 func ScanTree(ctx context.Context, dir, ref string, terms []string) (Baseline, error) {
-	b, _, err := scanTree(ctx, dir, ref, terms, false)
+	b, _, err := scanTree(ctx, dir, ref, terms, nil, false)
 	return b, err
 }
 
 // ScanTreeHits scans like ScanTree and returns every finding (file, line,
 // rule, kind; never the matched text), sorted by file and line.
 func ScanTreeHits(ctx context.Context, dir, ref string, terms []string) ([]Finding, error) {
-	_, hits, err := scanTree(ctx, dir, ref, terms, true)
+	_, hits, err := scanTree(ctx, dir, ref, terms, nil, true)
 	return hits, err
 }
 
-func scanTree(ctx context.Context, dir, ref string, terms []string, keep bool) (Baseline, []Finding, error) {
-	base, err := New(Config{NoMarkers: true})
+// scanTree looks for the values of known in base only: the scanner of the
+// terms reads the same text again and would report them twice.
+func scanTree(ctx context.Context, dir, ref string, terms []string, known ValueFinder, keep bool) (Baseline, []Finding, error) {
+	base, err := New(Config{NoMarkers: true, Vault: known})
 	if err != nil {
 		return Baseline{}, nil, err
 	}
@@ -202,7 +204,7 @@ func scanTree(ctx context.Context, dir, ref string, terms []string, keep bool) (
 	if err != nil {
 		return Baseline{}, nil, err
 	}
-	names, err := New(Config{Literals: terms})
+	names, err := New(Config{Literals: terms, Vault: known})
 	if err != nil {
 		return Baseline{}, nil, err
 	}

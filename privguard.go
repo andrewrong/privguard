@@ -65,6 +65,10 @@ type Config struct {
 	// shape. They live in memory only and are never printed. A value
 	// shorter than minOwnSecret is ignored: it would match ordinary words.
 	OwnSecrets []string
+	// Vault finds real values (see LoadVault); nil finds none. A hit is of the
+	// kind "real-data", and no inline marker exempts it. SecretsOnly ignores
+	// it.
+	Vault ValueFinder
 }
 
 // minOwnSecret is the shortest own secret that is matched.
@@ -107,6 +111,7 @@ type Scanner struct {
 	noMarks  bool
 	prints   map[string]bool
 	approved map[ApprovedImage]bool
+	vault    ValueFinder // nil: none
 }
 
 // New compiles cfg.
@@ -129,6 +134,7 @@ func New(cfg Config) (*Scanner, error) {
 	if cfg.SecretsOnly {
 		return sc, nil
 	}
+	sc.vault = cfg.Vault
 	for _, lit := range cfg.Literals {
 		lit = strings.TrimSpace(lit)
 		if lit == "" {
@@ -190,7 +196,7 @@ func (sc *Scanner) ScanText(name, text string) []Finding { return sc.scanText(""
 // scanText scans the text of the file at path ("" for none), reported as name.
 func (sc *Scanner) scanText(path, name, text string) []Finding {
 	sc = sc.matching(text)
-	if len(sc.rules) == 0 && sc.gl.Empty() && len(sc.own) == 0 {
+	if len(sc.rules) == 0 && sc.gl.Empty() && len(sc.own) == 0 && sc.vault == nil {
 		return nil
 	}
 	var out []Finding
@@ -249,6 +255,11 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 		}
 		out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
 	}
+	// Judged on their own: merged with a match that a marker exempts, a real
+	// value would be exempt too.
+	if len(sc.realHits(line)) > 0 {
+		out = append(out, Finding{Rule: RuleIdentity, Kind: realKind, File: name, Line: lineNo})
+	}
 	return out
 }
 
@@ -286,11 +297,12 @@ func (sc *Scanner) hits(line string) []hit { return sc.find("", line, false) }
 
 // find returns the non-overlapping matches in line, sorted by start.
 func (sc *Scanner) find(path, line string, scanning bool) []hit {
-	return mergeHits(sc.matches(path, line, scanning))
+	return mergeHits(append(sc.matches(path, line, scanning), sc.realHits(line)...))
 }
 
-// matches is every rule's matches in line. path is the file the line is from
-// ("" for none); scanning applies the rules' scan-only masks.
+// matches is every rule's matches in line, without the real values (realHits).
+// path is the file the line is from ("" for none); scanning applies the rules'
+// scan-only masks.
 func (sc *Scanner) matches(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.rules {

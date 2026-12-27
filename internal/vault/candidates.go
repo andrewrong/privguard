@@ -18,10 +18,10 @@ var runRE = regexp.MustCompile(`[0-9A-Za-z]+`)
 const joiners = ",.'’_- \u00a0\u202f"
 
 // candidates yields the normalized form of every value line can be read to
-// hold. Whether a separator joins two groups of one value or stands between two
+// hold, and its span [start,end) in line. Whether a separator joins two groups of one value or stands between two
 // values is not known, so every sequence of neighbouring runs counts: the
 // whole, each segment and what is between.
-func candidates(line string) iter.Seq[string] {
+func candidates(line string) iter.Seq2[string, [2]int] {
 	runs := runRE.FindAllStringIndex(line, -1)
 	gap := func(i int) string { return line[runs[i][1]:runs[i+1][0]] }
 	// inNumber: the point after run i is a decimal one, no place to cut.
@@ -29,7 +29,7 @@ func candidates(line string) iter.Seq[string] {
 		return i+1 < len(runs) && gap(i) == "." && allDigits(line[runs[i][0]:runs[i][1]]) &&
 			countDigits(line[runs[i+1][0]:runs[i+1][0]+1]) == 1
 	}
-	return func(yield func(string) bool) {
+	return func(yield func(string, [2]int) bool) {
 		for i := range runs {
 			if i > 0 && inNumber(i-1) {
 				continue
@@ -48,7 +48,7 @@ func candidates(line string) iter.Seq[string] {
 				if digits < minDigits || inNumber(k) {
 					continue
 				}
-				if text, ok := normalize(line[start:runs[k][1]]); ok && !yield(text) {
+				if text, ok := normalize(line[start:runs[k][1]]); ok && !yield(text, [2]int{start, runs[k][1]}) {
 					return
 				}
 			}

@@ -115,7 +115,18 @@ func (sc *Scanner) preciseAt(file string, line int, text string) string {
 // that hold an amount with many significant digits, never a value; "" when
 // there is none. terms are masked in file names.
 func PreciseAmountReminder(ctx context.Context, dir, ref string, terms []string) (string, error) {
-	sc, err := New(Config{Literals: terms})
+	return preciseReminder(ctx, dir, ref, Config{Literals: terms})
+}
+
+// PreciseAmounts is PreciseAmountReminder for the files at HEAD of dir; it
+// also masks the values Vault finds in file names.
+func (c PublicationCheck) PreciseAmounts(ctx context.Context, dir string) (string, error) {
+	return preciseReminder(ctx, dir, "HEAD", Config{Literals: c.Terms, Vault: c.Vault})
+}
+
+// preciseReminder masks in file names what a scanner of names finds.
+func preciseReminder(ctx context.Context, dir, ref string, names Config) (string, error) {
+	sc, err := New(names)
 	if err != nil {
 		return "", err
 	}

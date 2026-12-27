@@ -34,6 +34,7 @@ func kindHints() map[string]string {
 		"chat-id":         "a chat id shape (a minus sign, 100, then nine or more digits). Use a short fake id or inject the id at run time." + allowNote,
 		"phone":           "a phone number (a mainland China mobile number, or an international number starting with a plus sign). Use the documented fake number 138 0000 0000." + allowNote,
 		"owner-literal":   "a value from the owner's private terms list (a user, host or account name). Replace it with a neutral placeholder." + allowNote,
+		realKind:          "a value of the owner's real data: its fingerprint is stored in the config directory. Replace it with a made-up value; a number that is the same by chance has to be changed too. No marker can exempt it.",
 		"project-pattern": "a project-declared private shape (business account or similar). Replace it with a neutral placeholder." + allowNote,
 		// P3
 		"forbidden-file":        "a file type that is never committed (env files, keys, databases, archives, screenshots). Remove the file from the change and keep it out of git.",

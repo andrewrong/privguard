@@ -3,8 +3,8 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`internal/fake`; the fingerprints of real values are in `internal/vault`, which
-`vault refresh` fills and no check reads yet.
+`internal/fake`; the fingerprints of real values are in `internal/vault`:
+`vault refresh` fills it and every check reads it.
 
 ## Commands
 
@@ -43,7 +43,7 @@ name.
 | Rule | Content |
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
-| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists. |
+| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists, real values of the vault. |
 | P3 files | File type allow list, size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
 
@@ -199,6 +199,44 @@ A category is words of lower-case letters and digits joined by `-` or `_`, with
 fewer than 6 digits in all: it is written in clear, so it must not be able to
 hold a value.
 
+### Checks
+
+`scan`, `check-text` and `check-push` look for the values of every `[[vault]]`,
+in every repository, wherever the text rules look: lines, file names, messages,
+names of authors and tags, ref names, standard input. Files whose content the
+other rules do not read (binary, over 1 MiB) are not read for this either. A hit
+is the finding `real-data` (P2; `path-real-data` and so on in a name), once per
+line. It tells the place only: not the value, its category or its vault. Where a
+name is printed, the value in it is masked.
+
+No marker allows it, in a private repository neither: not `gitleaks:allow`, not
+`privguard:allow`, not `privguard:computed`. A number that equals a real one by
+chance has to be changed.
+
+The checks read files only; the command of a `[[vault]]` is run by `vault
+refresh` and nothing else.
+
+| State of a `[[vault]]` | Public or unregistered, and every `scan` | Private |
+| --- | --- | --- |
+| Never refreshed (no fingerprint file) | exit 2 | warning, the other vaults are used |
+| Damaged file or key, key missing | exit 2 | exit 2 |
+| Last refresh over `max_age_days` ago | warning | warning |
+
+Warnings go to standard error, name the vault and change no exit code. Without
+`[[vault]]` nothing under `vault/` is read.
+
+A program that uses the library calls `LoadVault` with the config directory and
+passes the result as `Vault` in `Config`, `PushCheck` or `PublicationCheck`. It
+has to look at `Missing` and `Stale` itself.
+
+Within one check a value is fingerprinted once, also when several vaults hold
+it. After 262,144 different values the memory of them is emptied, to bound it.
+
+`go test . -run '^$' -bench BenchmarkVaultScan` scans about 100,000 generated
+lines, one in four with numbers, with and without 10,000 fingerprints. On an
+Apple M4 Pro: 0.8 s without, 1.3 s with (reading the fingerprints included).
+There is no time limit in the tests.
+
 ### Refresh
 
 `vault refresh <name>` runs the command of the `[[vault]]` called `name` and
@@ -250,7 +288,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     name = "example"                # names vault/example.fp; written like a repo name
     command = ["/path/to/export-values", "--all"]   # program and arguments, no shell
     timeout_seconds = 120           # optional, default 120
-    max_age_days = 30               # optional, default 30; nothing reads it yet
+    max_age_days = 30               # optional, default 30; older: the checks warn
 
 A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
 a `[[vault]]` without a command, with a number that is not positive, or with the
@@ -274,6 +312,8 @@ in `.privguard/allow.yaml` as a remote already has it:
     reasons:
       - id: rule-definition
         why: the line defines a rule
+
+Neither exempts a real value of the vault.
 
 ## Known limits
 

@@ -145,6 +145,28 @@ func (a app) warnNoWords(s settings) {
 	}
 }
 
+// loadVault reads the fingerprints of every [[vault]]; it runs no command. One
+// that was never refreshed is an error when strict, otherwise a warning; one
+// that is due for a refresh is a warning.
+func (a app) loadVault(home string, strict bool) (*privguard.Vault, error) {
+	known, err := privguard.LoadVault(home)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range known.Missing() {
+		text := fmt.Sprintf("vault %q has no fingerprints yet; run: privguard vault refresh %s", name, name)
+		if strict {
+			return nil, errors.New(text)
+		}
+		fmt.Fprintln(a.stderr, "privguard: warning: "+text+" (private repository)")
+	}
+	for _, v := range known.Stale(a.now()) {
+		fmt.Fprintf(a.stderr, "privguard: warning: vault %q was last refreshed %s, longer ago than its max_age_days; run: privguard vault refresh %s\n",
+			v.Name, v.Refreshed.UTC().Format(time.DateOnly), v.Name)
+	}
+	return known, nil
+}
+
 func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, error) {
 	s, err := resolve(ctx, home, a.dir)
 	if err != nil {
@@ -159,7 +181,11 @@ func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, e
 	if _, err := commonDir(ctx, a.dir); err != nil {
 		return nil, err
 	}
-	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types,
+	known, err := a.loadVault(home, s.strict())
+	if err != nil {
+		return nil, err
+	}
+	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types, Vault: known,
 		Warn: func(text string) { fmt.Fprintln(a.stderr, text) }}.Check(ctx, a.dir, refs)
 	var refused *privguard.Refusal
 	if errors.As(err, &refused) {
@@ -179,7 +205,11 @@ func (a app) checkText(ctx context.Context, home string) ([]privguard.Finding, e
 	if err != nil {
 		return nil, err
 	}
-	sc, err := privguard.New(privguard.Config{Literals: s.words, NoMarkers: true})
+	known, err := a.loadVault(home, s.strict())
+	if err != nil {
+		return nil, err
+	}
+	sc, err := privguard.New(privguard.Config{Literals: s.words, NoMarkers: true, Vault: known})
 	if err != nil {
 		return nil, err
 	}
@@ -199,18 +229,23 @@ func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, e
 	if len(s.words) == 0 {
 		return nil, errors.New("the words lists are missing or empty; a first publication is not judged without them")
 	}
-	found, err := privguard.ScanPublication(ctx, dir, s.words, s.approved()...)
+	known, err := a.loadVault(home, true)
 	if err != nil {
 		return nil, err
 	}
-	a.remind(ctx, dir, s.words)
+	check := privguard.PublicationCheck{Terms: s.words, Approved: s.approved(), Vault: known}
+	found, err := check.Check(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	a.remind(ctx, dir, check)
 	return found, nil
 }
 
 // remind says on stderr where the test data at HEAD holds precise amounts. It
 // never changes the result of the scan, also when it cannot be done.
-func (a app) remind(ctx context.Context, dir string, terms []string) {
-	text, err := privguard.PreciseAmountReminder(ctx, dir, "HEAD", terms)
+func (a app) remind(ctx context.Context, dir string, check privguard.PublicationCheck) {
+	text, err := check.PreciseAmounts(ctx, dir)
 	switch {
 	case err != nil:
 		fmt.Fprintf(a.stderr, "privguard scan: reminder not checked: %v\n", err)

@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	defaultTimeout = 120 * time.Second
-	waitDelay      = time.Second
-	maxOutput      = 64 << 20
+	waitDelay = time.Second
+	maxOutput = 64 << 20
 )
 
 // vault runs "vault refresh". It prints counts and line numbers only: what the
@@ -72,17 +71,17 @@ func (a app) refresh(ctx context.Context, home, name string) error {
 }
 
 // findVault is the [[vault]] of the config directory called name.
-func findVault(home, name string) (vaultConfig, error) {
+func findVault(home, name string) (vault.Source, error) {
 	if home == "" {
-		return vaultConfig{}, errors.New("no config directory: pass --home or set " + homeEnv)
+		return vault.Source{}, errors.New("no config directory: pass --home or set " + homeEnv)
 	}
 	cfg, err := loadConfig(home)
 	if err != nil {
-		return vaultConfig{}, err
+		return vault.Source{}, err
 	}
-	i := slices.IndexFunc(cfg.Vaults, func(v vaultConfig) bool { return v.Name == name })
+	i := slices.IndexFunc(cfg.Vaults, func(v vault.Source) bool { return v.Name == name })
 	if i < 0 {
-		return vaultConfig{}, errors.New("config.toml has no [[vault]] of that name")
+		return vault.Source{}, errors.New("config.toml has no [[vault]] of that name")
 	}
 	return cfg.Vaults[i], nil
 }
@@ -129,11 +128,8 @@ func (o *limitedOutput) Write(p []byte) (int, error) {
 // runSource is the standard output of the command of source, run in the config
 // directory. Its standard error is discarded, and no error repeats anything the
 // command wrote.
-func (a app) runSource(ctx context.Context, home string, source vaultConfig) ([]byte, error) {
-	limit := defaultTimeout
-	if source.Timeout != nil {
-		limit = time.Duration(*source.Timeout) * time.Second
-	}
+func (a app) runSource(ctx context.Context, home string, source vault.Source) ([]byte, error) {
+	limit := source.Timeout()
 	ctx, cancel := a.withTimeout(ctx, limit)
 	defer cancel()
 	runCtx, stop := context.WithCancel(ctx)

@@ -46,6 +46,9 @@ func TestPrivguardEveryKindHasAHint(t *testing.T) {
 	for _, k := range []string{"author-email", "committer-email"} {
 		kinds[k] = RuleCommit
 	}
+	if h := Hint(realKind); h == "" || strings.Contains(h, "privguard:allow") {
+		t.Errorf("the hint of %s is %q; no marker can exempt it", realKind, h)
+	}
 	for k, rule := range kinds {
 		h := Hint(k)
 		if h == "" {

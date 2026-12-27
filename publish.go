@@ -20,11 +20,25 @@ import (
 // path@<short id>:line or commit:<id> for the history; they never hold the
 // matched text.
 func ScanPublication(ctx context.Context, dir string, terms []string, approved ...ApprovedImage) ([]Finding, error) {
-	out, err := ScanTreeHits(ctx, dir, "HEAD", terms)
+	return PublicationCheck{Terms: terms, Approved: approved}.Check(ctx, dir)
+}
+
+// PublicationCheck is ScanPublication with everything it can look for.
+type PublicationCheck struct {
+	// Terms is the owner's words list.
+	Terms    []string
+	Approved []ApprovedImage
+	// Vault finds real values (see LoadVault); nil finds none.
+	Vault ValueFinder
+}
+
+// Check judges the repository dir as ScanPublication does.
+func (c PublicationCheck) Check(ctx context.Context, dir string) ([]Finding, error) {
+	_, out, err := scanTree(ctx, dir, "HEAD", c.Terms, c.Vault, true)
 	if err != nil {
 		return nil, err
 	}
-	sc, err := New(Config{Literals: terms, NoMarkers: true, Approved: approved})
+	sc, err := New(Config{Literals: c.Terms, NoMarkers: true, Approved: c.Approved, Vault: c.Vault})
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +54,7 @@ func ScanPublication(ctx context.Context, dir string, terms []string, approved .
 	if err != nil {
 		return nil, err
 	}
-	names, err := New(Config{Literals: terms, NoMarkers: true})
+	names, err := New(Config{Literals: c.Terms, NoMarkers: true, Vault: c.Vault})
 	if err != nil {
 		return nil, err
 	}

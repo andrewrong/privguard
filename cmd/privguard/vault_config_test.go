@@ -15,7 +15,11 @@ func TestVaultConfigIsStrict(t *testing.T) {
 	const ok = "version = 1\n"
 	name, command := `name = "example"`, `command = ["source", "--all"]`
 	check := func(body string) result {
-		return invoke(t, t.TempDir(), "hello\n", nil, "check-text", "--home", newHome(t, body, word+"\n"))
+		home := newHome(t, body, word+"\n")
+		for _, vault := range []string{"example", "other"} { // refreshed before
+			fill(t, home, vault, refreshedAt, total)
+		}
+		return invoke(t, t.TempDir(), "hello\n", nil, "check-text", "--home", home)
 	}
 	check(ok+vaultBlock(name, command)).want(t, "defaults", 0)
 	check(ok+vaultBlock(name, command, "timeout_seconds = 5", "max_age_days = 7")+

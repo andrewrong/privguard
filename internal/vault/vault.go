@@ -35,7 +35,6 @@ type Result struct {
 type Vault struct {
 	dir, name string
 	state
-	seen map[string][]string // the categories of the values looked up
 }
 
 // state is what the files of a vault say.
@@ -81,7 +80,7 @@ func Open(home, name string) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Vault{dir: dir, name: name, state: st, seen: map[string][]string{}}, nil
+	return &Vault{dir: dir, name: name, state: st}, nil
 }
 
 // Add stores the fingerprints of values, as a refresh made at now. The first
@@ -114,7 +113,6 @@ func (v *Vault) Add(now time.Time, values []Value) (Result, error) {
 		return Result{}, fmt.Errorf("write the fingerprints of %s: %w", v.name, err)
 	}
 	v.state = st
-	clear(v.seen)
 	return res, nil
 }
 
@@ -163,25 +161,8 @@ func (v *Vault) Match(line string) []string {
 	}
 	var found []string
 	for text := range candidates(line) {
-		found = append(found, v.lookup(text)...)
+		found = append(found, v.stored[v.sum(text)]...)
 	}
 	slices.Sort(found)
 	return slices.Compact(found)
-}
-
-// maxCached bounds the memory of a long scan.
-const maxCached = 1 << 16
-
-// lookup is the categories of a normalized value; a value that comes again is
-// not fingerprinted again.
-func (v *Vault) lookup(text string) []string {
-	if categories, ok := v.seen[text]; ok {
-		return categories
-	}
-	if len(v.seen) >= maxCached {
-		clear(v.seen)
-	}
-	categories := v.stored[v.sum(text)]
-	v.seen[text] = categories
-	return categories
 }

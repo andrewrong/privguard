@@ -63,6 +63,10 @@ func countDigits(text string) int {
 
 // bare is text without the signs and currencies around it.
 func bare(text string) string {
+	// Most candidates start and end with a digit: there is nothing to remove.
+	if text != "" && allDigits(text[:1]) && allDigits(text[len(text)-1:]) {
+		return text
+	}
 	for {
 		next := currencyRE.ReplaceAllString(strings.Trim(text, signs), "")
 		if next == text {
