@@ -3,7 +3,8 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`internal/fake`.
+`internal/fake`; the fingerprints of real values are in `internal/vault`, which
+no command uses yet.
 
 ## Commands
 
@@ -146,6 +147,53 @@ Messages name fields by path (`$.rows[0].note`), or a byte offset, never a
 value. A key that looks like data or holds a replaced value is named by its
 position: `$.rows[0].<key 2>`.
 
+## Vault
+
+`internal/vault` recognises real values without keeping them. A value is brought
+to one writing, fingerprinted with a secret key and stored; the values a line may
+hold are treated the same way and compared. It has nothing to do with
+`Config.Fingerprints` of the root package, which exempts known findings.
+
+One writing:
+
+- A number loses its currency symbol or code, white space, thousands separators
+  (comma, underscore, apostrophe), sign or parentheses, leading zeros and the
+  trailing zeros of its fraction. `$1,357,924.60`, `-1357924.6` and
+  `(1_357_924.60)` are the same.
+- An id with letters is put in upper case and loses its spaces, hyphens and
+  underscores. An id of digits only is a number.
+- A value needs 6 significant digits: those of a number without the zeros at
+  both ends, or all digits of an id. A shorter value, a name for example, is
+  neither stored nor looked for; the words lists are for those.
+
+What a line may hold: letters and digits written together are never cut, so the
+digits inside a hash are no value, and neither are the parts of a decimal. Up to
+12 neighbouring groups with one separator between them are tried in every
+sequence, because a comma may separate thousands or values: the whole, each
+segment and what is between. `1,234,567` is therefore also compared as
+`234,567`. A value of more than 12 groups is not stored.
+
+The fingerprint is the first 8 bytes of the HMAC-SHA256 of that writing. Files,
+in the config directory:
+
+    vault/key           # 32 random bytes, for every vault of the directory
+    vault/<name>.fp
+
+    privguard-vault 1
+    refreshed 2000-01-01T00:00:00Z
+    fp account 0123456789abcdef
+
+The directory has mode 0700, the files 0600. A write appends to the old content,
+in a temporary file that is then renamed; fingerprints are never removed.
+Writers take turns (a lock on the directory). A key with a wider mode, a damaged
+file, an unknown version, and fingerprints without their key are errors; a new
+key is only made when the directory has no fingerprints. Keep a copy of the key:
+without it the fingerprints are useless.
+
+Not recognised: a rounded value, a point as the thousands separator, a number
+with an exponent, a value split over two lines. A key replaced by another one is
+not noticed: nothing matches any more.
+
 ## Config directory
 
 Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
@@ -153,6 +201,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     config.toml
     words/global.txt
     words/<name>.txt
+    vault/                          # see Vault
 
 `config.toml`:
 
