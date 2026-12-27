@@ -19,7 +19,7 @@ import (
 
 // Value is a real value and what kind of value it is.
 type Value struct {
-	Category string // lower-case words joined by "-" or "_", such as "account"
+	Category string // see ValidCategory, such as "account"
 	Text     string // the value, however it is written
 }
 
@@ -46,6 +46,25 @@ type state struct {
 	stored    map[fingerprint][]string // the categories of each, sorted
 }
 
+// ValidCategory reports whether category can name a kind of value: words of
+// lower-case letters and digits joined by "-" or "_", with fewer digits than a
+// stored value has, so that a category, kept in clear, is never such a value.
+func ValidCategory(category string) bool {
+	return categoryRE.MatchString(category) && countDigits(category) < minDigits
+}
+
+// Accepts reports whether Add stores text, and does not skip it.
+func Accepts(text string) bool {
+	_, ok := accepted(text)
+	return ok
+}
+
+// accepted is the normalized writing of text when Add stores it.
+func accepted(text string) (string, bool) {
+	normalized, ok := normalize(text)
+	return normalized, ok && len(runRE.FindAllStringIndex(text, maxRuns+1)) <= maxRuns
+}
+
 var (
 	nameRE     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 	categoryRE = regexp.MustCompile(`^` + categoryPattern + `$`)
@@ -69,8 +88,8 @@ func Open(home, name string) (*Vault, error) {
 // Add in a config directory creates the key. After an error v is as before.
 func (v *Vault) Add(now time.Time, values []Value) (Result, error) {
 	for i, value := range values {
-		if !categoryRE.MatchString(value.Category) { // not repeated: it may be a value
-			return Result{}, fmt.Errorf("value %d: a category is lower-case words joined by \"-\" or \"_\"", i+1)
+		if !ValidCategory(value.Category) { // not repeated: it may be a value
+			return Result{}, fmt.Errorf("value %d: not a category", i+1)
 		}
 	}
 	unlock, err := lock(v.dir)
@@ -104,8 +123,8 @@ func (s *state) addAll(values []Value) (Result, []entry) {
 	var res Result
 	var added []entry
 	for _, value := range values {
-		text, ok := normalize(value.Text)
-		if !ok || len(runRE.FindAllStringIndex(value.Text, maxRuns+1)) > maxRuns {
+		text, ok := accepted(value.Text)
+		if !ok {
 			res.Skipped++
 			continue
 		}

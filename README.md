@@ -14,9 +14,11 @@
 
 配置目录放在仓库之外，用 `--home` 或环境变量 `PRIVGUARD_HOME` 指定：
 
-    config.toml          version = 1，以及各仓库的 [[repo]]
+    config.toml          version = 1，各仓库的 [[repo]]，数据来源的 [[vault]]
     words/global.txt     每行一个敏感词，# 开头为注释
     words/<name>.txt     某个仓库专用的敏感词
+    vault/key            指纹用的密钥，自动生成，请自行备份
+    vault/<name>.fp      某个数据来源的指纹
 
 `config.toml` 示例：
 
@@ -35,6 +37,7 @@
     privguard check-text < 文件        检查一段文字
     privguard check-push               作为 git pre-push 钩子
     privguard fake --seed 1 real.json  把真实 JSON 变成假数据，写到标准输出
+    privguard vault refresh <名>       运行数据来源的命令，把输出的值存成指纹
 
 钩子文件 `.git/hooks/pre-push`（需可执行）：
 
@@ -46,6 +49,24 @@
 ### 测试数据提醒
 
 测试路径下的金额、股数、成本、余额超过 3 位有效数字时，`check-push` 和 `scan` 在标准错误里提醒 `文件:行号`，不改变结果。假值怎么写见 [测试数据标准](docs/test-data.md)。
+
+### 数据指纹
+
+给每个数据来源配一条只读命令，privguard 运行它，只保存输出值的带密钥指纹，不保存值本身。目前只负责入库，检查命令还不会比对指纹。
+
+    [[vault]]
+    name = "example"                  # 写法同仓库名，不能重复
+    command = ["/path/to/export-values", "--all"]   # 参数数组，不经过 shell
+    timeout_seconds = 120             # 可省，默认 120
+    max_age_days = 30                 # 可省，默认 30，目前还没有命令使用
+
+    privguard vault refresh example
+
+命令在配置目录里运行，标准输出每行是 `类别<TAB>值`（类别用小写字母、数字、连字符，数字少于 6 个），空行忽略，上限 64 MiB。privguard 不带数据库驱动，也不碰密码：密码由来源命令自己处理（密码文件、钥匙串、环境变量等）。超时只杀掉命令本身，包装脚本请用 `exec` 启动实际程序。
+
+成功时只打印计数（读到、收入、新增、因太短未收）。命令启动失败、非 0 退出、超时、输出超限、某行格式不对或没有可收的值时退出码为 2，指纹文件不变。命令的输出和标准错误从不转发。刷新只追加，来源里删掉的旧值仍保留指纹。
+
+旧版 privguard 读到 `[[vault]]` 会以退出码 2 拒绝配置，先升级再添加。
 
 ### 假数据
 

@@ -5,6 +5,8 @@
 //	privguard check-push [--home dir] [remote url] as a git pre-push hook
 //	privguard fake --seed N [--keep field]... <file|->
 //	                                               fake data from a JSON document
+//	privguard vault refresh [--home dir] <name>    fingerprint the values a
+//	                                               configured command prints
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. Output names
 // rule, commit, file, line and the fix, never the matched text.
@@ -20,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/privguard"
 )
@@ -28,7 +31,8 @@ const usage = `usage:
   privguard scan [--home dir] <dir>
   privguard check-text [--home dir] < text
   privguard check-push [--home dir] [remote url] < pre-push lines
-  privguard fake --seed N [--keep field]... <file|->`
+  privguard fake --seed N [--keep field]... <file|->
+  privguard vault refresh [--home dir] <name>`
 
 const (
 	exitClean   = 0
@@ -45,6 +49,9 @@ type app struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	getenv         func(string) string
+	now            func() time.Time
+	// withTimeout limits how long a source command may run.
+	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 func main() {
@@ -53,7 +60,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "privguard:", err)
 		os.Exit(exitError)
 	}
-	os.Exit(run(app{dir: dir, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv}, os.Args[1:]))
+	os.Exit(run(app{dir: dir, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv,
+		now: time.Now, withTimeout: context.WithTimeout}, os.Args[1:]))
 }
 
 func run(a app, args []string) int {
@@ -63,8 +71,11 @@ func run(a app, args []string) int {
 		return exitError
 	}
 	cmd := args[0]
-	if cmd == "fake" { // it reads no config
+	switch cmd {
+	case "fake": // it reads no config
 		return a.fake(args[1:])
+	case "vault": // it needs no repository
+		return a.vault(ctx, args[1:])
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

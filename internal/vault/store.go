@@ -33,8 +33,8 @@ const (
 	keySize         = 32
 	fingerprintSize = 8
 
-	// A category has no digits, so that it cannot be a value.
-	categoryPattern = `[a-z]+(?:[_-][a-z]+)*`
+	// validCategory also limits the digits of a category.
+	categoryPattern = `[a-z0-9]+(?:[_-][a-z0-9]+)*`
 )
 
 // The errors of a vault that must not be used.
@@ -118,7 +118,7 @@ func (s *state) parseLine(line string) error {
 		return nil
 	}
 	m := entryRE.FindStringSubmatch(line)
-	if m == nil {
+	if m == nil || !ValidCategory(m[1]) {
 		return ErrDamaged
 	}
 	e := entry{category: m[1]}

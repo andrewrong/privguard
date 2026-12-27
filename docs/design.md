@@ -4,7 +4,7 @@ privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
 `internal/fake`; the fingerprints of real values are in `internal/vault`, which
-no command uses yet.
+`vault refresh` fills and no check reads yet.
 
 ## Commands
 
@@ -14,6 +14,7 @@ no command uses yet.
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
 | `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
+| `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -31,7 +32,7 @@ pushed to one remote is not judged again when it is pushed to another.
 | --- | --- |
 | 0 | Clean. |
 | 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
-| 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. |
+| 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
 
 A finding names the rule, the commit, the file, the line and the fix. It never
 holds the matched text; a match that is part of a file name is masked in the
@@ -194,6 +195,34 @@ Not recognised: a rounded value, a point as the thousands separator, a number
 with an exponent, a value split over two lines. A key replaced by another one is
 not noticed: nothing matches any more.
 
+A category is words of lower-case letters and digits joined by `-` or `_`, with
+fewer than 6 digits in all: it is written in clear, so it must not be able to
+hold a value.
+
+### Refresh
+
+`vault refresh <name>` runs the command of the `[[vault]]` called `name` and
+adds what it prints to `vault/<name>.fp`. It needs no repository and no words
+list. privguard has no database driver and handles no password: the command
+gets its own (a password file, a keychain, its environment). It is started
+without a shell, in the config directory (a relative path in it starts there),
+with the environment of privguard and no standard input.
+
+Its standard output is one `category<TAB>value` per line, at most 64 MiB. Here a
+category has no `_`. Empty lines are ignored. Its standard error is discarded.
+
+Exit 2, with every file of the vault left as it was, when the command cannot be
+started, ends with another status than 0, runs longer than `timeout_seconds`, is
+still holding its output open a second after it ended, or prints too much; when
+a line has another form (only its number is told); and when no value can be
+stored. At the time limit only the command itself is killed, not what it
+started: a wrapper script should `exec` its program.
+
+Success is one line of counts on standard output: values read, accepted (long
+enough to be stored), new fingerprints, and too short (every value that is not
+accepted, one that is neither a number nor an id included). Nothing the command
+writes is ever repeated.
+
 ## Config directory
 
 Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
@@ -217,7 +246,16 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     path = "docs/logo.png"
     sha256 = "<hex digest of the file>"
 
-A missing `config.toml`, a wrong version or an unknown key is exit 2. A
+    [[vault]]
+    name = "example"                # names vault/example.fp; written like a repo name
+    command = ["/path/to/export-values", "--all"]   # program and arguments, no shell
+    timeout_seconds = 120           # optional, default 120
+    max_age_days = 30               # optional, default 30; nothing reads it yet
+
+A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
+a `[[vault]]` without a command, with a number that is not positive, or with the
+name of another one (case ignored). A privguard older than `[[vault]]` refuses
+the whole file: upgrade first. A
 repository no `[[repo]]` names is public.
 
 | Visibility | Empty or missing words lists | Inline allow markers |
