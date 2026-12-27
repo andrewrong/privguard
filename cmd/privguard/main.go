@@ -3,6 +3,8 @@
 //	privguard scan [--home dir] <dir>              before a first publication
 //	privguard check-text [--home dir]              text on standard input
 //	privguard check-push [--home dir] [remote url] as a git pre-push hook
+//	privguard fake --seed N [--keep field]... <file|->
+//	                                               fake data from a JSON document
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. Output names
 // rule, commit, file, line and the fix, never the matched text.
@@ -25,7 +27,8 @@ import (
 const usage = `usage:
   privguard scan [--home dir] <dir>
   privguard check-text [--home dir] < text
-  privguard check-push [--home dir] [remote url] < pre-push lines`
+  privguard check-push [--home dir] [remote url] < pre-push lines
+  privguard fake --seed N [--keep field]... <file|->`
 
 const (
 	exitClean   = 0
@@ -33,7 +36,7 @@ const (
 	exitError   = 2
 )
 
-// maxText bounds the text check-text reads; longer input is a tool error.
+// maxText bounds the input check-text and fake read; longer input is a tool error.
 const maxText = 16 << 20
 
 // app is the process surroundings of one run.
@@ -60,6 +63,9 @@ func run(a app, args []string) int {
 		return exitError
 	}
 	cmd := args[0]
+	if cmd == "fake" { // it reads no config
+		return a.fake(args[1:])
+	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	home := flags.String("home", "", "config directory")
@@ -158,12 +164,9 @@ func (a app) checkText(ctx context.Context, home string) ([]privguard.Finding, e
 		return nil, err
 	}
 	a.warnNoWords(s)
-	text, err := io.ReadAll(io.LimitReader(a.stdin, maxText+1))
+	text, err := readBounded(a.stdin)
 	if err != nil {
 		return nil, err
-	}
-	if len(text) > maxText {
-		return nil, fmt.Errorf("input is over %d bytes", maxText)
 	}
 	sc, err := privguard.New(privguard.Config{Literals: s.words, NoMarkers: true})
 	if err != nil {

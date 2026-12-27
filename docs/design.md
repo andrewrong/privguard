@@ -2,7 +2,8 @@
 
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
-and their loader are in `internal/gitleaks`.
+and their loader are in `internal/gitleaks`; the `fake` command is in
+`internal/fake`.
 
 ## Commands
 
@@ -11,6 +12,7 @@ and their loader are in `internal/gitleaks`.
 | `privguard scan [--home d] <dir>` | A repository as a first publication: every tracked file, every commit of every local branch and tag, and HEAD. |
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
+| `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -27,8 +29,8 @@ pushed to one remote is not judged again when it is pushed to another.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean. |
-| 1 | At least one finding. |
-| 2 | The check could not be done (usage, config, git error). Nothing may be published. |
+| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
+| 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. |
 
 A finding names the rule, the commit, the file, the line and the fix. It never
 holds the matched text; a match that is part of a file name is masked in the
@@ -59,6 +61,59 @@ longer word or dotted number is not one. Exactly one fake number is allowed:
 Words lists: a word matches as a whole word, ignoring case. A numeric word (at
 least four digits) also matches however it is written: thousands separators,
 spaces, dashes and a `+86` prefix are ignored.
+
+## Fake data
+
+`fake` writes a copy of one JSON document that can be used in tests and
+samples: the same keys in the same order, nesting, array lengths and types, with
+other values. The input is a file or `-` for standard input, at most 16 MiB. The
+flags may stand before or after it. It reads no config directory. The result,
+indented by two spaces, is the only thing written to standard output, and only
+with exit code 0.
+
+`null`, `true`, `false` and the empty string stay. Every other value is
+replaced. A fake is made from the seed, the kind of the value and the order in
+which the values of that kind first appear, never from the value: the sign, the
+size and the order of dates are lost on purpose. Within a document equal values
+of one kind have equal fakes, and different values have different ones, except
+for dates and phone numbers and when the fake numbers run out (3600 integers,
+2430 decimals). So a fake number may by chance be equal to a short real one.
+
+| Value | Fake |
+| --- | --- |
+| Integer, decimal; also written as a string | An integer or a decimal of at most 3 significant digits, in the same type. |
+| Date, time | 2000-01-01, 00:00:00, in the same writing; a zone offset becomes +00:00. |
+| Email address | `user<n>@example.com` |
+| IP address | An address of a documentation range (an IPv6 one when the IPv4 ones run out). |
+| URL | `https://example.com/<n>` |
+| Phone number | The fake number above, without spaces. |
+| String in a field whose name ends in the word id, account, acct, order, no, number or ref | `FAKE-<n>` |
+| String in a field named like a password | `FAKE-TEXT-<n> placeholder`; the password rule refuses a value without a space. |
+| Other text, a date in an unknown writing included | `FAKE-TEXT-<n>` |
+
+The kind is decided in this order: a field named like a password comes
+first, then dates, addresses and phone numbers by their shape, then the field
+name, then digits only (a date such as 20310719, a number), then text. The
+elements of an array belong to the field that holds the array. A numeric id
+stays a number.
+
+`--keep` names a field, exactly and at any depth; its whole subtree, keys
+included, stays as it is. It may be repeated. A name the document does not have
+is a usage error. The caller answers for what is kept: it is not scanned.
+
+A key that is not kept is refused (exit 1) when it holds four digits in a row or
+matches a rule of this document, because keys are written as they are.
+
+Before anything is written, `fake` checks its result (exit 1): each replaced
+value must have the form of a fake, and no kept value may hold a value that was
+replaced. Strings of 6 or more characters are searched inside the kept texts.
+Numbers of 4 or more significant digits are compared without separators and
+trailing zeros, also inside texts. Shorter values are not searched, and a value
+that is equal to a whole kept value was released with it.
+
+Messages name fields by path (`$.rows[0].note`), or a byte offset, never a
+value. A key that looks like data or holds a replaced value is named by its
+position: `$.rows[0].<key 2>`.
 
 ## Config directory
 
@@ -108,3 +163,5 @@ in `.privguard/allow.yaml` as a remote already has it:
   is not read: they are judged by type and size only.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
+- `fake` does not look for replaced values in the keys, only for keys that look
+  like data themselves. A name of a person used as a key passes.
