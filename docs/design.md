@@ -72,8 +72,42 @@ name.
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
 | P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists, real values of the vault. |
-| P3 files | File type allow list, size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
+| P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
+
+### File types
+
+A file passes the type rule when its extension (case ignored) or its name is in
+one of these, or the repository already tracks the extension, or its `[[repo]]`
+names it in `types`. Env templates and small images, audio and fonts have rules
+of their own. Anything else is `file-type-not-allowed`.
+
+In `check-push`, for a repository that a `[[repo]]` registers as `private`,
+`file-type-not-allowed` does not refuse: outsiders cannot see it. The file names
+(masked as in findings, each once, 20 listed and the rest counted) are a
+reminder on standard error; it is no finding and changes no exit code. Nothing
+else is relaxed: the other findings of the same file (forbidden kind, size,
+binary, content and name rules, vault) still refuse. Public and unregistered
+repositories and `scan` refuse the type as before. A library caller turns this on
+with `PushCheck.WarnNewTypes` (off by default) and receives the reminder through
+`Warn`.
+
+- Source: `go mod sum py pyi rs swift java kt kts c h cc cpp hpp m mm cs php rb
+  pl lua scala dart js jsx mjs cjs ts tsx vue svelte html tmpl css scss less sql
+  graphql proto tf gradle cmake mk sh bash zsh fish ps1 bat vim el`.
+- Text and configuration: `md rst adoc txt json jsonl yaml yml toml lock plist
+  ini cfg conf`.
+- Names: `.gitignore`, `.gitattributes`, `.editorconfig`, `.python-version`,
+  `.rgignore`, `.keep`, `.gitkeep`.
+- A name without a dot (`Makefile`, `LICENSE`, `bin/run`) has no type to refuse.
+
+`xml`, `csv`, `tsv`, `ipynb`, `pdf`, `log` and `ndjson` are not listed: they
+often hold exported data. A repository that needs one names it in `types`.
+
+The type is only the first question. Every file is still held to the size limit
+and the binary check (a file without an extension that is not text is `binary`),
+and every text rule, words list and vault applies to its content. Forbidden
+kinds stay forbidden.
 
 Addresses in the domains reserved for examples, and noreply addresses, are not
 findings. Neither are image names with a scale suffix (`@2x`).
@@ -610,13 +644,10 @@ the rest is masked, and a name with control characters is quoted.
   table above): a hint with their names.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
   them name is a problem.
-- **Identity.** `user.email` as git resolves it, when it is not a noreply address,
-  and the number of commits that `check-push` refuses for the author or committer
-  address, by the same rule. Counted are the commits of the local branches, the
-  tags and the HEAD of the work trees found that no remote-tracking ref has. Both
-  are problems in a registered repository and hints in another one; an unset
-  `user.email` is a hint. No address is printed. The other rules are not
-  forecast.
+- **Identity.** `user.email` as git resolves it, when it is not a noreply
+  address: a problem in a registered repository and a hint in another one; an
+  unset `user.email` is a hint. No address is printed.
+- **Unpushed commits**, see Forecast below.
 - **Words lists**, the global one and that of the repository together: a list that
   cannot be read is a problem. When both hold no word, that is a problem in a
   public or unregistered repository and a hint in a private one.
@@ -625,6 +656,37 @@ the rest is masked, and a name with control characters is quoted.
   hint, since the checks only warn then.
 
 A root that does not exist and a directory that cannot be read are unknown.
+
+### Forecast
+
+`doctor` tries `check-push` on each repository that has a commit on a local
+branch which no remote-tracking ref has, as if all its local branches were pushed
+at once (`git push --all`). It is the same check, not a second one: the same
+`[[repo]]`, words lists, fingerprints, `types`, allow markers and leniency for a
+private repository. A repository without a remote, or never pushed to, is judged
+as a first push. A repository with nothing unpushed is not mentioned.
+
+- For each kind of finding one line with its number, counted as the lines
+  `check-push` prints, so a commit that several branches hold counts once. It is
+  a problem in a registered repository and a hint in another one.
+- For each kind of reminder that does not refuse (a new file type in a private
+  repository, precise amounts, fake data that does not match its manifest, a
+  random-looking value) a hint with the number of places.
+- When `check-push` cannot judge at all (words lists that are empty in a public
+  or unregistered repository, a vault never refreshed, a repository named twice)
+  the line says that the push is refused, graded like a finding.
+- A trial that fails, or does not finish within a minute, is unknown; the other
+  repositories are still judged.
+
+No value, address, word, file or line is printed, only kinds and numbers. To see
+where a finding is, push (the hook reports it) or run `check-push`.
+
+It reads remote-tracking refs as they are and fetches nothing, not even a missing
+object of a partial clone: **after a long time without `git fetch` the numbers
+may be too high**. What a real push reports can also differ when it takes only
+some branches: the file types a remote already has are gathered over everything
+pushed. Tags, a detached HEAD and their commits that no branch holds are not
+tried.
 
 ### Visibility on GitHub
 
@@ -678,7 +740,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     name = "example"                # names words/example.txt
     path = "/path/to/example"       # the repository (any worktree of it matches)
     visibility = "private"          # "public" or "private"
-    types = [".py"]                 # extra file types this repository may add
+    types = [".csv"]                # extra file types this repository may add
     review = true                   # `review` may send its content; see Review
 
     [[repo.approved_image]]

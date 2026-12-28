@@ -153,20 +153,20 @@ func TestPushCheckWordsAndMarkers(t *testing.T) {
 }
 
 func TestPushCheckKnownFileTypes(t *testing.T) {
-	r := newGateRepo(t, map[string]string{"a.py": "x = 1\n"})
+	r := newGateRepo(t, map[string]string{"a.csv": "x,1\n"})
 	if err := r.push(PushCheck{}, r.line("refs/heads/main", zeroID)); err != nil {
 		t.Fatalf("first publication takes its own file types: %v", err)
 	}
 	r = pushRepo(t, map[string]string{"a.txt": "one\n"})
-	r.commit("new type", noreplyAddr, map[string]string{"a.py": "x = 1\n"})
+	r.commit("new type", noreplyAddr, map[string]string{"a.csv": "x,1\n"})
 	line := r.line("refs/heads/main", zeroID)
 	wantFindings(t, r.push(PushCheck{}, line), "file-type-not-allowed")
-	if err := r.push(PushCheck{Types: []string{".py"}}, line); err != nil {
+	if err := r.push(PushCheck{Types: []string{".csv"}}, line); err != nil {
 		t.Fatalf("configured type: %v", err)
 	}
 	// A file without an extension is named as it is, capitals included.
 	r.commit("base name", noreplyAddr, map[string]string{"Procfile": "web: x\n"})
-	if err := r.push(PushCheck{Types: []string{".PY", "Procfile"}}, r.line("refs/heads/main", zeroID)); err != nil {
+	if err := r.push(PushCheck{Types: []string{".CSV", "Procfile"}}, r.line("refs/heads/main", zeroID)); err != nil {
 		t.Fatalf("configured base name: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(r.dir, "k.pem"), []byte("x\n"), 0o600); err != nil {
@@ -174,7 +174,7 @@ func TestPushCheckKnownFileTypes(t *testing.T) {
 	}
 	r.git("add", "k.pem")
 	r.git("commit", "-q", "-m", "key")
-	wantFindings(t, r.push(PushCheck{Types: []string{".py", ".pem"}}, r.line("refs/heads/main", zeroID)), "forbidden-file")
+	wantFindings(t, r.push(PushCheck{Types: []string{".csv", ".pem"}}, r.line("refs/heads/main", zeroID)), "forbidden-file")
 }
 
 func TestScanPublicationCoversTagMessages(t *testing.T) {

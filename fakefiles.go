@@ -31,19 +31,20 @@ func (c PublicationCheck) StaleFakes(ctx context.Context, dir string) (string, e
 }
 
 // pushedFakes is the reminder for the fake data files that the new commits of
-// the tips touch, the data or its manifest, as they are at the tip.
-func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) (string, error) {
+// the tips touch, the data or its manifest, as they are at the tip: a "name: why"
+// line for each that does not match.
+func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) ([]string, error) {
 	var stale []string
 	for _, tip := range tips {
 		commits, err := listRevisions(ctx, dir, tip, "--not", "--remotes")
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		touched := map[string]bool{}
 		for _, c := range commits {
 			names, err := differingNames(ctx, dir, c.id, c.parents, "AMTD")
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			for _, name := range names {
 				touched[name] = true
@@ -57,11 +58,11 @@ func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) (
 		}
 		found, err := sc.staleFakes(ctx, dir, tip, touched)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		stale = append(stale, found...)
 	}
-	return staleText(stale), nil
+	return stale, nil
 }
 
 // staleFakes says "name: why" for each fake data file of commit that does not

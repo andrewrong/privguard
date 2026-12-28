@@ -123,11 +123,21 @@ func withGitDir(ctx context.Context, gitDir string) context.Context {
 	return context.WithValue(ctx, gitDirKey{}, gitDir)
 }
 
+type noLazyFetchKey struct{}
+
+// withNoLazyFetch keeps the git calls under ctx off the network.
+func withNoLazyFetch(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noLazyFetchKey{}, true)
+}
+
 // gitEnv is ScrubbedGitEnv with the repository of ctx.
 func gitEnv(ctx context.Context) []string {
 	env := ScrubbedGitEnv()
 	if gitDir, ok := ctx.Value(gitDirKey{}).(string); ok {
 		env = append(env, "GIT_DIR="+gitDir)
+	}
+	if ctx.Value(noLazyFetchKey{}) != nil {
+		env = append(env, "GIT_NO_LAZY_FETCH=1")
 	}
 	return env
 }

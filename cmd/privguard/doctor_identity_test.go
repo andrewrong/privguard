@@ -19,7 +19,6 @@ func (c *checkup) commitAs(dir, author, committer string) {
 }
 
 func TestDoctorForecastsIdentityBlocks(t *testing.T) {
-	// covers: A4
 	t.Parallel()
 	c := newCheckup(t)
 	c.enable()
@@ -49,14 +48,16 @@ func TestDoctorForecastsIdentityBlocks(t *testing.T) {
 	}
 	r := c.doctor()
 	r.want(t, "not registered", 0)
-	r.wantLine(t, "root 1: work", "hint:", "3 commits")
+	r.wantLine(t, "root 1: work", "hint:", "2 findings of author-email;")
+	r.wantLine(t, "root 1: work", "hint:", "2 findings of committer-email;")
 	r.wantNone(t, "root 1: clean", "commits")
 	c.config(entry("demo", dir, "private"))
 	r = c.doctor()
 	r.want(t, "registered", 1)
-	r.wantLine(t, "root 1: work", "problem:", "3 commits")
+	r.wantLine(t, "root 1: work", "problem:", "2 findings of author-email;")
 
-	// Another branch, a tag and a detached work tree hold commits as well.
+	// Another branch is judged as well; a detached HEAD, a tag on it and a
+	// detached work tree are on no branch.
 	c.git(dir, "checkout", "-q", "-b", "side")
 	c.commitAs(dir, email, email)
 	c.git(dir, "checkout", "-q", "--detach", "main")
@@ -68,7 +69,8 @@ func TestDoctorForecastsIdentityBlocks(t *testing.T) {
 	c.commitAs(tree, email, email)
 	r = c.doctor()
 	r.want(t, "other branches", 1)
-	r.wantLine(t, "root 1: work", "problem:", "6 commits")
+	r.wantLine(t, "root 1: work", "problem:", "3 findings of author-email;")
+	r.wantLine(t, "root 1: work", "problem:", "3 findings of committer-email;")
 
 	// A repository without a commit has nothing to count.
 	c.git(c.base, "init", "-q", filepath.Join(c.src, "new"))

@@ -171,9 +171,8 @@ func emptyTree(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// typesAt returns the file extensions (lower case, with the dot) and the base
-// names of files without an extension tracked at base: the file types the
-// project already has.
+// typesAt returns the file extensions (lower case, with the dot) tracked at
+// base: the file types the project already has.
 func typesAt(ctx context.Context, dir, base string) (map[string]bool, error) {
 	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "ls-tree", "-r", "-z", "--name-only", base)
 	if err != nil {
@@ -184,11 +183,8 @@ func typesAt(ctx context.Context, dir, base string) (map[string]bool, error) {
 		if name == "" {
 			continue
 		}
-		b := path.Base(name)
-		if ext := strings.ToLower(path.Ext(b)); ext != "" && !forbiddenExts()[ext] {
+		if ext := strings.ToLower(path.Ext(path.Base(name))); ext != "" && !forbiddenExts()[ext] {
 			known[ext] = true
-		} else if ext == "" {
-			known[b] = true
 		}
 	}
 	return known, nil

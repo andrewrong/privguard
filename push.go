@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -52,9 +53,13 @@ type PushCheck struct {
 	// remote already has it.
 	NoMarkers bool
 	Approved  []ApprovedImage
-	// Types are extra file types (".py", or a base name) this repository may
+	// Types are extra file types (".csv", or a base name) this repository may
 	// add; forbidden types stay forbidden.
 	Types []string
+	// WarnNewTypes turns "file-type-not-allowed" (only that kind) from a
+	// finding into a reminder sent to Warn, for a repository that outsiders
+	// cannot see. Off, a new file type is refused.
+	WarnNewTypes bool
 	// Vault finds real values (see LoadVault); nil finds none.
 	Vault ValueFinder
 	// GitDir names the repository as GIT_DIR does (a relative one starts at
@@ -62,15 +67,30 @@ type PushCheck struct {
 	// directory. A hook passes the GIT_DIR git gave it.
 	GitDir string
 	// Warn receives the advisory findings, the reminder of precise amounts in
-	// test data and that of fake data that does not match its manifest, each
-	// as one text (no values).
+	// test data, that of fake data that does not match its manifest and that
+	// of new file types (see WarnNewTypes), each as one text (no values).
 	Warn func(string)
+	// Reminded receives, for each sort of reminder that does not refuse, its
+	// kind and the number of places it is about.
+	Reminded func(kind string, places int)
+	// NoLazyFetch keeps git from fetching an object that a partial clone lacks:
+	// the check then reads only what is on this machine, or fails.
+	NoLazyFetch bool
 }
+
+// The kinds of reminder that are not kinds of a Finding, see Reminded.
+const (
+	remindPrecise = "precise-amount"
+	remindFake    = "stale-fake-data"
+)
 
 // Check returns *Refusal when something matched and another error when the
 // check could not be done; in both cases nothing may be pushed.
 func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error {
 	ctx = withGitDir(ctx, c.GitDir)
+	if c.NoLazyFetch {
+		ctx = withNoLazyFetch(ctx)
+	}
 	var pushed []PushRef
 	for _, r := range refs {
 		if !r.deletion() {
@@ -124,28 +144,73 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	if err != nil {
 		return err
 	}
+	var newTypes []string
+	if c.WarnNewTypes {
+		commits, newTypes = splitNewTypes(commits)
+	}
 	found = append(found, commits...)
 	for _, t := range tags {
 		found = append(found, names.checkTag(t)...)
 	}
-	if c.Warn != nil && len(said.advice) > 0 {
-		c.Warn(AdviceText(said.advice))
-	}
-	if c.Warn != nil && len(said.precise) > 0 {
-		c.Warn(preciseText(said.precise))
-	}
-	if c.Warn != nil {
-		switch text, err := names.pushedFakes(ctx, dir, tips); {
-		case err != nil:
-			c.Warn(fmt.Sprintf("privguard: reminder of fake data not checked: %v", err))
-		case text != "":
-			c.Warn(text)
-		}
-	}
+	c.remind(ctx, dir, tips, names, said, newTypes)
 	if len(found) > 0 {
 		return &Refusal{Findings: found}
 	}
 	return nil
+}
+
+// remind sends the reminders about what is pushed to Warn and their numbers to
+// Reminded.
+func (c PushCheck) remind(ctx context.Context, dir string, tips []string, names *Scanner, said notes, newTypes []string) {
+	var advice []string
+	for _, f := range said.advice {
+		advice = append(advice, f.String())
+	}
+	c.tell(genericKind, advice, AdviceText(said.advice))
+	c.tell(remindPrecise, said.precise, preciseText(said.precise))
+	c.tell(kindNewType, newTypes, newTypesText(newTypes))
+	if c.Warn == nil && c.Reminded == nil {
+		return
+	}
+	stale, err := names.pushedFakes(ctx, dir, tips)
+	if err != nil {
+		if c.Warn != nil {
+			c.Warn(fmt.Sprintf("privguard: reminder of fake data not checked: %v", err))
+		}
+		return
+	}
+	c.tell(remindFake, stale, staleText(stale))
+}
+
+// tell is one sort of reminder, about the places at; none says nothing.
+func (c PushCheck) tell(kind string, at []string, text string) {
+	if len(at) == 0 {
+		return
+	}
+	if c.Warn != nil {
+		c.Warn(text)
+	}
+	if c.Reminded != nil {
+		c.Reminded(kind, len(slices.Compact(slices.Sorted(slices.Values(at)))))
+	}
+}
+
+// splitNewTypes takes the findings of a new file type out of the findings of
+// commits, returning the names of their files (masked, without the commit).
+func splitNewTypes(found []Finding) (rest []Finding, names []string) {
+	for _, f := range found {
+		if f.Kind != kindNewType {
+			rest = append(rest, f)
+			continue
+		}
+		names = append(names, f.File[:strings.LastIndexByte(f.File, '@')])
+	}
+	return rest, names
+}
+
+// newTypesText is the reminder of the files of a new type.
+func newTypesText(names []string) string {
+	return reminderText("privguard reminder (not blocking): "+kindNewType+" in a private repository", names)
 }
 
 // publishedState is what a remote already has next to the new commits: the
