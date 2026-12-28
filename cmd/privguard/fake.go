@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/privguard/fake"
 	"github.com/andrewrong/privguard/internal/homefile"
 	"github.com/andrewrong/privguard/internal/manifest"
+	"github.com/andrewrong/privguard/internal/newer"
 )
 
 // errUsage is a command line fake does not accept.
@@ -92,7 +93,7 @@ func (a app) fakeCheck(files []string) int {
 func mismatch(err error) bool {
 	return errors.Is(err, errNoData) || errors.Is(err, errNoManifest) ||
 		errors.Is(err, manifest.ErrUnreadable) || errors.Is(err, manifest.ErrChanged) ||
-		errors.Is(err, manifest.ErrShared)
+		errors.Is(err, manifest.ErrShared) || errors.Is(err, newer.Err)
 }
 
 func (a app) fakeToStdout(req fakeRequest) error {

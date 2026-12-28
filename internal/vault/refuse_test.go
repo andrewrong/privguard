@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/andrewrong/privguard/internal/newer"
 	"github.com/andrewrong/privguard/internal/vault"
 )
 
@@ -20,7 +21,10 @@ func TestUnreadableFilesAreRefused(t *testing.T) {
 		{"as written", "example.fp", good, nil},
 		{"empty", "example.fp", "", vault.ErrDamaged},
 		{"not a vault", "example.fp", "hello\n", vault.ErrDamaged},
-		{"later version", "example.fp", strings.Replace(good, " 1\n", " 2\n", 1), vault.ErrVersion},
+		{"later version", "example.fp", strings.Replace(good, " 1\n", " 2\n", 1), newer.Err},
+		{"version 0", "example.fp", strings.Replace(good, " 1\n", " 0\n", 1), vault.ErrVersion},
+		{"negative version", "example.fp", strings.Replace(good, " 1\n", " -2\n", 1), vault.ErrVersion},
+		{"no number", "example.fp", strings.Replace(good, " 1\n", " 2.5\n", 1), vault.ErrVersion},
 		{"cut short", "example.fp", good[:len(good)-1], vault.ErrDamaged},
 		{"short fingerprint", "example.fp", strings.Replace(good, "abcdef", "abcd", 1), vault.ErrDamaged},
 		{"unknown line", "example.fp", good + "note\n", vault.ErrDamaged},

@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/andrewrong/privguard/internal/homefile"
+	"github.com/andrewrong/privguard/internal/newer"
 )
 
 // A fingerprint file is text: the header, then one line per refresh and one
@@ -24,6 +26,7 @@ import (
 //	fp account 0123456789abcdef
 const (
 	headerPrefix    = "privguard-vault "
+	formatVersion   = 1
 	header          = headerPrefix + "1"
 	refreshedPrefix = "refreshed "
 	keyFile         = "key"
@@ -89,9 +92,15 @@ func load(dir, name string) (state, error) {
 func (s *state) parse(data []byte) error {
 	text, whole := strings.CutSuffix(string(data), "\n")
 	lines := strings.Split(text, "\n")
-	switch {
-	case !strings.HasPrefix(lines[0], headerPrefix):
+	version, found := strings.CutPrefix(lines[0], headerPrefix)
+	if !found {
 		return ErrDamaged
+	}
+	// Before anything else: a later format may be written another way.
+	if n, err := strconv.ParseUint(version, 10, 64); err == nil && n > formatVersion {
+		return newer.Err
+	}
+	switch {
 	case lines[0] != header:
 		return ErrVersion
 	case !whole:
