@@ -92,25 +92,32 @@ func loadConfig(home string) (fileConfig, error) {
 	return cfg, vault.CheckSources(cfg.Vaults)
 }
 
+// location is where a repository is: gitDir names it as GIT_DIR does (a
+// relative one starts at dir); without gitDir it is the one around dir.
+type location struct{ dir, gitDir string }
+
 // commonDir identifies a repository, the same from any of its worktrees.
-func commonDir(ctx context.Context, dir string) (string, error) {
+func commonDir(ctx context.Context, at location) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--git-common-dir")
-	cmd.Dir, cmd.Env = dir, privguard.ScrubbedGitEnv()
+	cmd.Dir, cmd.Env = at.dir, privguard.ScrubbedGitEnv()
+	if at.gitDir != "" {
+		cmd.Env = append(cmd.Env, "GIT_DIR="+at.gitDir)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return "", errors.New("not a git repository")
 	}
 	p := strings.TrimSuffix(string(out), "\n")
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(dir, p)
+		p = at.dir + string(filepath.Separator) + p // not cleaned: ".." may follow a symbolic link
 	}
 	return filepath.EvalSymlinks(p)
 }
 
-// resolve reads the settings that apply to the repository at dir. A directory
-// no [[repo]] names is treated as public. A public repository needs a words
-// list with a word in it; a private one may have none (the caller warns).
-func resolve(ctx context.Context, home, dir string) (settings, error) {
+// resolve reads the settings that apply to the repository at. One that no
+// [[repo]] names is treated as public. A public repository needs a words list
+// with a word in it; a private one may have none (the caller warns).
+func resolve(ctx context.Context, home string, at location) (settings, error) {
 	var s settings
 	if home == "" {
 		return s, errors.New("no config directory: pass --home or set " + homeEnv)
@@ -120,10 +127,10 @@ func resolve(ctx context.Context, home, dir string) (settings, error) {
 		return s, err
 	}
 	s.review = cfg.Review
-	here, hereErr := commonDir(ctx, dir)
+	here, hereErr := commonDir(ctx, at)
 	found := 0
 	for _, r := range cfg.Repos {
-		if there, err := commonDir(ctx, r.Path); hereErr == nil && err == nil && there == here {
+		if there, err := commonDir(ctx, location{dir: r.Path}); hereErr == nil && err == nil && there == here {
 			s.repoConfig, found = r, found+1
 		}
 	}

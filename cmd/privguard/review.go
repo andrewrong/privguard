@@ -91,7 +91,7 @@ func (a app) reportReview(res review.Result) {
 }
 
 func (a app) runReview(ctx context.Context, home, dir string, full bool) (review.Result, error) {
-	s, err := resolve(ctx, home, dir)
+	s, err := resolve(ctx, home, location{dir: dir})
 	if err != nil {
 		return review.Result{}, err
 	}

@@ -221,7 +221,7 @@ func diffName(s string) string {
 func gitOut(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = ScrubbedGitEnv()
+	cmd.Env = gitEnv(ctx)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

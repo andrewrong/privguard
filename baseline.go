@@ -271,7 +271,7 @@ func listBlobs(ctx context.Context, dir, commit string) ([]blobRef, error) {
 func readBlobs(ctx context.Context, dir string, blobs []blobRef, fn func(b blobRef, content []byte, tooBig bool)) error {
 	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch")
 	cmd.Dir = dir
-	cmd.Env = ScrubbedGitEnv()
+	cmd.Env = gitEnv(ctx)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

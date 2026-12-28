@@ -4,8 +4,9 @@ privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
 `internal/fake`; the fingerprints of real values are in `internal/vault`:
-`vault refresh` fills it and every check reads it. `internal/review` lets a
-language model read committed text, for the command `review`.
+`vault refresh` fills it and every check reads it. `internal/hooks` holds the
+scripts of `install`. `internal/review` lets a language model read committed
+text, for the command `review`.
 
 The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. `review`
 is the one command that does: it gives new committed content that no rule matches
@@ -23,6 +24,7 @@ It runs only when it is called, and a private repository has to allow it.
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
 | `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
+| `privguard install --dir <hooks> [--home d]` | Nothing: it writes git hooks that run `check-push` for every repository (see Installed hooks). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -33,6 +35,13 @@ message; the remote ref names are checked too. A deletion publishes nothing.
 
 Because commits that any remote-tracking ref has are skipped, a commit already
 pushed to one remote is not judged again when it is pushed to another.
+
+The repository is the one `GIT_DIR` names, a relative path being taken from the
+current directory; without `GIT_DIR` it is the one around the current directory.
+The registration, the words list, the markers and every git call follow it, so
+a work tree that lies inside another repository is not judged by the settings of
+that one. All other variables and the git configuration of the user are ignored.
+The other commands do not read `GIT_DIR`.
 
 ## Exit codes
 
@@ -407,6 +416,90 @@ block and line to go on from. Until that commit is read completely, later
 commits wait, so the blocks keep their order. When a commit of the position is
 gone, the reading starts over; a block or line that does not exist is an error.
 The words lists and the vault are applied anew each time and move no line.
+
+## Installed hooks
+
+`install --dir <hooks> --home <d>` writes a directory that the global git setting
+`core.hooksPath` can name. Every `git push` of the user then runs `check-push`,
+whatever the repository. Both paths are made absolute and written into the
+scripts, with the path of the running privguard: after moving one of them, run
+`install` again. The scripts are POSIX sh (with `test -ef`) and need `mktemp`.
+
+`install` changes no git configuration. It reads the global `core.hooksPath` and
+prints the command that enables the hooks and the one that undoes it: `--unset`
+when nothing was set, otherwise the command that sets the old value again. Keep
+that output: once the hooks are enabled the old value is not known any more.
+Hooks in the directory that was set before do not run while these are enabled.
+
+Repeating it changes no byte; scripts of an older privguard are brought up to
+date. When the directory holds a file with the name of one of the hooks that
+`install` did not write (a symbolic link included), it is exit 2 and nothing is
+written. So is a global git configuration that cannot be read.
+
+### What the hooks do
+
+With `core.hooksPath` set, git ignores the `hooks` directory of a repository. So
+each script runs the hook of its name there, with the same arguments, standard
+input, output and exit code. It looks in the directory `git rev-parse
+--git-common-dir` names, the same for all linked worktrees. A hook that is
+missing or not executable is passed over, as git does. A hook that is the
+running script itself, directly or by a symbolic link, is passed over too. No
+variable marks a running hook, since a push made by a hook would inherit it and
+go unchecked.
+
+- `pre-push` stores its input in a temporary file, runs `check-push` with it and
+  then the `pre-push` of the repository with the same input. Both have to agree.
+  When privguard is missing, not executable or ends unexpectedly, when the
+  config cannot be read, or when there is no temporary file, the push is refused
+  with the reason and what to do.
+- These only run the hook of the repository and do not need privguard, so
+  committing goes on without it: `applypatch-msg`, `pre-applypatch`,
+  `post-applypatch`, `pre-commit`, `pre-merge-commit`, `prepare-commit-msg`,
+  `commit-msg`, `post-commit`, `pre-rebase`, `post-checkout`, `post-merge`,
+  `pre-receive`, `update`, `post-receive`, `post-update`, `pre-auto-gc`,
+  `post-rewrite`, `sendemail-validate`, `p4-changelist`, `p4-prepare-changelist`,
+  `p4-post-changelist`, `p4-pre-submit`. Outside a repository they end with 0.
+
+These are not written, so a repository's own one **does not run** while the
+installed hooks are enabled:
+
+| Hook | Why |
+| --- | --- |
+| `push-to-checkout` | It replaces the way git updates the work tree. An empty one moves the branch and leaves the old files. |
+| `proc-receive` | It takes over ref updates from git and has to answer in a protocol; a script that only ends with 0 makes them fail. |
+| `receive-report` | It takes part in the report of the receiving side to the pusher, so its presence alone could change it. Not measured: git 2.50.1 does not have this hook. |
+| `reference-transaction` | Seven runs for one commit; `git init` runs it before there is a repository (git 2.55.0). |
+| `post-index-change` | Even `git status` runs it. |
+
+`fsmonitor-watchman` is not written either: `core.fsmonitor` names its path, so
+`core.hooksPath` does not affect it.
+
+### Cost
+
+An ordinary commit runs four of the scripts (`pre-commit`, `prepare-commit-msg`,
+`commit-msg`, `post-commit`), each a shell and one `git rev-parse`.
+
+| `git commit`, the repository has no hooks of its own | Mean |
+| --- | --- |
+| before (no `core.hooksPath`) | 8 ms (7.7, 8.3, 7.8) |
+| after (installed hooks enabled) | 33 ms (36.2, 31.2, 32.9) |
+
+Measured with git 2.50.1 on macOS 15 (arm64): in a new repository, after 40
+commits to warm up, three rounds of 40 times `git commit -q --allow-empty -m work`
+without and 40 times with the setting, one after the other; the time of each 40
+divided by 40.
+
+### What they do not cover
+
+- `git push --no-verify` skips the check.
+- A tool that does not run git's hooks is not checked, for example one with its
+  own implementation of the git protocol, or an upload through a web API.
+- A `core.hooksPath` in the configuration of a repository, as some hook managers
+  set it, goes before the global one: nothing of this runs there.
+- The foreman pipeline sets `core.hooksPath` to `/dev/null`; it has a gate of its
+  own before it pushes.
+- A repository of another owner that git accepts by `safe.directory` is checked,
+  but its `[[repo]]` is not recognised: it is judged as an unregistered one.
 
 ## Config directory
 

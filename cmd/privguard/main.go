@@ -10,6 +10,7 @@
 //	privguard review [--home dir] [--full] [dir]   give new commits to a
 //	                                               configured model command
 //	privguard review dismiss [--home dir] <id>...  do not report these again
+//	privguard install --dir dir [--home dir]       git hooks that check every push
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
 // 3: the model gave no usable answer; 4: not everything was read. Output names
@@ -38,7 +39,8 @@ const usage = `usage:
   privguard fake --seed N [--keep field]... <file|->
   privguard vault refresh [--home dir] <name>
   privguard review [--home dir] [--full] [dir]
-  privguard review dismiss [--home dir] <id>...`
+  privguard review dismiss [--home dir] <id>...
+  privguard install --dir dir [--home dir]`
 
 const (
 	exitClean   = 0
@@ -84,6 +86,8 @@ func run(a app, args []string) int {
 		return a.vault(ctx, args[1:])
 	case "review": // it has flags and exit codes of its own
 		return a.review(ctx, args[1:])
+	case "install": // it judges nothing
+		return a.install(ctx, args[1:])
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -175,8 +179,11 @@ func (a app) loadVault(home string, strict bool) (*privguard.Vault, error) {
 	return known, nil
 }
 
+// checkPush judges the repository that is being pushed: in a hook git names it
+// in GIT_DIR, and the current directory may belong to another one.
 func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, error) {
-	s, err := resolve(ctx, home, a.dir)
+	at := location{dir: a.dir, gitDir: a.getenv("GIT_DIR")}
+	s, err := resolve(ctx, home, at)
 	if err != nil {
 		return nil, err
 	}
@@ -186,14 +193,14 @@ func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, e
 		return nil, err
 	}
 	// A push of deletions only reaches no git command in Check.
-	if _, err := commonDir(ctx, a.dir); err != nil {
+	if _, err := commonDir(ctx, at); err != nil {
 		return nil, err
 	}
 	known, err := a.loadVault(home, s.strict())
 	if err != nil {
 		return nil, err
 	}
-	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types, Vault: known,
+	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types, Vault: known, GitDir: at.gitDir,
 		Warn: func(text string) { fmt.Fprintln(a.stderr, text) }}.Check(ctx, a.dir, refs)
 	var refused *privguard.Refusal
 	if errors.As(err, &refused) {
@@ -204,7 +211,7 @@ func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, e
 
 // checkText judges text of no file, so no allow marker applies to it.
 func (a app) checkText(ctx context.Context, home string) ([]privguard.Finding, error) {
-	s, err := resolve(ctx, home, a.dir)
+	s, err := resolve(ctx, home, location{dir: a.dir})
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +237,7 @@ func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, e
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(a.dir, dir)
 	}
-	s, err := resolve(ctx, home, dir)
+	s, err := resolve(ctx, home, location{dir: dir})
 	if err != nil {
 		return nil, err
 	}

@@ -57,6 +57,10 @@ type PushCheck struct {
 	Types []string
 	// Vault finds real values (see LoadVault); nil finds none.
 	Vault ValueFinder
+	// GitDir names the repository as GIT_DIR does (a relative one starts at
+	// the directory given to Check); empty: the repository around that
+	// directory. A hook passes the GIT_DIR git gave it.
+	GitDir string
 	// Warn receives the advisory findings, and the reminder of precise amounts
 	// in test data, each as one text (no values).
 	Warn func(string)
@@ -65,6 +69,7 @@ type PushCheck struct {
 // Check returns *Refusal when something matched and another error when the
 // check could not be done; in both cases nothing may be pushed.
 func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error {
+	ctx = withGitDir(ctx, c.GitDir)
 	var pushed []PushRef
 	for _, r := range refs {
 		if !r.deletion() {

@@ -43,13 +43,31 @@
     privguard vault refresh <名>       运行数据来源的命令，把输出的值存成指纹
     privguard review [仓库目录]        让配置的模型命令看新增内容，报出可疑处
     privguard review dismiss <编号>    把一处可疑记为已处理，以后不再报
+    privguard install --dir <目录>     生成全局钩子，让所有仓库推送前都检查
 
-钩子文件 `.git/hooks/pre-push`（需可执行）：
+让本机所有仓库的 `git push` 都先检查，见[全局钩子](#全局钩子)。只给一个仓库用时，钩子文件 `.git/hooks/pre-push`（需可执行）：
 
     #!/bin/sh
     exec privguard check-push "$@"
 
 退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型失败，4 没看完。
+
+### 全局钩子
+
+    privguard install --dir ~/.privguard-hooks --home /path/to/config
+
+- **安装**：在 `--dir` 里生成一组 sh 脚本，写入 privguard 程序和配置目录的绝对路径。可以重复执行，结果不变；程序或配置目录换了位置后要再执行一次。目录里有不是它生成的同名文件时退出码 2，什么都不写。
+- **启用**：`install` 不改任何 git 配置，只打印命令，由你执行：`git config --global core.hooksPath '<目录>'`。
+- **撤销**：执行 `install` 打印的撤销命令。原来没设过就是 `git config --global --unset core.hooksPath`，设过就是恢复原值的命令。请在启用前记下它，启用之后就查不到原值了。原来那个目录里的钩子在启用期间不运行。
+
+启用后，每次推送先过 `check-push`，再运行仓库自己的 `pre-push`，两个都通过才放行。privguard 不在、崩溃、配置读不了时，推送会被拦下并说明原因，提交不受影响。仓库自己的其他钩子照常运行，linked worktree 也一样；例外是 `push-to-checkout`、`proc-receive`、`receive-report`、`reference-transaction`、`post-index-change`，启用期间不运行，理由和提交耗时见 [docs/design.md](docs/design.md#installed-hooks)。
+
+管不到的情况：
+
+- `git push --no-verify` 会跳过检查。
+- 不走 git 钩子的工具不受检查。
+- 仓库本地自己设了 `core.hooksPath`（有些钩子管理工具会这样做）时，全局的不生效。
+- foreman 流水线把 `core.hooksPath` 设为 `/dev/null`，它另有总闸门。
 
 ### 测试数据提醒
 

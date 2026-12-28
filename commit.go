@@ -75,7 +75,7 @@ func CommitsInRange(ctx context.Context, dir string, revs ...string) ([]Commit, 
 	format := strings.Join([]string{"%H", "%an", "%ae", "%cn", "%ce", "%B"}, sep) + end
 	cmd := exec.CommandContext(ctx, "git", append(append([]string{"log", "--format=" + format}, revs...), "--")...)
 	cmd.Dir = dir
-	cmd.Env = ScrubbedGitEnv()
+	cmd.Env = gitEnv(ctx)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	raw, err := cmd.Output()
@@ -109,6 +109,27 @@ func (sc *Scanner) CheckRange(ctx context.Context, dir string, revs ...string) (
 		out = append(out, sc.CheckCommit(c)...)
 	}
 	return out, nil
+}
+
+type gitDirKey struct{}
+
+// withGitDir makes the git calls under ctx work on the repository gitDir names
+// (as GIT_DIR does) instead of the one around their directory; "" changes
+// nothing. It travels in ctx because every git call of one check needs it.
+func withGitDir(ctx context.Context, gitDir string) context.Context {
+	if gitDir == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, gitDirKey{}, gitDir)
+}
+
+// gitEnv is ScrubbedGitEnv with the repository of ctx.
+func gitEnv(ctx context.Context) []string {
+	env := ScrubbedGitEnv()
+	if gitDir, ok := ctx.Value(gitDirKey{}).(string); ok {
+		env = append(env, "GIT_DIR="+gitDir)
+	}
+	return env
 }
 
 // ScrubbedGitEnv is the environment for git calls made by privguard.
