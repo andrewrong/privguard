@@ -54,8 +54,16 @@ func (a app) runInstall(ctx context.Context, dir, home string) error {
 	}
 	fmt.Fprintf(a.stdout, "privguard install: %d hooks are up to date in %s\n", count, dir)
 	fmt.Fprint(a.stdout, before.commands(dir))
+	fmt.Fprint(a.stdout, preCommitHelp)
 	return nil
 }
+
+// preCommitHelp is about the pre-commit tool, which refuses to install while
+// core.hooksPath is set.
+const preCommitHelp = "The pre-commit tool: hooks it has already installed keep running. To install new ones, run in the repository:\n" +
+	"    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0= pre-commit install\n" +
+	"This changes the setting for that one command only; do not unset the global core.hooksPath as pre-commit suggests.\n" +
+	"To undo it, run pre-commit uninstall, with or without the same prefix.\n"
 
 // globalHooksPath is core.hooksPath of the global git configuration.
 type globalHooksPath struct {

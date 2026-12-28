@@ -273,3 +273,19 @@ func TestInstallUsage(t *testing.T) {
 		t.Errorf("a refused install made the directory: %v", err)
 	}
 }
+
+func TestInstallExplainsPreCommit(t *testing.T) {
+	// covers: A5
+	t.Parallel()
+	m := newMachine(t)
+	explains := func(name string) {
+		t.Helper()
+		r := m.install()
+		r.want(t, name, 0, "already installed keep running",
+			"\n    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0= pre-commit install\n",
+			"do not unset the global core.hooksPath", "pre-commit uninstall")
+	}
+	explains("not enabled yet")
+	m.git(m.base, "config", "--global", "core.hooksPath", m.dist)
+	explains("enabled")
+}

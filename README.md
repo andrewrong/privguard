@@ -67,6 +67,17 @@
 
 启用后，每次推送先过 `check-push`，再运行仓库自己的 `pre-push`，两个都通过才放行。privguard 不在、崩溃、配置读不了时，推送会被拦下并说明原因，提交不受影响。仓库自己的其他钩子照常运行，linked worktree 也一样；例外是 `push-to-checkout`、`proc-receive`、`receive-report`、`reference-transaction`、`post-index-change`，启用期间不运行，理由和提交耗时见 [docs/design.md](docs/design.md#installed-hooks)。
 
+`pre-push` 被删或失去执行权限时，推送不会被检查。这时每次提交（`pre-commit` 和 `post-commit`，可能出现两行）会在 stderr 用英文警告并提示运行 `privguard doctor`；提交本身和仓库自己钩子的结果不受影响。升级后要重新运行一次 `install`，旧脚本不会自己更新。
+
+用 [pre-commit](https://pre-commit.com) 工具时：
+
+- 已经装好的钩子照常经转发运行。
+- 全局 `core.hooksPath` 设着时 `pre-commit install` 会拒绝运行。新装时在仓库里执行下面这条，它只对这一条命令生效，钩子装进仓库自己的 `.git/hooks`，全局设置不变。不要按它的提示去掉全局 `core.hooksPath`。
+
+      GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0= pre-commit install
+
+- 还原：`pre-commit uninstall`，加不加同样的前缀都可以。
+
 管不到的情况：
 
 - `git push --no-verify` 会跳过检查。

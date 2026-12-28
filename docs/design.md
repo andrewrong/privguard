@@ -728,6 +728,13 @@ date. When the directory holds a file with the name of one of the hooks that
 `install` did not write (a symbolic link included), it is exit 2 and nothing is
 written. So is a global git configuration that cannot be read.
 
+`install` also prints what to do with the pre-commit tool. Hooks it installed
+before keep running. `pre-commit install` refuses while `core.hooksPath` is set;
+the output gives the command with `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and an
+empty `GIT_CONFIG_VALUE_0`, which unsets it for that command only, so the hook
+goes into `.git/hooks` of the repository. `pre-commit uninstall` undoes it.
+(Tried with pre-commit 4.7.0.)
+
 ### What the hooks do
 
 With `core.hooksPath` set, git ignores the `hooks` directory of a repository. So
@@ -751,6 +758,15 @@ go unchecked.
   `pre-receive`, `update`, `post-receive`, `post-update`, `pre-auto-gc`,
   `post-rewrite`, `sendemail-validate`, `p4-changelist`, `p4-prepare-changelist`,
   `p4-post-changelist`, `p4-pre-submit`. Outside a repository they end with 0.
+
+`pre-commit` and `post-commit` first look for the `pre-push` beside them. When
+it is missing or not executable, git pushes unchecked without a word, so each
+writes one warning line to standard error: pushes are not checked, run
+`privguard doctor`. The commit and the exit code are not affected. Both have the
+warning because a refusing `pre-commit` leaves `post-commit` out, and
+`--no-verify` leaves `pre-commit` out; an ordinary commit shows two lines. The
+test uses only shell builtins. Scripts of an older version do not warn until
+`install` is run again.
 
 These are not written, so a repository's own one **does not run** while the
 installed hooks are enabled:
