@@ -10,6 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/andrewrong/privguard/internal/configkeys"
 	"github.com/andrewrong/privguard/internal/newer"
 	"github.com/andrewrong/privguard/internal/vault"
 )
@@ -115,7 +116,7 @@ func loadSources(home string) ([]vault.Source, error) {
 	case cfg.Version != 1:
 		return nil, errors.New("privguard: config.toml must say version = 1")
 	// A misspelt key must not turn the check off.
-	case slices.ContainsFunc(meta.Undecoded(), func(k toml.Key) bool {
+	case len(configkeys.Miscased(meta)) > 0 || slices.ContainsFunc(meta.Undecoded(), func(k toml.Key) bool {
 		return !slices.Contains([]string{"repo", "review", "doctor"}, k[0])
 	}):
 		return nil, errors.New("privguard: config.toml has unknown keys")

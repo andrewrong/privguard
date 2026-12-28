@@ -91,7 +91,6 @@ field TermsChecker.OwnSecrets []string
 field TermsChecker.Path string
 field TermsChecker.ProjectPath string
 func AddedTexts(context.Context, string, string, string) ([]CommittedText, error)
-func AddedTextsWithContext(context.Context, string, string, string, int) ([]ContextText, error)
 func AdviceText([]Finding) string
 func CheckCommit(Commit) []Finding
 func CheckText(Checker, string) (Checked, int, error)
@@ -124,7 +123,6 @@ func ScanTreeHits(context.Context, string, string, []string) ([]Finding, error)
 func ScrubbedGitEnv() []string
 func SecretScanWorkflows(map[string]string) []string
 func StateOfTerms(string) TermsState
-func TreeTexts(context.Context, string, string) ([]CommittedText, error)
 method (*LineRedactor) Check(string) (Checked, int, error)
 method (*LineRedactor) Redact(string) (string, int)
 method (*Masker) Mask(string) (string, []string)
@@ -137,7 +135,6 @@ method (*Scanner) Redact(string) string
 method (*Scanner) Scan(string, []byte) []Finding
 method (*Scanner) ScanText(string, string) []Finding
 method (*Scanner) Strict() *Scanner
-method (*Scanner) Withheld(CommittedText) []bool
 method (*Vault) FindValues(string) [][2]int
 method (*Vault) Missing() []string
 method (*Vault) Stale(time.Time) []StaleVault

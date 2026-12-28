@@ -28,10 +28,12 @@ func TestPublicAPIOnlyGrows(t *testing.T) {
 	from := builtImports(t, fset, "./fake") // it imports the root package
 	for _, c := range []struct {
 		dir, list string
-		// unstable is what docs/compatibility.md leaves out of the promise.
+		// unstable is what docs/compatibility.md leaves out of the promise:
+		// a name, or "Type.Method".
 		unstable []string
 	}{
-		{dir: ".", list: "docs/api/privguard.txt"},
+		{dir: ".", list: "docs/api/privguard.txt",
+			unstable: []string{"AddedTextsWithContext", "TreeTexts", "Scanner.Withheld"}},
 		{dir: "fake", list: "docs/api/fake.txt", unstable: []string{"Forms"}},
 	} {
 		listed, err := os.ReadFile(filepath.FromSlash(c.list))
@@ -139,7 +141,7 @@ func declarations(pkg *types.Package, unstable ...string) []string {
 		case *types.Func:
 			add("func %s%s", name, strings.TrimPrefix(write(obj.Type()), "func"))
 		case *types.TypeName:
-			addType(add, write, obj)
+			addType(add, write, obj, unstable)
 		}
 	}
 	slices.Sort(out)
@@ -156,7 +158,7 @@ func constant(c *types.Const) string {
 	return value
 }
 
-func addType(add func(string, ...any), write func(types.Type) string, obj *types.TypeName) {
+func addType(add func(string, ...any), write func(types.Type) string, obj *types.TypeName, unstable []string) {
 	name := obj.Name()
 	if obj.IsAlias() {
 		add("type %s = %s", name, write(types.Unalias(obj.Type())))
@@ -188,7 +190,7 @@ func addType(add func(string, ...any), write func(types.Type) string, obj *types
 	}
 	onValue := types.NewMethodSet(obj.Type())
 	for m := range types.NewMethodSet(types.NewPointer(obj.Type())).Methods() {
-		if !m.Obj().Exported() {
+		if !m.Obj().Exported() || slices.Contains(unstable, name+"."+m.Obj().Name()) {
 			continue
 		}
 		receiver := name

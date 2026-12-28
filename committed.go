@@ -82,6 +82,9 @@ func CommittedFiles(ctx context.Context, dir, commit string, paths ...string) (m
 
 // TreeTexts reads every tracked file of commit, in the order of the paths. A
 // file without a line is left out.
+//
+// It serves the command of this repository and is not part of what
+// docs/compatibility.md promises: a later 1.x may change or remove it.
 func TreeTexts(ctx context.Context, dir, commit string) ([]CommittedText, error) {
 	blobs, err := listBlobs(ctx, dir, commit)
 	if err != nil {
@@ -109,6 +112,9 @@ func AddedTexts(ctx context.Context, dir, base, head string) ([]CommittedText, e
 // AddedTextsWithContext is AddedTexts with, for each file, the lines of that
 // commit's version which are at most n lines before or after an added one. A
 // commit message has none.
+//
+// It serves the command of this repository and is not part of what
+// docs/compatibility.md promises: a later 1.x may change or remove it.
 func AddedTextsWithContext(ctx context.Context, dir, base, head string, n int) ([]ContextText, error) {
 	commits, err := listRevisions(ctx, dir, "--topo-order", base+".."+head)
 	if err != nil {

@@ -895,7 +895,8 @@ the rest is masked, and a name with control characters is quoted.
 - **Own hooks** that do not run while the installed ones are enabled (see the
   table above): a hint with their names.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
-  them name is a problem.
+  them name is a problem. A `[[repo]]` whose `path` leads to no git repository
+  that can be read is a hint too, with its name and not its path.
 - **Identity.** `user.email` as git resolves it, when it is not a noreply
   address: a problem in a registered repository and a hint in another one; an
   unset `user.email` is a hint. No address is printed.
@@ -974,7 +975,8 @@ Without a token GitHub allows 60 requests an hour from one address.
 | 404: outsiders cannot see it, or it does not exist | ok (matches; a 404 says no more) | hint | hint |
 | nothing: no answer in time, rate limit, another status, an answer that cannot be read, or an address that is not recognised | unknown | unknown | hint |
 
-So exit code 4 means that a registered repository was not checked. A repository
+So of these answers only one about a registered repository can lead to exit code
+4, which means that something could not be found out. A repository
 that two `[[repo]]` name counts as private when one of them says so.
 
 ## Config directory
@@ -1019,7 +1021,16 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     roots = ["/path/to/projects"]   # where `doctor` looks for repositories
     exclude = ["/path/to/projects/third-party"]   # optional, not entered
 
-A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
+Keys are case sensitive: `NAME` or `Path` is an unknown key, for the command and
+for `LoadVault` alike. A missing `config.toml`, a wrong version or an unknown key
+is exit 2. So is a `[[repo]]` with a `path` that is not absolute, an
+`approved_image` without a `path` or whose `sha256` is not 64 lower-case
+hexadecimal digits, or an entry of `types` that is no file type or file name
+(empty, `.`, `..`, with `/`, `\`, `*`, `?` or a control character, or a space at
+either end). The message names the key, never the value. A path that starts with
+`~/` is accepted, but `~` is not expanded: it matches no repository. An absolute
+path that leads nowhere is accepted too, since a disk may not be mounted;
+`doctor` gives a hint. So is
 a `[[vault]]` without a command, with a number that is not positive, or with the
 name of another one (case ignored). So is a `[review]` with a number that is not
 positive (`context_lines`: not from 0 to 20); one without a command stops only
@@ -1033,7 +1044,8 @@ repository no `[[repo]]` names is public.
 | public or unregistered | exit 2 | ignored |
 | private | warning | honoured |
 
-`scan` needs a words list whatever the visibility, and ignores allow markers.
+`scan` needs a words list whatever the visibility, and ignores allow markers, as
+`check-text` does.
 It does not read the `types` key: besides the allow list, it accepts the file
 types already tracked at HEAD.
 

@@ -14,9 +14,9 @@ import (
 // Err is the error of a file whose version is above the supported one.
 var Err = errors.New("written by a newer version of privguard; upgrade it")
 
-// header is all that is read of a file before its version is known.
+// header is all that is read of a JSON file before its version is known.
 type header struct {
-	Version int64 `toml:"version" json:"version"`
+	Version int64 `json:"version"`
 }
 
 // ReadTOML is the content of the file, or Err when its version is above
@@ -26,9 +26,12 @@ func ReadTOML(file string, supported int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var h header
-	if _, err := toml.Decode(string(data), &h); err == nil && h.Version > supported {
-		return "", Err
+	// A map: a field of a struct would take "Version" for the key too.
+	var h map[string]any
+	if _, err := toml.Decode(string(data), &h); err == nil {
+		if version, ok := h["version"].(int64); ok && version > supported {
+			return "", Err
+		}
 	}
 	return string(data), nil
 }

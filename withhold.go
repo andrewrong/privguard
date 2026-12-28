@@ -10,6 +10,9 @@ import (
 // private key, or t is a file of a forbidden kind. No marker and no
 // Config.Fingerprints exempts a line, and a rule for one type of file applies
 // to all of them.
+//
+// It serves the command of this repository and is not part of what
+// docs/compatibility.md promises: a later 1.x may change or remove it.
 func (sc *Scanner) Withheld(t CommittedText) []bool {
 	out := make([]bool, len(t.Lines))
 	forbidden := t.Path != "" && slices.ContainsFunc(checkFileKnown(t.Path, nil, nil),

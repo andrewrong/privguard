@@ -73,9 +73,12 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		return nil, errors.New("config.toml names no roots in [doctor]: the directories to look for repositories in")
 	}
 	e := examination{app: a, home: home, registered: map[string][]repoConfig{}}
+	var absent []repoConfig
 	for _, r := range cfg.Repos {
 		if common, err := commonDir(ctx, location{dir: r.Path}); err == nil {
 			e.registered[common] = append(e.registered[common], r)
+		} else {
+			absent = append(absent, r)
 		}
 	}
 	vaults, usable := e.vaults(cfg.Vaults)
@@ -95,6 +98,11 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		out.sections = append(out.sections, e.global(ctx))
 	}
 	out.sections = append(out.sections, found.unread...)
+	// A hint: a disk may not be mounted, and nothing is pushed from what is not
+	// there. The path is not printed.
+	for _, r := range absent {
+		vaults.add(hint, "the repo.path of [[repo]] %q leads to no git repository that can be read, so the entry applies to none", mask(r.Name))
+	}
 	if len(vaults.remarks) > 0 {
 		out.sections = append(out.sections, vaults)
 	}
