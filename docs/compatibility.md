@@ -71,23 +71,32 @@ as "not clean".
 A `review` to which more than one result applies ends with the first of 2, 3, 1,
 4 and 0.
 
-## What leaves the machine
+## What is printed and what leaves the machine
 
-No command prints what a rule, a words list or a vault matched: a finding names
-the rule, the place and the fix, and a match in a file name is masked.
+No command prints the matched text of the content it checks, whether a rule, a
+words list or a vault matched it: a finding names the rule, the place and the
+fix, and a match in a file name is masked. That is about checked content.
+`install` prints the directory you give it and the `core.hooksPath` that was set
+before.
 
-privguard itself sends nothing anywhere, with three exceptions: `review` gives
-committed content that nothing matches to the command of `[review]`; `vault
-refresh`, the command for vaults, runs the command of the `[[vault]]`, which may
-use the network; and `doctor` asks GitHub about the repositories on github.com
-that are pushed to. A private repository is reviewed only when its `[[repo]]`
-says `review = true`.
+privguard itself sends something out in three places only: `review` gives
+committed content that nothing matches to the model command of `[review]`;
+`vault refresh` runs the command of the `[[vault]]`, which may use the network;
+and `doctor` asks GitHub about the repositories on github.com that are pushed
+to. A private repository is reviewed only when its `[[repo]]` says
+`review = true`.
+
+Besides these, in a repository that is a partial clone (made with `--filter`),
+git may on its own fetch missing content from the remote of that repository.
+`doctor` prevents such a fetch; the other commands do not.
 
 ## config.toml
 
 The file is TOML. A missing required key, a value outside what the table allows
 or an unknown key is exit 2 for every command that reads the file, and the message
-names the key and not its value. Keys are case sensitive: `NAME` or `Path` is an
+names the key and not its value. For a syntax error, a number out of range or a
+value of the wrong type the message says which of these it is, with the line and
+the key when they are known, and quotes nothing of the file. Keys are case sensitive: `NAME` or `Path` is an
 unknown key. Later versions may add keys;
 each will be optional, and leaving it out will keep the behaviour of before.
 
@@ -101,7 +110,7 @@ the tables `[review]` and `[doctor]` may be left out.
 | --- | --- | --- | --- |
 | `version` | integer | required | 1 |
 | `repo.name` | text | required | letters, digits, dot, underscore and hyphen; the first is no dot and no hyphen |
-| `repo.path` | text | required | an absolute path, the directory of the repository or of one of its work trees; see below |
+| `repo.path` | text | required | an absolute path of a directory of the repository or of one of its work trees; see below |
 | `repo.visibility` | text | required | `public` or `private` |
 | `repo.types` | list of texts | none | file types such as `.csv`, or whole file names, that the repository may add; forbidden kinds stay forbidden; see below |
 | `repo.review` | boolean | not set: a private repository is not reviewed, a public one may be | `true` or `false` |
@@ -118,6 +127,9 @@ the tables `[review]` and `[doctor]` may be left out.
 | `review.context_lines` | integer | 3 | 0 to 20 |
 | `doctor.roots` | list of texts | none: only `doctor` needs it, and ends with 2 | absolute paths |
 | `doctor.exclude` | list of texts | none | absolute paths |
+
+A `repo.path` may name a subdirectory of the repository; the entry applies to the
+whole repository all the same.
 
 A `repo.path` that is absolute but leads nowhere is accepted, since a disk may not
 be mounted: the entry then applies to no repository, and `doctor` says so as a
@@ -200,7 +212,8 @@ there is none.
 are not named because they look like data; privguard leaves it out when there is
 none.
 `sha256` is the checksum of the bytes of the data file. An unknown member makes the
-manifest unreadable.
+manifest unreadable. Member names are case sensitive, so `SHA256` is an unknown
+member; a name that is there twice makes the manifest unreadable too.
 
 ### Allow markers
 
