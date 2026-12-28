@@ -91,6 +91,9 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		out.sections = append(out.sections, e.repository(ctx, r))
 	}
 	e.github(ctx, repos, out.sections)
+	if len(repos) == 0 {
+		out.sections = append(out.sections, e.global(ctx))
+	}
 	out.sections = append(out.sections, found.unread...)
 	if len(vaults.remarks) > 0 {
 		out.sections = append(out.sections, vaults)

@@ -59,7 +59,7 @@ func TestDoctorFindsRepositories(t *testing.T) {
 	r = c.doctor()
 	r.want(t, "a work tree with other hooks", 1)
 	r.wantLine(t, "root 1: outer", checked)
-	r.wantLine(t, "root 1: outer", "problem:", "root 1: a tree", "not checked")
+	r.wantLine(t, "root 1: outer", "problem:", "root 1: a tree", "NOT PROTECTED")
 	r.wantNone(t, "root 1: outer", "trees/b")
 }
 

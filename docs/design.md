@@ -789,6 +789,8 @@ divided by 40.
 - A `core.hooksPath` in the configuration of a repository, as some hook managers
   set it, goes before the global one: nothing of this runs there. `doctor` finds
   such repositories.
+- When the whole hooks directory is deleted, git runs no hook and says nothing.
+  The tool cannot stop that push; only `doctor` finds it, so run it regularly.
 - The foreman pipeline sets `core.hooksPath` to `/dev/null`; it has a gate of its
   own before it pushes.
 - A repository of another owner that git accepts by `safe.directory` is checked,
@@ -821,7 +823,7 @@ the rest is masked, and a name with control characters is quoted.
 
 | Level | Meaning |
 | --- | --- |
-| `problem` | A push goes unchecked, or is refused. |
+| `problem` | A push goes unchecked or is refused, or an installed hook does not run. |
 | `unknown` | It could not be found out. The other repositories are still judged. |
 | `hint` | Worth knowing; a push is not refused for it, or the repository is not registered. |
 | `ok` | How the repository is judged, and that its pushes are checked. |
@@ -832,9 +834,24 @@ the rest is masked, and a name with control characters is quoted.
   executable, and the program and the config directory it names must exist; the
   directory must be the one of this run. Anything else is a problem, also a
   `pre-push` written by hand that runs `check-push`. A work tree with another
-  result than the first is told apart. The report does not say which
-  configuration names the directory, so not that the reason is a
-  `core.hooksPath` of the repository.
+  result than the first is told apart.
+- **Not protected.** When a push does not pass through `check-push` at all, the
+  line starts with `NOT PROTECTED: `, gives the cause and then, after `fix: `,
+  what to do: the hooks directory has no `pre-push` (also when it does not exist
+  or is `/dev/null`), or the `pre-push` is not executable or was not written by
+  `install`. When `core.hooksPath` of the repository or of a work tree names that
+  directory, the line says which of the two goes before the global setting and
+  how to see it (`git config --show-origin core.hooksPath`); the directory is not
+  printed. A missing program or config directory is not of this kind: every push
+  is refused. A generated `pre-push` that was changed, or is of another version,
+  is not judged for harm: the repository may not be protected, and `install`
+  repairs it.
+- **Other installed hooks.** Where the `pre-push` is one of `install`, a script
+  beside it that is missing or not executable is a problem that names it: git
+  does not run the repository's own hook of that name.
+- **No repository.** When the roots hold none, the directory of the global (or
+  system) `core.hooksPath` is judged the same way, under `global hooks`; an unset
+  one is not protected, a relative one is unknown.
 - **Own hooks** that do not run while the installed ones are enabled (see the
   table above): a hint with their names.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
@@ -851,6 +868,9 @@ the rest is masked, and a name with control characters is quoted.
   hint, since the checks only warn then.
 
 A root that does not exist and a directory that cannot be read are unknown.
+
+The last line has the numbers of problems, unknowns and hints and, when there is
+one, of repositories that are not protected.
 
 ### Forecast
 

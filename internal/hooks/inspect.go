@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -49,14 +50,21 @@ func Inspect(dir string) (Check, error) {
 	if !strings.HasPrefix(string(text), mark) {
 		return Check{}, Foreign
 	}
+	if !Executable(path) { // whatever it says, git does not run it
+		return Check{}, NotExecutable
+	}
 	c, ok := parsePrePush(string(text))
 	if !ok || prePush(c) != string(text) {
 		return Check{}, Changed
 	}
-	if !Executable(path) {
-		return Check{}, NotExecutable
-	}
 	return c, nil
+}
+
+// LostForwarders names the hooks Install writes beside pre-push that dir does
+// not hold as files this user may run: git passes over them, and with them the
+// hooks of the repository.
+func LostForwarders(dir string) []string {
+	return slices.DeleteFunc(forwarded(), func(name string) bool { return Executable(filepath.Join(dir, name)) })
 }
 
 // Executable reports whether this user may run the file path.

@@ -72,6 +72,7 @@
 - `git push --no-verify` 会跳过检查。
 - 不走 git 钩子的工具不受检查。
 - 仓库本地自己设了 `core.hooksPath`（有些钩子管理工具会这样做）时，全局的不生效。
+- 整个钩子目录被删时，git 不运行任何钩子，也不提示，工具无法自己拦下；只有 `doctor` 能发现，应当定期运行。
 - foreman 流水线把 `core.hooksPath` 设为 `/dev/null`，它另有总闸门。
 
 ### 体检
@@ -86,9 +87,18 @@
 
 输出按仓库分条，仓库写成“第几个 root 加相对路径”，例如 `root 1: work/notes`；同一仓库的多个 worktree 合并成一条，嵌套仓库和子模块单独成条。每条里分几级：
 
-- `problem`（问题）：推送没被检查，或者会被拒绝。例如钩子没启用、被改过、指向的程序不在，已登记仓库的提交身份不是 noreply，敏感词表为空，指纹从未刷新。
+- `problem`（问题）：推送没被检查或会被拒绝，或者生成的钩子不会运行。例如钩子没启用、被改过、指向的程序不在，已登记仓库的提交身份不是 noreply，敏感词表为空，指纹从未刷新。
 - `unknown`（未知）：读不了，查不出来；其余仓库照常检查。
 - `hint`（提示）：例如仓库没有登记，指纹过期，仓库自己的某个钩子在启用期间不运行。
+
+**没有保护**：推送根本不经过 `check-push` 时，这一条以 `NOT PROTECTED: ` 开头，后面是原因，`fix: ` 之后是改法，末行给出没有保护的仓库数。
+
+- 生效的钩子目录里没有 `pre-push`（目录不存在或是 `/dev/null` 也算）、没有执行权限，或者不是 `install` 写的。
+- 原因是仓库或某个工作树自己设了 `core.hooksPath` 时，会写明是 repository 还是 worktree 设置盖过了全局设置，用 `git config --show-origin core.hooksPath` 查看；路径本身不打印。
+- privguard 程序或配置目录丢失时推送会被全部拒绝，不算没有保护。
+- 生成的 `pre-push` 被改过或是别的版本时，`doctor` 不判断改动是否有害，只提示可能没有保护，重新运行 `install` 可修复。
+- 其他生成的钩子缺失或没有执行权限时报问题并点出钩子名，仓库自己的同名钩子不会运行。
+- `roots` 下没有任何仓库时，仍按同样规则检查全局 `core.hooksPath` 指向的目录。
 
 **GitHub 可见性**：从各仓库的全部推送地址认出 github.com 上的 `owner/repo`，不带任何令牌、cookie 或 netrc 请求 GitHub 公开 API，与配置里的公开或私有对照。其他主机不查。GitHub 仓库名因此会发给 GitHub；推送地址里的凭据不会发送，也不打印。
 
@@ -108,7 +118,7 @@
 - 不打印值、邮箱、词、文件名和行号。
 - 只看本地的远端跟踪引用，不联网、不 fetch，很久没 fetch 时数字可能偏大。只推一个分支时结果可能略有不同；标签、游离 HEAD 上不属于任何分支的提交不试跑。
 
-它只说推送没被检查，不说明原因是仓库本地自设了 `core.hooksPath`。旧版 privguard 读到 `[doctor]` 会拒绝整个配置，先升级再添加。细节见 [docs/design.md](docs/design.md#doctor)。
+旧版 privguard 读到 `[doctor]` 会拒绝整个配置，先升级再添加。细节见 [docs/design.md](docs/design.md#doctor)。
 
 ### 测试数据提醒
 

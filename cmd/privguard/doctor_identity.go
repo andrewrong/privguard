@@ -17,11 +17,11 @@ func (e examination) identity(ctx context.Context, places []place, registered bo
 	var out []remark
 	switch email, err := places[0].git(ctx, e.userGitEnv(), "config", "--get", "user.email"); {
 	case errors.Is(err, errNothing):
-		out = append(out, remark{hint, "user.email is not set: git refuses to commit, or makes up an address that a push is refused for"})
+		out = append(out, remark{level: hint, text: "user.email is not set: git refuses to commit, or makes up an address that a push is refused for"})
 	case err != nil:
-		out = append(out, remark{unknown, "user.email cannot be read: " + err.Error()})
+		out = append(out, remark{level: unknown, text: "user.email cannot be read: " + err.Error()})
 	case refusedAddress(email, email):
-		out = append(out, remark{refused, "user.email is not a noreply address: a push of new commits is refused"})
+		out = append(out, remark{level: refused, text: "user.email is not a noreply address: a push of new commits is refused"})
 	}
 	return out
 }
