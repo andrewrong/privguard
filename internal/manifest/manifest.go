@@ -4,13 +4,12 @@
 package manifest
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/andrewrong/privguard/internal/newer"
@@ -104,14 +103,11 @@ func Read(data, meta []byte) (Manifest, error) {
 	if err := newer.JSON(meta, version); err != nil {
 		return Manifest{}, fmt.Errorf("the manifest: %w", err)
 	}
+	// Version 2 of the package: names match in their case only, and a name that
+	// is there twice or text after the object is an error.
 	var m Manifest
-	dec := json.NewDecoder(bytes.NewReader(meta))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil || m.Version != version || m.Generator != generator || len(m.SHA256) != 2*sha256.Size ||
+	if err := jsonv2.Unmarshal(meta, &m, jsonv2.RejectUnknownMembers(true)); err != nil || m.Version != version || m.Generator != generator || len(m.SHA256) != 2*sha256.Size ||
 		m.Hidden < 0 || m.Hidden > maxHidden {
-		return Manifest{}, ErrUnreadable
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Manifest{}, ErrUnreadable
 	}
 	if m.SHA256 != sum(data) {

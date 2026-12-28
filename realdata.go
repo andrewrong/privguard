@@ -103,8 +103,9 @@ func loadSources(home string) ([]vault.Source, error) {
 	}
 	data, err := newer.ReadTOML(filepath.Join(home, "config.toml"), 1)
 	var meta toml.MetaData
+	var invalid error // of the decoder, which quotes the file
 	if err == nil {
-		meta, err = toml.Decode(data, &cfg)
+		meta, invalid = toml.Decode(data, &cfg)
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -113,6 +114,8 @@ func loadSources(home string) ([]vault.Source, error) {
 		return nil, fmt.Errorf("privguard: config.toml: %w", err)
 	case err != nil:
 		return nil, fmt.Errorf("privguard: config.toml cannot be read: %s", Redact(err.Error()))
+	case invalid != nil:
+		return nil, fmt.Errorf("privguard: config.toml cannot be read: %s", configkeys.Problem(invalid))
 	case cfg.Version != 1:
 		return nil, errors.New("privguard: config.toml must say version = 1")
 	// A misspelt key must not turn the check off.

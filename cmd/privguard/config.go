@@ -110,8 +110,9 @@ func loadConfig(home string) (fileConfig, error) {
 	var cfg fileConfig
 	data, err := newer.ReadTOML(filepath.Join(home, "config.toml"), 1)
 	var meta toml.MetaData
+	var invalid error // of the decoder, which quotes the file
 	if err == nil {
-		meta, err = toml.Decode(data, &cfg)
+		meta, invalid = toml.Decode(data, &cfg)
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -120,6 +121,8 @@ func loadConfig(home string) (fileConfig, error) {
 		return cfg, fmt.Errorf("config.toml: %w", err)
 	case err != nil:
 		return cfg, fmt.Errorf("config.toml cannot be read: %s", privguard.Redact(err.Error()))
+	case invalid != nil:
+		return cfg, fmt.Errorf("config.toml cannot be read: %s", configkeys.Problem(invalid))
 	// Before the version: a key in the wrong case is not the key it resembles.
 	case len(configkeys.Miscased(meta)) > 0:
 		return cfg, unknownKeys(configkeys.Miscased(meta))

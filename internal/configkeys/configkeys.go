@@ -1,5 +1,5 @@
 // Package configkeys holds what both readers of config.toml say about the
-// writing of its keys.
+// writing of its keys and about a file that cannot be decoded.
 package configkeys
 
 import (

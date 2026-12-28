@@ -14,13 +14,17 @@ text, for the command `review`.
 What of this stays the same in every 1.x, and what may change, is in
 [compatibility.md](compatibility.md).
 
-The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two
-commands do. `review` gives new committed content that no rule matches, with a
-few unmatched lines around it, to the
-command configured in `[review]`, which may send it to a model elsewhere; it
-runs only when it is called, and a private repository has to allow it. `doctor`
-sends to GitHub the names of the repositories on github.com that are pushed to
-(see Visibility on GitHub).
+privguard itself sends something out in three places only. `review` gives new
+committed content that no rule matches, with a few unmatched lines around it, to
+the model command configured in `[review]`, which may send it to a model
+elsewhere; it runs only when it is called, and a private repository has to allow
+it. `vault refresh` runs the command of the `[[vault]]`, which may use the
+network. `doctor` sends to GitHub the names of the repositories on github.com
+that are pushed to (see Visibility on GitHub).
+
+Besides these, in a repository that is a partial clone (made with `--filter`),
+git may on its own fetch missing content from the remote of that repository.
+`doctor` prevents such a fetch; the other commands do not.
 
 ## Commands
 
@@ -80,8 +84,9 @@ version, are refused as described for each file.
 them. For `doctor`, 1 is at least one problem, and hints alone are 0.
 
 A finding names the rule, the commit, the file, the line and the fix. It never
-holds the matched text; a match that is part of a file name is masked in the
-name.
+holds the matched text of the checked content; a match that is part of a file
+name is masked in the name. That is about checked content: `install` prints the
+directory you give it and the `core.hooksPath` that was set before.
 
 ## Rules
 
@@ -378,7 +383,8 @@ that is interrupted between them leaves a pair that does not match.
 exit 0 when all match; exit 1, naming the file on standard error, when one does
 not match, the data file or the manifest is missing, the manifest cannot be
 read or is of a later version, or the other data file of the same name is
-there; exit 2 for a usage error or a file that cannot be read.
+there; exit 2 for a usage error or a file that cannot be read. A manifest with a
+member name in another case or there twice cannot be read.
 
 `check-push` (for the data files whose data or manifest the pushed commits
 touch, as they are at the pushed tip) and `scan` (for all at HEAD) say on
@@ -995,7 +1001,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
 
     [[repo]]
     name = "example"                # names words/example.txt
-    path = "/path/to/example"       # the repository (any worktree of it matches)
+    path = "/path/to/example"       # a directory of it or of a worktree; all of it matches
     visibility = "private"          # "public" or "private"
     types = [".csv"]                # extra file types this repository may add
     review = true                   # `review` may send its content; see Review
@@ -1023,7 +1029,10 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
 
 Keys are case sensitive: `NAME` or `Path` is an unknown key, for the command and
 for `LoadVault` alike. A missing `config.toml`, a wrong version or an unknown key
-is exit 2. So is a `[[repo]]` with a `path` that is not absolute, an
+is exit 2. A syntax error, a number out of range or a value of the wrong type is
+exit 2 too: both readers say which it is, with the line and the key when known,
+and never pass on the text of the TOML library, which quotes the file (the line
+of a key in `[[repo]]` or `[[vault]]` is not known for a wrong type). So is a `[[repo]]` with a `path` that is not absolute, an
 `approved_image` without a `path` or whose `sha256` is not 64 lower-case
 hexadecimal digits, or an entry of `types` that is no file type or file name
 (empty, `.`, `..`, with `/`, `\`, `*`, `?` or a control character, or a space at
