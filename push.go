@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -69,12 +70,27 @@ type PushCheck struct {
 	// test data, that of fake data that does not match its manifest and that
 	// of new file types (see WarnNewTypes), each as one text (no values).
 	Warn func(string)
+	// Reminded receives, for each sort of reminder that does not refuse, its
+	// kind and the number of places it is about.
+	Reminded func(kind string, places int)
+	// NoLazyFetch keeps git from fetching an object that a partial clone lacks:
+	// the check then reads only what is on this machine, or fails.
+	NoLazyFetch bool
 }
+
+// The kinds of reminder that are not kinds of a Finding, see Reminded.
+const (
+	remindPrecise = "precise-amount"
+	remindFake    = "stale-fake-data"
+)
 
 // Check returns *Refusal when something matched and another error when the
 // check could not be done; in both cases nothing may be pushed.
 func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error {
 	ctx = withGitDir(ctx, c.GitDir)
+	if c.NoLazyFetch {
+		ctx = withNoLazyFetch(ctx)
+	}
 	var pushed []PushRef
 	for _, r := range refs {
 		if !r.deletion() {
@@ -136,27 +152,47 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	for _, t := range tags {
 		found = append(found, names.checkTag(t)...)
 	}
-	if c.Warn != nil && len(said.advice) > 0 {
-		c.Warn(AdviceText(said.advice))
-	}
-	if c.Warn != nil && len(said.precise) > 0 {
-		c.Warn(preciseText(said.precise))
-	}
-	if c.Warn != nil && len(newTypes) > 0 {
-		c.Warn(newTypesText(newTypes))
-	}
-	if c.Warn != nil {
-		switch text, err := names.pushedFakes(ctx, dir, tips); {
-		case err != nil:
-			c.Warn(fmt.Sprintf("privguard: reminder of fake data not checked: %v", err))
-		case text != "":
-			c.Warn(text)
-		}
-	}
+	c.remind(ctx, dir, tips, names, said, newTypes)
 	if len(found) > 0 {
 		return &Refusal{Findings: found}
 	}
 	return nil
+}
+
+// remind sends the reminders about what is pushed to Warn and their numbers to
+// Reminded.
+func (c PushCheck) remind(ctx context.Context, dir string, tips []string, names *Scanner, said notes, newTypes []string) {
+	var advice []string
+	for _, f := range said.advice {
+		advice = append(advice, f.String())
+	}
+	c.tell(genericKind, advice, AdviceText(said.advice))
+	c.tell(remindPrecise, said.precise, preciseText(said.precise))
+	c.tell(kindNewType, newTypes, newTypesText(newTypes))
+	if c.Warn == nil && c.Reminded == nil {
+		return
+	}
+	stale, err := names.pushedFakes(ctx, dir, tips)
+	if err != nil {
+		if c.Warn != nil {
+			c.Warn(fmt.Sprintf("privguard: reminder of fake data not checked: %v", err))
+		}
+		return
+	}
+	c.tell(remindFake, stale, staleText(stale))
+}
+
+// tell is one sort of reminder, about the places at; none says nothing.
+func (c PushCheck) tell(kind string, at []string, text string) {
+	if len(at) == 0 {
+		return
+	}
+	if c.Warn != nil {
+		c.Warn(text)
+	}
+	if c.Reminded != nil {
+		c.Reminded(kind, len(slices.Compact(slices.Sorted(slices.Values(at)))))
+	}
 }
 
 // splitNewTypes takes the findings of a new file type out of the findings of

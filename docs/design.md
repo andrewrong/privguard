@@ -644,13 +644,10 @@ the rest is masked, and a name with control characters is quoted.
   table above): a hint with their names.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
   them name is a problem.
-- **Identity.** `user.email` as git resolves it, when it is not a noreply address,
-  and the number of commits that `check-push` refuses for the author or committer
-  address, by the same rule. Counted are the commits of the local branches, the
-  tags and the HEAD of the work trees found that no remote-tracking ref has. Both
-  are problems in a registered repository and hints in another one; an unset
-  `user.email` is a hint. No address is printed. The other rules are not
-  forecast.
+- **Identity.** `user.email` as git resolves it, when it is not a noreply
+  address: a problem in a registered repository and a hint in another one; an
+  unset `user.email` is a hint. No address is printed.
+- **Unpushed commits**, see Forecast below.
 - **Words lists**, the global one and that of the repository together: a list that
   cannot be read is a problem. When both hold no word, that is a problem in a
   public or unregistered repository and a hint in a private one.
@@ -659,6 +656,37 @@ the rest is masked, and a name with control characters is quoted.
   hint, since the checks only warn then.
 
 A root that does not exist and a directory that cannot be read are unknown.
+
+### Forecast
+
+`doctor` tries `check-push` on each repository that has a commit on a local
+branch which no remote-tracking ref has, as if all its local branches were pushed
+at once (`git push --all`). It is the same check, not a second one: the same
+`[[repo]]`, words lists, fingerprints, `types`, allow markers and leniency for a
+private repository. A repository without a remote, or never pushed to, is judged
+as a first push. A repository with nothing unpushed is not mentioned.
+
+- For each kind of finding one line with its number, counted as the lines
+  `check-push` prints, so a commit that several branches hold counts once. It is
+  a problem in a registered repository and a hint in another one.
+- For each kind of reminder that does not refuse (a new file type in a private
+  repository, precise amounts, fake data that does not match its manifest, a
+  random-looking value) a hint with the number of places.
+- When `check-push` cannot judge at all (words lists that are empty in a public
+  or unregistered repository, a vault never refreshed, a repository named twice)
+  the line says that the push is refused, graded like a finding.
+- A trial that fails, or does not finish within a minute, is unknown; the other
+  repositories are still judged.
+
+No value, address, word, file or line is printed, only kinds and numbers. To see
+where a finding is, push (the hook reports it) or run `check-push`.
+
+It reads remote-tracking refs as they are and fetches nothing, not even a missing
+object of a partial clone: **after a long time without `git fetch` the numbers
+may be too high**. What a real push reports can also differ when it takes only
+some branches: the file types a remote already has are gathered over everything
+pushed. Tags, a detached HEAD and their commits that no branch holds are not
+tried.
 
 ### Visibility on GitHub
 

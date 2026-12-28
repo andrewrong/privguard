@@ -195,31 +195,42 @@ func (a app) loadVault(home string, strict bool) (*privguard.Vault, error) {
 // in GIT_DIR, and the current directory may belong to another one.
 func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, error) {
 	at := location{dir: a.dir, gitDir: a.getenv("GIT_DIR")}
-	s, err := resolve(ctx, home, at)
+	check, err := a.pushCheck(ctx, home, at)
 	if err != nil {
 		return nil, err
 	}
-	a.warnNoWords(s)
 	refs, err := privguard.ParsePushRefs(a.stdin)
 	if err != nil {
 		return nil, err
 	}
-	// A push of deletions only reaches no git command in Check.
-	if _, err := commonDir(ctx, at); err != nil {
-		return nil, err
-	}
-	known, err := a.loadVault(home, s.strict())
-	if err != nil {
-		return nil, err
-	}
-	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types, Vault: known, GitDir: at.gitDir,
-		WarnNewTypes: !s.strict(), // only a repository registered as private
-		Warn:         func(text string) { fmt.Fprintln(a.stderr, text) }}.Check(ctx, a.dir, refs)
+	err = check.Check(ctx, a.dir, refs)
 	var refused *privguard.Refusal
 	if errors.As(err, &refused) {
 		return refused.Findings, nil
 	}
 	return nil, err
+}
+
+// pushCheck is how check-push judges the repository at. Its error says why a
+// push of it cannot be judged, and is refused for that.
+func (a app) pushCheck(ctx context.Context, home string, at location) (privguard.PushCheck, error) {
+	var none privguard.PushCheck
+	s, err := resolve(ctx, home, at)
+	if err != nil {
+		return none, err
+	}
+	a.warnNoWords(s)
+	// A push of deletions only reaches no git command in Check.
+	if _, err := commonDir(ctx, at); err != nil {
+		return none, err
+	}
+	known, err := a.loadVault(home, s.strict())
+	if err != nil {
+		return none, err
+	}
+	return privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types, Vault: known, GitDir: at.gitDir,
+		WarnNewTypes: !s.strict(), // only a repository registered as private
+		Warn:         func(text string) { fmt.Fprintln(a.stderr, text) }}, nil
 }
 
 // checkText judges text of no file, so no allow marker applies to it.

@@ -62,7 +62,7 @@ func TestDoctorIsReadOnly(t *testing.T) {
 	fill(t, c.home, "filled", refreshedAt, total)
 
 	before := tree(t, c.base)
-	c.doctor().want(t, "a bit of everything", 1, "1 commit ", "not a git repository")
+	c.doctor().want(t, "a bit of everything", 1, "1 finding of author-email;", "not a git repository")
 	after := tree(t, c.base)
 	if maps.Equal(before, after) {
 		return

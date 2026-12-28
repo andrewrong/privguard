@@ -38,6 +38,7 @@ func (e examination) repository(ctx context.Context, r repository) section {
 	}
 	s.remarks = append(s.remarks, e.words(entries)...)
 	s.remarks = append(s.remarks, e.identity(ctx, r.places, len(entries) > 0)...)
+	s.remarks = append(s.remarks, e.forecast(ctx, r.places[0], len(entries) > 0)...)
 	return s
 }
 
