@@ -80,11 +80,15 @@ func (r row) String() string {
 }
 
 // header is the line before the lines of b. A line of content starts with its
-// number, so none can pass for a header.
+// number, so none can pass for a header; a name comes after the mark, so none
+// can pass for one.
 func (b Block) header() string {
 	what := "commit message"
 	if !b.Message {
 		what = "file " + shown(b.Name) // a line break in a name ends no header
+	}
+	if b.mark != nil {
+		what = b.mark.String() + " " + what
 	}
 	return fmt.Sprintf("#%d %s (commit %s)\n", b.Number, what, short(b.Commit))
 }

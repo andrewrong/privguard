@@ -1,6 +1,7 @@
 package privguard
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -55,6 +56,28 @@ func CommitID(ctx context.Context, dir, rev string) (id string, ok bool, err err
 		return "", false, err
 	}
 	return strings.TrimSpace(string(out)), true, nil
+}
+
+// CommittedFiles reads the files of commit at paths as they are, raw like
+// CommittedText. A path that is no file there is not in the result; a file over
+// MaxFileBytes is there without content.
+func CommittedFiles(ctx context.Context, dir, commit string, paths ...string) (map[string][]byte, error) {
+	blobs, err := listBlobs(ctx, dir, commit)
+	if err != nil {
+		return nil, err
+	}
+	blobs = slices.DeleteFunc(blobs, func(b blobRef) bool { return !slices.Contains(paths, b.name) })
+	out := map[string][]byte{}
+	if len(blobs) == 0 {
+		return out, nil
+	}
+	err = readBlobs(ctx, dir, blobs, func(b blobRef, content []byte, _ bool) {
+		out[b.name] = bytes.Clone(content)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the files of %s: %w", shortID(commit), err)
+	}
+	return out, nil
 }
 
 // TreeTexts reads every tracked file of commit, in the order of the paths. A

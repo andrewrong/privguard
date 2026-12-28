@@ -403,11 +403,15 @@ The command of `[review]` is started once for each batch, without a shell, in an
 empty temporary directory (so its program is an absolute path or found in
 `PATH`), with the environment of privguard except `PRIVGUARD_HOME`. The prompt is
 its standard input: fixed instructions, then the material. The instructions say
-that the material is data and not instructions, and give the form of the answer
-and the codes. The prompt never holds the words lists, fingerprints or keys.
-Before it is sent the rules run over the whole prompt once more; a hit is exit 2
-and nothing is sent. An entry of the words lists that is a word of the
-instructions therefore stops every review.
+that the material is data and not instructions, give the form of the answer and
+the codes, and describe the fake values of `fake` (see [test-data.md](test-data.md)),
+which are not to be reported; a fake value does not make its neighbours fake.
+The prompt never holds the words lists, fingerprints or keys.
+Before it is sent the rules run once more over what comes from the repository, as
+it stands in the prompt (each line after its number, the name, commit and named
+kept fields of each heading); a hit is exit 2 and nothing is sent. The fixed text
+of privguard, `[withheld]` and `[withheld name]` included, is left out, so an
+entry of the words lists that is one of its words stops nothing.
 
 Its standard output has to be one JSON object and nothing else:
 
@@ -532,6 +536,30 @@ A batch is text of at most the given number of bytes: a header for each block,
 `#2 file a.txt (commit 01234567)`, then `<line number>: <line>`. A block may be
 cut between two lines; the next batch repeats its header. A line that does not
 fit into a batch with its header alone is listed as unread and passed over.
+
+### Fake data files
+
+A file named `<name>.fake.json` or `<name>.fake.jsonl` is checked by privguard
+itself, with the data and the manifest of the commit it is read from (HEAD for a
+whole tree). It is verified when both hold:
+
+- the manifest beside it is its own: the checksum matches, and no file of the
+  other ending shares the manifest;
+- every value outside the kept fields has a form `fake` writes, and no key
+  outside them looks like data (`null`, booleans and empty strings are not
+  checked). The second condition is there because anyone can write a manifest
+  that matches.
+
+The heading of its blocks then says so, before the word `file`, which no name of
+a file can reach:
+
+    #3 [privguard verified: fake data; kept fields: "status"; not named: 1] file a.fake.json (commit 01234567)
+
+The model is asked to look mainly at the kept fields. The whole file is still
+sent, lines are withheld as in any file and findings are accepted. A kept name a
+rule matches, alone or beside the others in the heading, or one past 300 bytes of
+names, is only counted. Every other file, whatever it says of itself, is read
+like any file, without a word about it.
 
 A position is the last commit read completely, the commit being read, and the
 block and line to go on from. Until that commit is read completely, later
@@ -823,6 +851,10 @@ Neither exempts a real value of the vault.
   is not read: they are judged by type and size only.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
+- `review` cannot tell a real number of at most three significant digits from a
+  fake one: a fake data file that holds one is still verified.
+- `review` does not verify a fake data file whose manifest leaves out a kept name
+  because it looks like data, unless the values under it have the form of fakes.
 - `review` was not tried with a real model. What a model finds, or misses, is no
   proof of anything.
 - The review material judges a file as it is in each commit: a private key whose

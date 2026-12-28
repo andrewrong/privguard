@@ -86,19 +86,25 @@ func Encode(data []byte, keep []string, hidden int) ([]byte, error) {
 // Verify reports whether meta is the manifest of data: nil, ErrUnreadable or
 // ErrChanged.
 func Verify(data, meta []byte) error {
+	_, err := Read(data, meta)
+	return err
+}
+
+// Read is the manifest meta of data, with the errors of Verify.
+func Read(data, meta []byte) (Manifest, error) {
 	var m Manifest
 	dec := json.NewDecoder(bytes.NewReader(meta))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil || m.Version != version || m.Generator != generator || len(m.SHA256) != 2*sha256.Size {
-		return ErrUnreadable
+		return Manifest{}, ErrUnreadable
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return ErrUnreadable
+		return Manifest{}, ErrUnreadable
 	}
 	if m.SHA256 != sum(data) {
-		return ErrChanged
+		return Manifest{}, ErrChanged
 	}
-	return nil
+	return m, nil
 }
 
 func sum(data []byte) string {

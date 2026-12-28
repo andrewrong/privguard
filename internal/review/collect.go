@@ -30,7 +30,12 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 	for _, t := range texts {
 		switch {
 		case t.Unread == "":
+			mark, err := verify(ctx, sc, req.Dir, t.Commit, t.Path)
+			if err != nil {
+				return nil, err
+			}
 			m.addBlock(sc, t, req.ContextLines)
+			m.Blocks[len(m.Blocks)-1].mark = mark
 		case !unread[t.Path]:
 			unread[t.Path] = true
 			m.addUnread(t.Unread, shownName(sc, t.Path))

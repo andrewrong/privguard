@@ -35,6 +35,20 @@ const fakePhone = "138" + "0000" + "0000"
 // has, and no other fake number looks like one.
 const firstID = 990_000_001
 
+// The forms of the fakes that hold no real value: what generate writes and
+// looksFake accepts. A serial has at least six digits.
+const (
+	mailStart = "user"
+	mailEnd   = "@example.com"
+	linkStart = "https://example.com/"
+	codeStart = "FAKE-"
+	textStart = "FAKE-TEXT-"
+	// passwordEnd tells the password rule that this is none.
+	passwordEnd = " placeholder"
+
+	firstSerial, serials = 100_000, 900_000
+)
+
 // docNets are the IPv4 documentation ranges (RFC 5737), hosts addresses each.
 var docNets = []string{"192.0.2.", "198.51.100.", "203.0.113."}
 
@@ -119,7 +133,7 @@ func (f *faker) generate(c class, i int) string {
 		}
 		return digits[:point] + "." + digits[point:]
 	case email:
-		return "user" + f.serial(c, i) + "@example.com"
+		return mailStart + f.serial(c, i) + mailEnd
 	case ipv4:
 		n, round := f.pick(c, i, len(docNets)*hosts)
 		if round > 0 { // the IPv4 documentation ranges are used up
@@ -130,23 +144,22 @@ func (f *faker) generate(c class, i int) string {
 		n, round := f.pick(c, i, 0xffff)
 		return fmt.Sprintf("2001:db8::%x:%x", 1+round, 1+n)
 	case link:
-		return "https://example.com/" + f.serial(c, i)
+		return linkStart + f.serial(c, i)
 	case phone:
 		return fakePhone
 	case code:
-		return "FAKE-" + f.serial(c, i)
-	case password: // the space tells the password rule that this is none
-		return "FAKE-TEXT-" + f.serial(c, i) + " placeholder"
+		return codeStart + f.serial(c, i)
+	case password:
+		return textStart + f.serial(c, i) + passwordEnd
 	default:
-		return "FAKE-TEXT-" + f.serial(c, i)
+		return textStart + f.serial(c, i)
 	}
 }
 
 // serial is a number of at least six digits, another one for every i.
 func (f *faker) serial(c class, i int) string {
-	const first, count = 100_000, 900_000
-	n, round := f.pick(c, i, count)
-	return strconv.Itoa(first + n + round*count)
+	n, round := f.pick(c, i, serials)
+	return strconv.Itoa(firstSerial + n + round*serials)
 }
 
 // step scatters successive picks. It is a prime that divides no count in use,

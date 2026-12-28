@@ -35,7 +35,7 @@ func Lock(dir string) (unlock func(), err error) {
 		_ = f.Close()
 		return nil, fmt.Errorf("lock the directory: %w", err)
 	}
-	return func() { _ = f.Close() }, nil // closing gives the lock back
+	return func() { release(f) }, nil
 }
 
 // ErrLocked is the error of TryLock while someone else holds the lock.
@@ -55,7 +55,14 @@ func TryLock(name string) (unlock func(), err error) {
 		}
 		return nil, err
 	}
-	return func() { _ = f.Close() }, nil // closing gives the lock back
+	return func() { release(f) }, nil
+}
+
+// release gives the lock of f back. Closing alone would not while a process that
+// is being started has a copy of the descriptor.
+func release(f *os.File) {
+	_ = flock(f, syscall.LOCK_UN) // when it fails, closing is what is left
+	_ = f.Close()
 }
 
 func flock(f *os.File, how int) error {

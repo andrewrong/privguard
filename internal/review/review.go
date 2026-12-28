@@ -57,6 +57,8 @@ type Block struct {
 	Lines   []Line // the new ones
 
 	path string // of the file, also when Name does not tell it
+	// mark is what privguard itself says of the file in the header; nil mostly.
+	mark *mark
 	// around are the lines of the file, not new ones, that are at most radius
 	// lines from a new one.
 	around []Line
