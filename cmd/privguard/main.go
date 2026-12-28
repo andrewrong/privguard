@@ -11,10 +11,12 @@
 //	                                               configured model command
 //	privguard review dismiss [--home dir] <id>...  do not report these again
 //	privguard install --dir dir [--home dir]       git hooks that check every push
+//	privguard doctor [--home dir]                  which repositories are checked
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
-// 3: the model gave no usable answer; 4: not everything was read. Output names
-// rule, commit, file, line and the fix, never the matched text.
+// 3: the model gave no usable answer; 4: not everything was read. doctor has
+// 1: a problem; 4: something could not be found out. Output names rule, commit,
+// file, line and the fix, never the matched text.
 package main
 
 import (
@@ -40,7 +42,8 @@ const usage = `usage:
   privguard vault refresh [--home dir] <name>
   privguard review [--home dir] [--full] [dir]
   privguard review dismiss [--home dir] <id>...
-  privguard install --dir dir [--home dir]`
+  privguard install --dir dir [--home dir]
+  privguard doctor [--home dir]`
 
 const (
 	exitClean   = 0
@@ -88,6 +91,8 @@ func run(a app, args []string) int {
 		return a.review(ctx, args[1:])
 	case "install": // it judges nothing
 		return a.install(ctx, args[1:])
+	case "doctor": // it judges no content
+		return a.doctor(ctx, args[1:])
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

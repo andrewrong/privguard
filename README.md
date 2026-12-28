@@ -44,13 +44,14 @@
     privguard review [仓库目录]        让配置的模型命令看新增内容，报出可疑处
     privguard review dismiss <编号>    把一处可疑记为已处理，以后不再报
     privguard install --dir <目录>     生成全局钩子，让所有仓库推送前都检查
+    privguard doctor                   体检：哪些仓库的推送会被检查，哪些会被拦
 
 让本机所有仓库的 `git push` 都先检查，见[全局钩子](#全局钩子)。只给一个仓库用时，钩子文件 `.git/hooks/pre-push`（需可执行）：
 
     #!/bin/sh
     exec privguard check-push "$@"
 
-退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型失败，4 没看完。
+退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型失败，4 没看完；`doctor` 的 1 是有问题，4 是只有未知。
 
 ### 全局钩子
 
@@ -68,6 +69,26 @@
 - 不走 git 钩子的工具不受检查。
 - 仓库本地自己设了 `core.hooksPath`（有些钩子管理工具会这样做）时，全局的不生效。
 - foreman 流水线把 `core.hooksPath` 设为 `/dev/null`，它另有总闸门。
+
+### 体检
+
+`doctor` 扫一遍本机仓库，说清哪些推送会被检查、哪些不会、哪些会被拦住。它只读，不改任何文件，不联网，也不运行来源命令。先在 `config.toml` 里写明要扫的目录，路径都必须是绝对路径：
+
+    [doctor]
+    roots = ["/path/to/projects"]
+    exclude = ["/path/to/projects/third-party"]   # 可省，整个跳过
+
+    privguard doctor
+
+输出按仓库分条，仓库写成“第几个 root 加相对路径”，例如 `root 1: work/notes`；同一仓库的多个 worktree 合并成一条，嵌套仓库和子模块单独成条。每条里分几级：
+
+- `problem`（问题）：推送没被检查，或者会被拒绝。例如钩子没启用、被改过、指向的程序不在，已登记仓库的提交身份不是 noreply，敏感词表为空，指纹从未刷新。
+- `unknown`（未知）：读不了，查不出来；其余仓库照常检查。
+- `hint`（提示）：例如仓库没有登记，指纹过期，仓库自己的某个钩子在启用期间不运行。
+
+末行是合计，以及没有进入的目录数。邮箱、敏感词和命中的值从不打印。退出码：0 正常或只有提示，1 有问题，2 用法或配置错误，4 没有问题但有未知。
+
+它只说推送没被检查，不说明原因是仓库本地自设了 `core.hooksPath`。除身份外，其他规则会不会拦下未推送的内容也不预告。旧版 privguard 读到 `[doctor]` 会拒绝整个配置，先升级再添加。细节见 [docs/design.md](docs/design.md#doctor)。
 
 ### 测试数据提醒
 

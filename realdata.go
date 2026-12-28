@@ -89,8 +89,8 @@ func (v *Vault) Stale(now time.Time) []StaleVault {
 // FindValues implements ValueFinder.
 func (v *Vault) FindValues(line string) [][2]int { return v.set.Find(line) }
 
-// loadSources reads the [[vault]] tables; the [[repo]] tables and [review] are
-// not judged.
+// loadSources reads the [[vault]] tables; the [[repo]] tables, [review] and
+// [doctor] are not judged.
 func loadSources(home string) ([]vault.Source, error) {
 	var cfg struct {
 		Version int            `toml:"version"`
@@ -108,7 +108,9 @@ func loadSources(home string) ([]vault.Source, error) {
 	case cfg.Version != 1:
 		return nil, errors.New("privguard: config.toml must say version = 1")
 	// A misspelt key must not turn the check off.
-	case slices.ContainsFunc(meta.Undecoded(), func(k toml.Key) bool { return k[0] != "repo" && k[0] != "review" }):
+	case slices.ContainsFunc(meta.Undecoded(), func(k toml.Key) bool {
+		return !slices.Contains([]string{"repo", "review", "doctor"}, k[0])
+	}):
 		return nil, errors.New("privguard: config.toml has unknown keys")
 	}
 	if err := vault.CheckSources(cfg.Vaults); err != nil {

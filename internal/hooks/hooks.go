@@ -43,6 +43,12 @@ func forwarded() []string {
 	}
 }
 
+// NotInstalled are the hooks that forwarded leaves out: a repository's own one
+// does not run while the installed hooks are enabled.
+func NotInstalled() []string {
+	return []string{"post-index-change", "proc-receive", "push-to-checkout", "receive-report", "reference-transaction"}
+}
+
 // Check is what pre-push runs: the privguard program and its config directory,
 // both absolute.
 type Check struct{ Program, Home string }
@@ -52,7 +58,7 @@ type Check struct{ Program, Home string }
 // a file of that name that Install did not write, nothing is written.
 func Install(dir string, c Check) (int, error) {
 	scripts := map[string]string{
-		"pre-push": script(prePushBody, "program", c.Program, "home", c.Home),
+		"pre-push": prePush(c),
 	}
 	for _, name := range forwarded() {
 		scripts[name] = script(forwardBody, "name", name)
@@ -71,6 +77,8 @@ func Install(dir string, c Check) (int, error) {
 	}
 	return len(scripts), nil
 }
+
+func prePush(c Check) string { return script(prePushBody, "program", c.Program, "home", c.Home) }
 
 // script is a hook: the mark, the variables given as names and values, body.
 func script(body string, vars ...string) string {

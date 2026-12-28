@@ -30,6 +30,7 @@ type fileConfig struct {
 	Repos   []repoConfig   `toml:"repo"`
 	Vaults  []vault.Source `toml:"vault"`
 	Review  reviewConfig   `toml:"review"`
+	Doctor  doctorConfig   `toml:"doctor"`
 }
 
 type repoConfig struct {
@@ -87,6 +88,9 @@ func loadConfig(home string) (fileConfig, error) {
 		}
 	}
 	if err := cfg.Review.check(); err != nil {
+		return cfg, err
+	}
+	if err := cfg.Doctor.check(); err != nil {
 		return cfg, err
 	}
 	return cfg, vault.CheckSources(cfg.Vaults)

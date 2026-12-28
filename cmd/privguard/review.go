@@ -14,10 +14,10 @@ import (
 	"github.com/andrewrong/privguard/internal/review"
 )
 
-// The exit codes only review has.
+// The exit codes of review; doctor has the second one too.
 const (
 	exitModel      = 3 // the model gave no usable answer
-	exitUnfinished = 4 // not everything was read
+	exitUnfinished = 4 // not everything was read or found out
 )
 
 // review runs "review": it gives the new committed content of a repository to
