@@ -27,6 +27,9 @@ const (
 	code      // an account or order number
 	password  // any string of a field named like a password
 	numericID // an account or order number written as a JSON number
+	host      // a domain or host name in a text
+	uuid
+	hexadecimal
 )
 
 // fakePhone is the one fake number docs/design.md allows.

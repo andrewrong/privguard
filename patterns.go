@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/lookalike"
 )
 
 // The patterns below describe forbidden shapes. They are assembled from
@@ -36,7 +38,7 @@ func builtinRules() []rule {
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
 			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
-			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: maskBrowserVersions},
+			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: lookalike.MaskBrowserVersions},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
@@ -105,28 +107,7 @@ func notPlaceholderEmail(line string, s, e int) bool {
 	}
 	domain := strings.ToLower(line[s:e])
 	host := domain[strings.LastIndexByte(domain, '@')+1:]
-	return !reservedHost(host) && !scaledAssetRE.MatchString(host)
-}
-
-// scaledAssetRE is what follows "@" in a scaled or versioned file name
-// ("@2x.png", "@1.tf"): not a mail domain.
-var scaledAssetRE = regexp.MustCompile(`^[0-9]{1,2}x?\.(?:png|jpe?g|gif|webp|svg|tf)$`)
-
-// browserVersionRE is a four-part version after a browser's User-Agent product
-// token. The token stands alone (not part of a longer word, host or URL
-// path) and nothing such as a port follows the version.
-var browserVersionRE = regexp.MustCompile(`((?:^|[\s"'\x60(;])(?:Chrome|HeadlessChrome|Chromium|CriOS|Edg|EdgA|OPR)/)` +
-	`\d{1,3}(?:\.\d{1,3}){3}($|[\s"'\x60);,\\])`)
-
-// maskBrowserVersions replaces each such version with as many "x".
-func maskBrowserVersions(line string) string {
-	for {
-		m := browserVersionRE.FindStringSubmatchIndex(line)
-		if m == nil {
-			return line
-		}
-		line = line[:m[3]] + strings.Repeat("x", m[4]-m[3]) + line[m[4]:]
-	}
+	return !reservedHost(host) && !lookalike.ScaledAsset(host)
 }
 
 // validIPv4 keeps well-formed addresses except the reserved ones (reservedHost:
@@ -150,26 +131,8 @@ func validIPv4(line string, s, e int) bool {
 	return !reservedHost(host)
 }
 
-// fileExts are source and config extensions whose "name.ext:NN" form is a
-// file:line reference. Where an extension is also a real ccTLD (.md, .sh,
-// .py, .rs, .cs, .pl), the file reference wins: docs cite such files far more
-// often than they name hosts under those TLDs.
-func fileExts() map[string]bool {
-	return map[string]bool{
-		"go": true, "mod": true, "sum": true, "md": true, "txt": true, "sql": true, "sh": true, "bash": true, "zsh": true,
-		"yaml": true, "yml": true, "json": true, "jsonl": true, "toml": true, "proto": true,
-		"html": true, "css": true, "scss": true, "sass": true, "less": true,
-		"js": true, "mjs": true, "cjs": true, "jsx": true, "ts": true, "tsx": true, "mts": true, "cts": true,
-		"vue": true, "svelte": true,
-		"py": true, "rb": true, "rs": true, "kt": true, "kts": true, "swift": true, "java": true, "scala": true,
-		"c": true, "h": true, "cc": true, "cpp": true, "hpp": true, "cs": true, "php": true, "pl": true,
-		"lua": true, "dart": true, "ex": true, "exs": true,
-	}
-}
-
 // notFileLine rejects "name.go:12" style file:line references.
 func notFileLine(line string, s, e int) bool {
 	host, _, _ := strings.Cut(line[s:e], ":")
-	i := strings.LastIndexByte(host, '.')
-	return i < 0 || !fileExts()[strings.ToLower(host[i+1:])]
+	return !lookalike.SourceFile(host)
 }

@@ -36,17 +36,23 @@ type problem struct{ at, from *node }
 
 // refuse turns problems into an error, with the text of the first ones.
 func refuse(problems []problem, describe func(problem) string) error {
-	if len(problems) == 0 {
+	var lines []string
+	for _, p := range problems[:min(len(problems), maxProblems)] {
+		lines = append(lines, describe(p))
+	}
+	return newRefusal(lines, len(problems))
+}
+
+// newRefusal is the error of the first maxProblems of count problems; nil when
+// there are none.
+func newRefusal(lines []string, count int) error {
+	if count == 0 {
 		return nil
 	}
-	r := &Refusal{}
-	for _, p := range problems[:min(len(problems), maxProblems)] {
-		r.Problems = append(r.Problems, describe(p))
+	if more := count - maxProblems; more > 0 {
+		lines = append(lines, fmt.Sprintf("and %d more", more))
 	}
-	if more := len(problems) - maxProblems; more > 0 {
-		r.Problems = append(r.Problems, fmt.Sprintf("and %d more", more))
-	}
-	return r
+	return &Refusal{Problems: lines}
 }
 
 // secret is a real value that must not be in the output, and the first field

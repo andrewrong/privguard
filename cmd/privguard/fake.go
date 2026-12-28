@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,18 +19,25 @@ import (
 // errUsage is a command line fake does not accept.
 var errUsage = errors.New("usage")
 
+// textNotice goes with every faked text.
+const textNotice = "privguard fake: only values with a known shape were replaced (dates, addresses, numbers and the like). " +
+	"It does not recognise names of persons, companies or projects, nor other words: put them in a words list (--home) or read the output. " +
+	"This run does not make the text fit to be published."
+
 // fakeRequest is the command line of one run of fake.
 type fakeRequest struct {
 	check []string // the data files of --check; nil: a document is faked
 	file  string
 	out   *string // the data file of --out; nil: standard output
+	text  bool    // the input is plain text
+	home  string  // the config directory for a text; empty: none
 	opt   fake.Options
 }
 
-// fake writes the fake of one JSON or JSONL document to standard output, or with --out
-// to a data file and its manifest. Nothing is written unless the whole result
+// fake writes the fake of one JSON or JSONL document, or of a plain text, to
+// standard output, or of a document with --out to a data file and its manifest. Nothing is written unless the whole result
 // is good.
-func (a app) fake(args []string) int {
+func (a app) fake(ctx context.Context, args []string) int {
 	req, err := fakeArgs(args)
 	if err != nil {
 		fmt.Fprintln(a.stderr, usage)
@@ -38,14 +46,19 @@ func (a app) fake(args []string) int {
 	if req.check != nil {
 		return a.fakeCheck(req.check)
 	}
-	if req.out != nil {
+	advice := "Rename or remove what is named above, or release it with --keep."
+	switch {
+	case req.text:
+		advice = "Remove or rewrite what is named above in the input."
+		err = a.fakeText(ctx, req)
+	case req.out != nil:
 		err = a.fakeToFile(req)
-	} else {
+	default:
 		err = a.fakeToStdout(req)
 	}
 	var refused *fake.Refusal
 	if errors.As(err, &refused) {
-		fmt.Fprintf(a.stderr, "%v\nprivguard fake: refused, no output. Rename or remove what is named above, or release it with --keep.\n", refused)
+		fmt.Fprintf(a.stderr, "%v\nprivguard fake: refused, no output. %s\n", refused, advice)
 		return exitFinding
 	}
 	if err != nil {
@@ -91,6 +104,39 @@ func (a app) fakeToStdout(req fakeRequest) error {
 	if err != nil {
 		return err
 	}
+	return a.writeResult(out)
+}
+
+// fakeText writes the fake of a plain text to standard output. The words lists
+// and vaults of a config directory judge the result too, if there is one.
+func (a app) fakeText(ctx context.Context, req fakeRequest) error {
+	home := req.home
+	if home == "" {
+		home = a.getenv(homeEnv)
+	}
+	if home != "" {
+		rules, err := a.textScanner(ctx, home)
+		if err != nil {
+			return err
+		}
+		req.opt.Scanner = rules
+	}
+	input, err := a.readInput(req.file)
+	if err != nil {
+		return err
+	}
+	out, err := fake.Text(input, req.opt)
+	if err != nil {
+		return err
+	}
+	if err := a.writeResult(out); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.stderr, textNotice)
+	return nil
+}
+
+func (a app) writeResult(out []byte) error {
 	if _, err := a.stdout.Write(out); err != nil {
 		return fmt.Errorf("write the result: %w", err)
 	}
@@ -209,6 +255,8 @@ func fakeArgs(args []string) (req fakeRequest, err error) {
 		req.opt.Keep = append(req.opt.Keep, s)
 		return nil
 	})
+	flags.BoolVar(&req.text, "text", false, "read plain text")
+	flags.StringVar(&req.home, "home", "", "config directory, for a plain text")
 	jsonl := flags.Bool("jsonl", false, "read one JSON value on each line")
 	flags.Func("out", "data file to write, with a manifest beside it", func(s string) error {
 		req.out = &s
@@ -224,6 +272,9 @@ func fakeArgs(args []string) (req fakeRequest, err error) {
 		}
 		files = append(files, flags.Arg(0))
 		args = flags.Args()[1:]
+	}
+	if req.home != "" && !req.text || req.text && (*check || *jsonl || req.out != nil || req.opt.Keep != nil) {
+		return req, errUsage
 	}
 	if *check {
 		if seeded || *jsonl || req.out != nil || req.opt.Keep != nil || len(files) == 0 {
@@ -241,7 +292,7 @@ func fakeArgs(args []string) (req fakeRequest, err error) {
 		return req, errUsage
 	}
 	req.file = files[0]
-	req.opt.JSONL = *jsonl || strings.HasSuffix(req.file, ".jsonl")
+	req.opt.JSONL = *jsonl || !req.text && strings.HasSuffix(req.file, ".jsonl")
 	return req, nil
 }
 
