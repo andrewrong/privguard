@@ -73,10 +73,16 @@ func shortID(id string) string { return id[:min(len(id), 8)] }
 // changedNames lists the files of commit id that differ from every parent.
 // Submodule links are not files; a type change (file to symlink) is a change.
 func changedNames(ctx context.Context, dir, id string, parents []string) ([]string, error) {
+	return differingNames(ctx, dir, id, parents, "AMT")
+}
+
+// differingNames is changedNames for the kinds of change filter names, as
+// --diff-filter of git does.
+func differingNames(ctx context.Context, dir, id string, parents []string, filter string) ([]string, error) {
 	var out []string
 	for i, parent := range parents {
 		raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z",
-			"--diff-filter=AMT", "--no-renames", "--ignore-submodules=all", parent, id, "--")
+			"--diff-filter="+filter, "--no-renames", "--ignore-submodules=all", parent, id, "--")
 		if err != nil {
 			return nil, err
 		}

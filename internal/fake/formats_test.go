@@ -38,7 +38,7 @@ func TestFakeValueFormats(t *testing.T) {
 	)
 	for _, c := range []struct{ name, value, want string }{
 		{"qty", `918273645`, whole},
-		{"account_id", `918273645`, whole},
+		{"account_id", `918273645`, `990000001`},
 		{"price", `-0.000123456`, fraction},
 		{"price", `12E+3`, fraction},
 		{"price", `"8,123.75"`, fraction},

@@ -61,8 +61,9 @@ type PushCheck struct {
 	// the directory given to Check); empty: the repository around that
 	// directory. A hook passes the GIT_DIR git gave it.
 	GitDir string
-	// Warn receives the advisory findings, and the reminder of precise amounts
-	// in test data, each as one text (no values).
+	// Warn receives the advisory findings, the reminder of precise amounts in
+	// test data and that of fake data that does not match its manifest, each
+	// as one text (no values).
 	Warn func(string)
 }
 
@@ -132,6 +133,14 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	}
 	if c.Warn != nil && len(said.precise) > 0 {
 		c.Warn(preciseText(said.precise))
+	}
+	if c.Warn != nil {
+		switch text, err := names.pushedFakes(ctx, dir, tips); {
+		case err != nil:
+			c.Warn(fmt.Sprintf("privguard: reminder of fake data not checked: %v", err))
+		case text != "":
+			c.Warn(text)
+		}
 	}
 	if len(found) > 0 {
 		return &Refusal{Findings: found}

@@ -2,47 +2,89 @@
 // samples: the structure, the field names and the types stay, the values go.
 package fake
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/andrewrong/privguard/internal/manifest"
+)
 
 // Options say how to fake a document.
 type Options struct {
 	Seed int64    // the same seed and document shape give the same result
 	Keep []string // field names whose whole subtree stays as it is
+	// JSONL reads the input as one JSON value on each line, all of them one
+	// document; blank lines stay.
+	JSONL bool
 }
 
-// JSON returns the fake of the JSON document input, indented by two spaces. The
+// JSON returns the fake of the JSON document input, indented by two spaces, or
+// with Options.JSONL of its lines, each written compactly. The
 // error is a *Refusal when the result would hold a value that was not kept, or
 // a key looks like data. No error holds a value of the document.
 func JSON(input []byte, opt Options) ([]byte, error) {
-	root, err := parse(input)
+	out, _, err := build(input, opt)
+	return out, err
+}
+
+// WithManifest is JSON and the manifest that goes beside the result when it is
+// written to a file.
+func WithManifest(input []byte, opt Options) (data, meta []byte, err error) {
+	data, checker, err := build(input, opt)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := keepFields(root, opt.Keep); err != nil {
-		return nil, err
+	var names, shown []string
+	for _, name := range opt.Keep {
+		if slices.Contains(names, name) {
+			continue
+		}
+		names = append(names, name)
+		if !checker.hides(name) {
+			shown = append(shown, name)
+		}
 	}
-	checker, err := newChecker(root)
+	meta, err = manifest.Encode(data, shown, len(names)-len(shown))
+	return data, meta, err
+}
+
+// build makes the fake and returns what checked it.
+func build(input []byte, opt Options) ([]byte, *checker, error) {
+	doc, err := parseDocument(input, opt.JSONL)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := checker.checkKeys(root); err != nil {
-		return nil, err
+	if err := keepFields(doc.roots, opt.Keep); err != nil {
+		return nil, nil, err
 	}
-	newFaker(opt.Seed).replace(root)
-	if err := checker.check(root); err != nil {
-		return nil, err
+	checker, err := newChecker(doc.roots)
+	if err != nil {
+		return nil, nil, err
 	}
-	return root.render()
+	if err := checker.checkKeys(doc.roots); err != nil {
+		return nil, nil, err
+	}
+	faker := newFaker(opt.Seed)
+	for _, root := range doc.roots {
+		faker.replace(root)
+	}
+	if err := checker.check(doc.roots); err != nil {
+		return nil, nil, err
+	}
+	out, err := doc.render()
+	return out, checker, err
 }
 
 // keepFields marks the fields to keep. A name is not repeated in the error: it
 // may be a value given by mistake.
-func keepFields(root *node, names []string) error {
+func keepFields(roots []*node, names []string) error {
 	found := map[string]bool{}
 	for _, name := range names {
 		found[name] = false
 	}
-	root.keep(found)
+	for _, root := range roots {
+		root.keep(found)
+	}
 	for i, name := range names {
 		if !found[name] {
 			return fmt.Errorf("--keep number %d names no field of the document", i+1)

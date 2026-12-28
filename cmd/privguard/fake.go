@@ -7,24 +7,42 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/internal/homefile"
+	"github.com/andrewrong/privguard/internal/manifest"
 )
 
 // errUsage is a command line fake does not accept.
 var errUsage = errors.New("usage")
 
-// fake writes the fake of one JSON document to standard output. Nothing is
-// written there unless the whole result is good.
+// fakeRequest is the command line of one run of fake.
+type fakeRequest struct {
+	check []string // the data files of --check; nil: a document is faked
+	file  string
+	out   *string // the data file of --out; nil: standard output
+	opt   fake.Options
+}
+
+// fake writes the fake of one JSON or JSONL document to standard output, or with --out
+// to a data file and its manifest. Nothing is written unless the whole result
+// is good.
 func (a app) fake(args []string) int {
-	file, opt, err := fakeArgs(args)
+	req, err := fakeArgs(args)
 	if err != nil {
 		fmt.Fprintln(a.stderr, usage)
 		return exitError
 	}
-	out, err := a.fakeFile(file, opt)
+	if req.check != nil {
+		return a.fakeCheck(req.check)
+	}
+	if req.out != nil {
+		err = a.fakeToFile(req)
+	} else {
+		err = a.fakeToStdout(req)
+	}
 	var refused *fake.Refusal
 	if errors.As(err, &refused) {
 		fmt.Fprintf(a.stderr, "%v\nprivguard fake: refused, no output. Rename or remove what is named above, or release it with --keep.\n", refused)
@@ -34,46 +52,197 @@ func (a app) fake(args []string) int {
 		fmt.Fprintf(a.stderr, "privguard fake: no output: %v\n", err)
 		return exitError
 	}
-	if _, err := a.stdout.Write(out); err != nil {
-		fmt.Fprintf(a.stderr, "privguard fake: write the result: %v\n", err)
-		return exitError
-	}
 	return exitClean
 }
 
-func (a app) fakeFile(file string, opt fake.Options) ([]byte, error) {
-	input, err := a.readInput(file)
-	if err != nil {
-		return nil, err
+// fakeCheck says which of the data files do not match their manifest.
+func (a app) fakeCheck(files []string) int {
+	code := exitClean
+	for _, name := range files {
+		metaName, _ := manifest.Name(name) // fakeArgs took no other name
+		err := a.verifyPair(name, metaName)
+		if err == nil {
+			continue
+		}
+		fmt.Fprintf(a.stderr, "%s: %v\n", name, err)
+		switch {
+		case !mismatch(err):
+			code = exitError
+		case code == exitClean:
+			code = exitFinding
+		}
 	}
-	return fake.JSON(input, opt)
+	return code
 }
 
-// fakeArgs reads the flags before and after the one file argument.
-func fakeArgs(args []string) (file string, opt fake.Options, err error) {
+// mismatch tells a pair that does not match from one that cannot be read.
+func mismatch(err error) bool {
+	return errors.Is(err, errNoData) || errors.Is(err, errNoManifest) ||
+		errors.Is(err, manifest.ErrUnreadable) || errors.Is(err, manifest.ErrChanged) ||
+		errors.Is(err, manifest.ErrShared)
+}
+
+func (a app) fakeToStdout(req fakeRequest) error {
+	input, err := a.readInput(req.file)
+	if err != nil {
+		return err
+	}
+	out, err := fake.JSON(input, req.opt)
+	if err != nil {
+		return err
+	}
+	if _, err := a.stdout.Write(out); err != nil {
+		return fmt.Errorf("write the result: %w", err)
+	}
+	return nil
+}
+
+func (a app) fakeToFile(req fakeRequest) error {
+	end := ".fake.json"
+	if req.opt.JSONL {
+		end = ".fake.jsonl"
+	}
+	metaName, ok := manifest.Name(*req.out)
+	if !ok || !strings.HasSuffix(*req.out, end) {
+		return fmt.Errorf("--out must name a file <name>%s", end)
+	}
+	input, err := a.readInput(req.file)
+	if err != nil {
+		return err
+	}
+	data, meta, err := fake.WithManifest(input, req.opt)
+	if err != nil {
+		return err
+	}
+	if err := a.replaceable(*req.out, metaName); err != nil {
+		return err
+	}
+	for _, f := range []struct {
+		name    string
+		content []byte
+	}{{*req.out, data}, {metaName, meta}} {
+		if err := homefile.ReplaceMode(a.abs(f.name), f.content, 0o644); err != nil {
+			return fmt.Errorf("write the file: %w", err)
+		}
+	}
+	return nil
+}
+
+// replaceable allows --out to write: neither file is there, or both are and
+// match each other. Anything else may be someone's own file.
+func (a app) replaceable(dataName, metaName string) error {
+	if other := manifest.Other(dataName); a.exists(other) {
+		return fmt.Errorf("%s is there: %w", other, manifest.ErrShared)
+	}
+	there := 0
+	for _, name := range []string{dataName, metaName} {
+		info, err := os.Lstat(a.abs(name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("look at %s: %w", name, withoutPath(err))
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is there and is no regular file", name)
+		}
+		there++
+	}
+	if there == 0 {
+		return nil
+	}
+	if err := a.verifyPair(dataName, metaName); err != nil {
+		return fmt.Errorf("%s is there and is not overwritten: %w; move it and its manifest away first", dataName, err)
+	}
+	return nil
+}
+
+// The files of a pair that can be missing.
+var (
+	errNoData     = errors.New("the data file is missing")
+	errNoManifest = errors.New("the manifest is missing")
+)
+
+// verifyPair reads a data file and its manifest: nil when they match.
+func (a app) verifyPair(dataName, metaName string) error {
+	data, err := a.readPart(dataName, errNoData)
+	if err != nil {
+		return err
+	}
+	if a.exists(manifest.Other(dataName)) {
+		return manifest.ErrShared
+	}
+	meta, err := a.readPart(metaName, errNoManifest)
+	if err != nil {
+		return err
+	}
+	return manifest.Verify(data, meta)
+}
+
+// exists tells whether anything has the name.
+func (a app) exists(name string) bool {
+	_, err := os.Lstat(a.abs(name))
+	return err == nil
+}
+
+// readPart reads one file of a pair; missing is the error when it is not there.
+func (a app) readPart(name string, missing error) ([]byte, error) {
+	data, err := a.readInput(a.abs(name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, missing
+	}
+	return data, err
+}
+
+// fakeArgs reads the flags before, between and after the file arguments.
+func fakeArgs(args []string) (req fakeRequest, err error) {
 	flags := flag.NewFlagSet("fake", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	seeded := false
+	check := flags.Bool("check", false, "compare data files with their manifests")
 	flags.Func("seed", "seed of the fake values", func(s string) error {
 		n, err := strconv.ParseInt(s, 10, 64)
-		opt.Seed, seeded = n, true
+		req.opt.Seed, seeded = n, true
 		return err
 	})
 	flags.Func("keep", "name of a field to leave as it is", func(s string) error {
-		opt.Keep = append(opt.Keep, s)
+		req.opt.Keep = append(req.opt.Keep, s)
 		return nil
 	})
-	if err := flags.Parse(args); err != nil {
-		return "", opt, errUsage
+	jsonl := flags.Bool("jsonl", false, "read one JSON value on each line")
+	flags.Func("out", "data file to write, with a manifest beside it", func(s string) error {
+		req.out = &s
+		return nil
+	})
+	var files []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			return req, errUsage
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		files = append(files, flags.Arg(0))
+		args = flags.Args()[1:]
 	}
-	if flags.NArg() == 0 {
-		return "", opt, errUsage
+	if *check {
+		if seeded || *jsonl || req.out != nil || req.opt.Keep != nil || len(files) == 0 {
+			return req, errUsage
+		}
+		for _, name := range files {
+			if _, ok := manifest.Name(name); !ok {
+				return req, errUsage
+			}
+		}
+		req.check = files
+		return req, nil
 	}
-	file = flags.Arg(0)
-	if err := flags.Parse(flags.Args()[1:]); err != nil || flags.NArg() > 0 || !seeded {
-		return "", opt, errUsage
+	if !seeded || len(files) != 1 {
+		return req, errUsage
 	}
-	return file, opt, nil
+	req.file = files[0]
+	req.opt.JSONL = *jsonl || strings.HasSuffix(req.file, ".jsonl")
+	return req, nil
 }
 
 // readInput reads a file, or standard input for "-".
@@ -81,10 +250,7 @@ func (a app) readInput(file string) ([]byte, error) {
 	if file == "-" {
 		return readBounded(a.stdin)
 	}
-	if !filepath.IsAbs(file) {
-		file = filepath.Join(a.dir, file)
-	}
-	f, err := os.Open(file)
+	f, err := os.Open(a.abs(file))
 	if err != nil {
 		return nil, fmt.Errorf("open the file: %w", withoutPath(err))
 	}

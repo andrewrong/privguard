@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/andrewrong/privguard/internal/fieldname"
 )
 
 // An amount, share count or cost in test data with many significant digits was
@@ -95,7 +97,8 @@ func significant(number string) int {
 
 func preciseAmount(line string) bool {
 	for _, m := range assignRE.FindAllStringSubmatch(line, -1) {
-		if amountField(m[1]) && significant(m[2]) > maxDigits {
+		// An ID is no amount, whatever else its name says.
+		if amountField(m[1]) && !fieldname.IsID(m[1]) && significant(m[2]) > maxDigits {
 			return true
 		}
 	}

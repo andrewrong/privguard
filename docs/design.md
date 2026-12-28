@@ -3,7 +3,8 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`internal/fake`; the fingerprints of real values are in `internal/vault`:
+`internal/fake`, the file written beside its output in `internal/manifest`; the
+fingerprints of real values are in `internal/vault`:
 `vault refresh` fills it and every check reads it. `internal/hooks` holds the
 scripts of `install` and recognises them for `doctor`. `internal/review` lets a language model read committed
 text, for the command `review`.
@@ -22,7 +23,8 @@ sends to GitHub the names of the repositories on github.com that are pushed to
 | `privguard scan [--home d] <dir>` | A repository as a first publication: every tracked file, every commit of every local branch and tag, and HEAD. |
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
-| `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
+| `privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file\|->` | Nothing: it turns a real JSON or JSONL document into fake data (see Fake data). |
+| `privguard fake --check <name.fake.json[l]>...` | Whether fake data files still match their manifests (see Manifest). |
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
 | `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
@@ -51,7 +53,7 @@ The other commands do not read `GIT_DIR`.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean. |
-| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
+| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
 | 3 | `review` only: the model command failed or gave no usable answer. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
@@ -107,7 +109,8 @@ concludes; here it only selects where to remind.
   `*.spec.*`.
 - Field: the name, split at underscores, hyphens and changes of case, has the
   word amount, amt, cost, shares, qty, quantity or balance, or holds 金额, 股数,
-  数量, 成本 or 余额.
+  数量, 成本 or 余额. An ID field (see Fake data) is none, whatever other words
+  its name has.
 - Value: on the same line, after `:`, `=` or `:=`, a number literal, possibly
   quoted, with a sign, a currency symbol or thousands separators. Significant
   digits are what is left without separators, the point and the zeros at both
@@ -127,38 +130,51 @@ reminder through `Warn`.
 samples: the same keys in the same order, nesting, array lengths and types, with
 other values. The input is a file or `-` for standard input, at most 16 MiB. The
 flags may stand before or after it. It reads no config directory. The result,
-indented by two spaces, is the only thing written to standard output, and only
-with exit code 0.
+indented by two spaces, is written only with exit code 0: to standard output,
+where nothing else is written, or with `--out` to a file (see Manifest).
 
 `null`, `true`, `false` and the empty string stay. Every other value is
-replaced. A fake is made from the seed, the kind of the value and the order in
+replaced. A field is an ID field when its name ends in the word id, account,
+acct, order, no, number or ref. A fake is made from the seed, the kind of the value and the order in
 which the values of that kind first appear, never from the value: the sign, the
 size and the order of dates are lost on purpose. Within a document equal values
 of one kind have equal fakes, and different values have different ones, except
 for dates and phone numbers and when the fake numbers run out (3600 integers,
 2430 decimals). So a fake number may by chance be equal to a short real one.
+The same number in an ID field and in another field is faked once as each kind.
 
 | Value | Fake |
 | --- | --- |
-| Integer, decimal; also written as a string | An integer or a decimal of at most 3 significant digits, in the same type. |
+| Number in an ID field | An integer of 9 digits, counted up from 990000001 in the order of first appearance, whatever the length of the real one. The range is our own; nobody reserves it. |
+| Other integer, decimal; also written as a string outside an ID field | An integer or a decimal of at most 3 significant digits, in the same type. |
 | Date, time | 2000-01-01, 00:00:00, in the same writing; a zone offset becomes +00:00. |
 | Email address | `user<n>@example.com` |
 | IP address | An address of a documentation range (an IPv6 one when the IPv4 ones run out). |
 | URL | `https://example.com/<n>` |
 | Phone number | The fake number above, without spaces. |
-| String in a field whose name ends in the word id, account, acct, order, no, number or ref | `FAKE-<n>` |
+| String in an ID field | `FAKE-<n>` |
 | String in a field named like a password | `FAKE-TEXT-<n> placeholder`; the password rule refuses a value without a space. |
 | Other text, a date in an unknown writing included | `FAKE-TEXT-<n>` |
 
 The kind is decided in this order: a field named like a password comes
 first, then dates, addresses and phone numbers by their shape, then the field
 name, then digits only (a date such as 20310719, a number), then text. The
-elements of an array belong to the field that holds the array. A numeric id
+elements of an array belong to the field that holds the array. A numeric ID
 stays a number.
 
 `--keep` names a field, exactly and at any depth; its whole subtree, keys
 included, stays as it is. It may be repeated. A name the document does not have
 is a usage error. The caller answers for what is kept: it is not scanned.
+
+With `--jsonl`, or a file name ending in `.jsonl`, the input is JSONL: one
+JSON value on each line, at most 16 MiB together. Standard input needs the
+flag. The lines are one document: equal values on different lines have equal
+fakes, `--keep` and the self-check span all lines, and a problem on any line
+means no output at all. The output has the same lines in the same order, each
+value written compactly with the line ending it had (LF or CRLF); a blank line
+stays as it is. A line that is not one valid JSON value is exit 2, named by its
+number. In messages a path follows its line: `line 3: $.note`. CSV is not
+supported.
 
 A key that is not kept is refused (exit 1) when it holds four digits in a row or
 matches a rule of this document, because keys are written as they are.
@@ -173,6 +189,50 @@ that is equal to a whole kept value was released with it.
 Messages name fields by path (`$.rows[0].note`), or a byte offset, never a
 value. A key that looks like data or holds a replaced value is named by its
 position: `$.rows[0].<key 2>`.
+
+### Manifest
+
+`--out <name>.fake.json` writes the result to that file and a manifest beside it,
+`<name>.fake.meta.json`; standard output stays empty. For JSONL the name is
+`<name>.fake.jsonl`, with the same manifest name. Another file name, or one
+that does not fit the input, is exit 2. A `.fake.json` and a `.fake.jsonl` of
+one name cannot share the manifest: `--out` writes neither beside the other
+(exit 2), and `--check` and the reminders report such files. The manifest is
+JSON:
+
+    {
+      "version": 1,
+      "generator": "privguard fake",
+      "keep": ["status"],
+      "keep_hidden": 1,
+      "sha256": "<hex digest of the bytes of the data file>"
+    }
+
+`keep` holds the names given to `--keep`, each once. A name that looks like data
+or holds a replaced value is not written, only counted in `keep_hidden` (left
+out when zero). The manifest holds no seed, no input path and no value.
+
+Nothing is written when the self-check fails. Existing files are overwritten
+only when both are there, as regular files, and match each other; otherwise it
+is exit 2 and they stay as they are. Each file is written to a temporary file
+that is then renamed (mode 0644). The two are not replaced in one step: a run
+that is interrupted between them leaves a pair that does not match.
+
+`fake --check <file>...` takes data files and compares each with its manifest:
+exit 0 when all match; exit 1, naming the file on standard error, when one does
+not match, the data file or the manifest is missing, the manifest cannot be
+read, or the other data file of the same name is there; exit 2 for a usage error or a file that cannot be read.
+
+`check-push` (for the data files whose data or manifest the pushed commits
+touch, as they are at the pushed tip) and `scan` (for all at HEAD) say on
+standard error which `*.fake.json` and `*.fake.jsonl` do not match, have no
+manifest or share one. This is a
+reminder like that of precise amounts: standard output and the exit code are the
+same with and without it, and it is no finding.
+
+The manifest allows nothing: no rule reads it, and a fake data file is checked
+like any other. The comparison only finds changes made by accident, not someone
+who changes both files. A formatter that changes bytes is reported too.
 
 ## Vault
 
