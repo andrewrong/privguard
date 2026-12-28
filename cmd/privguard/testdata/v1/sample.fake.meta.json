@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "generator": "privguard fake",
+  "keep": [
+    "status"
+  ],
+  "keep_hidden": 1,
+  "sha256": "9323ba3c75426186e0abe6ddbbe55766f41e0231616b3de64901c7c9fdf874e0"
+}

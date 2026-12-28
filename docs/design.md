@@ -11,6 +11,9 @@ it. `internal/hooks` holds the scripts of `install` and recognises them for
 `doctor`. `internal/review` lets a language model read committed
 text, for the command `review`.
 
+What of this stays the same in every 1.x, and what may change, is in
+[compatibility.md](compatibility.md).
+
 The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two
 commands do. `review` gives new committed content that no rule matches, with a
 few unmatched lines around it, to the
@@ -51,6 +54,16 @@ The registration, the words list, the markers and every git call follow it, so
 a work tree that lies inside another repository is not judged by the settings of
 that one. All other variables and the git configuration of the user are ignored.
 The other commands do not read `GIT_DIR`.
+
+## Files of a later version
+
+`config.toml`, a review state, a fake data manifest and a fingerprint file name
+the version of their format. It is read before the rest, which is then parsed
+strictly. For a version above the one the program supports, it says "written by
+a newer version of privguard; upgrade it", with the exit code of a file it
+cannot read, and does not write, remove or ignore the file. A version that is
+missing, 0, negative or no integer, and an unknown member of a supported
+version, are refused as described for each file.
 
 ## Exit codes
 
@@ -364,7 +377,8 @@ that is interrupted between them leaves a pair that does not match.
 `fake --check <file>...` takes data files and compares each with its manifest:
 exit 0 when all match; exit 1, naming the file on standard error, when one does
 not match, the data file or the manifest is missing, the manifest cannot be
-read, or the other data file of the same name is there; exit 2 for a usage error or a file that cannot be read.
+read or is of a later version, or the other data file of the same name is
+there; exit 2 for a usage error or a file that cannot be read.
 
 `check-push` (for the data files whose data or manifest the pushed commits
 touch, as they are at the pushed tip) and `scan` (for all at HEAD) say on
@@ -620,11 +634,12 @@ line. It does not depend on the line number or the code, so a line that moves or
 is given another reason stays the same finding; equal lines of one file, and equal
 lines of commit messages, are one. A state with open or dismissed findings and
 no key, a damaged state and one of an unknown version are
-exit 2; no new key is made then. Parts that are not reviewed count like findings
+exit 2; no new key is made then (for a later version see Files of a later
+version). Parts that are not reviewed count like findings
 here. The members for them and for the pieces (`unreviewed`, `split`) are left
 out while there are none, and the version stays 1. A privguard that does not know
-a member (dismissed IDs, parts left out, pieces) calls the state damaged:
-upgrade first.
+a member of version 1 (dismissed IDs, parts left out, pieces) calls the state
+damaged: upgrade first.
 
 ### Material
 

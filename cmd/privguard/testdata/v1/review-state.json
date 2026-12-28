@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "position": {
+    "done": "1111111111111111111111111111111111111111",
+    "target": "2222222222222222222222222222222222222222",
+    "block": 1,
+    "line": 2
+  },
+  "findings": [
+    {
+      "id": "19d26a87",
+      "file": "notes.txt",
+      "line": 1,
+      "commit": "2222222222222222222222222222222222222222",
+      "code": "person"
+    }
+  ],
+  "dismissed": [
+    "adb926ae"
+  ],
+  "split": [
+    {
+      "lines": 1,
+      "level": 2
+    },
+    {
+      "lines": 1,
+      "level": 2
+    }
+  ],
+  "unreviewed": [
+    {
+      "id": "af48c4c8",
+      "file": "notes.txt",
+      "line": 2,
+      "end": 2,
+      "commit": "2222222222222222222222222222222222222222",
+      "cause": "answer"
+    }
+  ]
+}

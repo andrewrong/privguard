@@ -10,6 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/andrewrong/privguard/internal/newer"
 	"github.com/andrewrong/privguard/internal/vault"
 )
 
@@ -99,10 +100,16 @@ func loadSources(home string) ([]vault.Source, error) {
 	if home == "" {
 		return nil, errors.New("privguard: no config directory")
 	}
-	meta, err := toml.DecodeFile(filepath.Join(home, "config.toml"), &cfg)
+	data, err := newer.ReadTOML(filepath.Join(home, "config.toml"), 1)
+	var meta toml.MetaData
+	if err == nil {
+		meta, err = toml.Decode(data, &cfg)
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, errors.New("privguard: the config directory has no config.toml")
+	case errors.Is(err, newer.Err):
+		return nil, fmt.Errorf("privguard: config.toml: %w", err)
 	case err != nil:
 		return nil, fmt.Errorf("privguard: config.toml cannot be read: %s", Redact(err.Error()))
 	case cfg.Version != 1:

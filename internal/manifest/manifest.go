@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/newer"
 )
 
 // A data file <name>.fake.json or <name>.fake.jsonl has the manifest
@@ -89,8 +91,8 @@ func Encode(data []byte, keep []string, hidden int) ([]byte, error) {
 	return append(out, '\n'), nil
 }
 
-// Verify reports whether meta is the manifest of data: nil, ErrUnreadable or
-// ErrChanged.
+// Verify reports whether meta is the manifest of data: nil, ErrUnreadable,
+// ErrChanged or an error that is newer.Err.
 func Verify(data, meta []byte) error {
 	_, err := Read(data, meta)
 	return err
@@ -98,6 +100,10 @@ func Verify(data, meta []byte) error {
 
 // Read is the manifest meta of data, with the errors of Verify.
 func Read(data, meta []byte) (Manifest, error) {
+	// Before the strict parse: a later format may have members of its own.
+	if err := newer.JSON(meta, version); err != nil {
+		return Manifest{}, fmt.Errorf("the manifest: %w", err)
+	}
 	var m Manifest
 	dec := json.NewDecoder(bytes.NewReader(meta))
 	dec.DisallowUnknownFields()

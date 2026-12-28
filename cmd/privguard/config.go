@@ -12,6 +12,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/newer"
 	"github.com/andrewrong/privguard/internal/vault"
 )
 
@@ -71,10 +72,16 @@ var repoName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 
 func loadConfig(home string) (fileConfig, error) {
 	var cfg fileConfig
-	meta, err := toml.DecodeFile(filepath.Join(home, "config.toml"), &cfg)
+	data, err := newer.ReadTOML(filepath.Join(home, "config.toml"), 1)
+	var meta toml.MetaData
+	if err == nil {
+		meta, err = toml.Decode(data, &cfg)
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return cfg, errors.New("the config directory has no config.toml")
+	case errors.Is(err, newer.Err):
+		return cfg, fmt.Errorf("config.toml: %w", err)
 	case err != nil:
 		return cfg, fmt.Errorf("config.toml cannot be read: %s", privguard.Redact(err.Error()))
 	case cfg.Version != 1:

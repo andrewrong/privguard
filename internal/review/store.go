@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/andrewrong/privguard/internal/homefile"
+	"github.com/andrewrong/privguard/internal/newer"
 )
 
 const (
@@ -94,6 +95,9 @@ func openKey(dir string) ([]byte, error) {
 			continue
 		}
 		s, err := readState(filepath.Join(dir, f.Name()))
+		if errors.Is(err, newer.Err) {
+			return nil, fmt.Errorf("read the review state of another repository: %w", err)
+		}
 		if err != nil || len(s.Findings)+len(s.Unreviewed)+len(s.Dismissed) > 0 {
 			return nil, errors.New("there are findings but their key is missing: restore review/key")
 		}
@@ -112,6 +116,10 @@ func readState(file string) (state, error) {
 	}
 	if err != nil {
 		return state{}, homefile.WithoutPath(err)
+	}
+	// Before the strict parse: a later format may have members of its own.
+	if err := newer.JSON(data, stateVersion); err != nil {
+		return state{}, err
 	}
 	var s state
 	// An unknown member is of a later privguard; writing the file without it
