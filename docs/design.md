@@ -10,7 +10,8 @@ scripts of `install` and recognises them for `doctor`. `internal/review` lets a 
 text, for the command `review`.
 
 The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two
-commands do. `review` gives new committed content that no rule matches to the
+commands do. `review` gives new committed content that no rule matches, with a
+few unmatched lines around it, to the
 command configured in `[review]`, which may send it to a model elsewhere; it
 runs only when it is called, and a private repository has to allow it. `doctor`
 sends to GitHub the names of the repositories on github.com that are pushed to
@@ -422,6 +423,9 @@ status than 0, runs longer than `timeout_seconds` or prints over 64 MiB, and whe
 the answer is no such object, has no list, an unknown code, or a block or line
 that is not in this batch. A failed answer is not used at all.
 
+A finding on a line of context (see Material) is dropped: it is not stored, and
+it does not make the answer unusable.
+
 A run makes at most `max_calls` calls of at most `max_prompt_bytes` each; that is
 the only limit on cost, because privguard knows no prices.
 
@@ -476,6 +480,27 @@ state with dismissed IDs damaged: upgrade first.
 
 It is the committed text that was not read yet, without what the rules match, cut
 into batches.
+
+A new line alone, a bare number for one, often does not show whether it is real
+data. So each line a commit adds goes with up to `context_lines` lines before and
+after it, taken from the version of the file in that commit. **Context sends old
+content to the model too**: lines that were never read by it, or were committed
+long before, leave the machine although no rule matches them. `context_lines = 0`
+sends none.
+
+A line of context is written `<line>| <text>`, a line to judge `<line>: <text>`,
+and the instructions say which is which; a prompt without context says nothing of
+it and is as with `context_lines = 0`. Context is withheld like new lines: rules,
+words lists, fingerprints, precise amounts in test data, and private keys found in
+the whole file, also when the first line of the key is far above. The ranges of
+lines near each other are merged, so no line is in a batch twice. Commit messages
+and whole trees get none: every line of them is judged.
+
+Context counts for `max_prompt_bytes` but only fills the room the lines to judge
+leave, the nearest lines first. So the batches, the number of calls and the
+stored position are the same as without context, and a full batch has little or
+none. When the lines of one change are split over batches, a later batch may have
+the end of the earlier one as context. The position counts new lines only.
 
 What is collected (only what is committed counts):
 
@@ -758,6 +783,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     timeout_seconds = 300           # optional, default 300, for each call
     max_prompt_bytes = 200000       # optional, default 200000, for each call
     max_calls = 10                  # optional, default 10, for each run
+    context_lines = 3               # optional, default 3, from 0 to 20
 
     [doctor]
     roots = ["/path/to/projects"]   # where `doctor` looks for repositories
@@ -766,7 +792,8 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
 A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
 a `[[vault]]` without a command, with a number that is not positive, or with the
 name of another one (case ignored). So is a `[review]` with a number that is not
-positive; one without a command stops only `review`. So is a `[doctor]` with a path that is
+positive (`context_lines`: not from 0 to 20); one without a command stops only
+`review`. So is a `[doctor]` with a path that is
 not absolute; one without `roots` stops only `doctor`. A privguard older than
 `[[vault]]`, `[review]` or `[doctor]` refuses the whole file: upgrade first. A
 repository no `[[repo]]` names is public.

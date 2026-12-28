@@ -107,7 +107,7 @@ func (a app) runReview(ctx context.Context, home, dir string, full bool) (review
 	}
 	return review.Run(ctx, review.Options{
 		Home: home, Name: s.Name, Dir: dir, Full: full, Terms: s.words, Vault: known,
-		MaxPromptBytes: s.review.maxPromptBytes(), MaxCalls: s.review.maxCalls(),
+		ContextLines: s.review.contextLines(), MaxPromptBytes: s.review.maxPromptBytes(), MaxCalls: s.review.maxCalls(),
 		Ask: func(ctx context.Context, prompt string) ([]byte, error) {
 			return a.askModel(ctx, s.review, prompt)
 		},

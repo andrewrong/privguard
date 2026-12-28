@@ -17,13 +17,13 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 	}
 	var out []Batch
 	var current Batch
-	var text strings.Builder
-	headed := 0 // the number of the block whose header is the last one in text
+	size := 0   // bytes of the rows of current
+	headed := 0 // the number of the block whose header is the last one in current
 	finish := func(next Position) {
-		current.Text, current.Next = text.String(), next
+		current.addContext(maxBytes - size)
+		current.Text, current.Next = current.render(), next
 		out = append(out, current)
-		current = Batch{}
-		text.Reset()
+		current, size = Batch{}, 0
 	}
 	for i := range m.Blocks {
 		b := &m.Blocks[i]
@@ -34,29 +34,49 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 				continue // read before
 			}
 			at := Position{Done: m.start.Done, Target: m.start.Target, Block: i, Line: n}
-			line := fmt.Sprintf("%d: %s\n", l.Number, l.Text)
+			line := row{block: b, line: l}.String()
 			if len(header)+len(line) > maxBytes {
 				current.Unread = append(current.Unread, Place{Block: b.Number, Commit: b.Commit, Name: b.Name, Line: l.Number})
 				continue
 			}
 			whole := header + line
-			if headed == b.Number && text.Len()+len(line) <= maxBytes {
+			if headed == b.Number && size+len(line) <= maxBytes {
 				whole = line
-			} else if text.Len()+len(whole) > maxBytes {
+			} else if size+len(whole) > maxBytes {
 				finish(at)
 			}
 			if whole != line {
 				current.rows = append(current.rows, row{block: b})
 			}
 			current.rows = append(current.rows, row{block: b, line: l})
-			text.WriteString(whole)
+			size += len(whole)
 			headed = b.Number
 		}
 	}
-	if text.Len() > 0 || len(current.Unread) > 0 {
+	if size > 0 || len(current.Unread) > 0 {
 		finish(m.End)
 	}
 	return out, nil
+}
+
+// render is the text of the rows of b.
+func (b Batch) render() string {
+	var text strings.Builder
+	for _, r := range b.rows {
+		text.WriteString(r.String())
+	}
+	return text.String()
+}
+
+// String is the row as the model is given it.
+func (r row) String() string {
+	switch {
+	case r.line == nil:
+		return r.block.header()
+	case r.context:
+		return fmt.Sprintf("%d| %s\n", r.line.Number, r.line.Text)
+	}
+	return fmt.Sprintf("%d: %s\n", r.line.Number, r.line.Text)
 }
 
 // header is the line before the lines of b. A line of content starts with its

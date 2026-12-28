@@ -56,6 +56,9 @@ func (b Batch) parseAnswer(data []byte) ([]suspicion, error) {
 		if !ok {
 			return nil, errors.New("the answer names a block or a line that was not in the prompt")
 		}
+		if r.context { // not asked about: no finding, and no mistake either
+			continue
+		}
 		out = append(out, suspicion{r, f.Code})
 	}
 	return out, nil

@@ -13,9 +13,11 @@ type Options struct {
 	Name string // the repository's name in config.toml; it names the state
 	Dir  string // the repository
 	// Full starts over with the whole tree at HEAD.
-	Full  bool
-	Terms []string
-	Vault privguard.ValueFinder
+	Full bool
+	// ContextLines is Request.ContextLines.
+	ContextLines int
+	Terms        []string
+	Vault        privguard.ValueFinder
 	// MaxPromptBytes limits the prompt of one call, MaxCalls the calls of a run.
 	MaxPromptBytes, MaxCalls int
 	// Ask gives a prompt to the model and returns its answer. No error of it
@@ -90,7 +92,7 @@ type run struct {
 // all reads until the position is HEAD or the run has to stop.
 func (r *run) all(ctx context.Context) error {
 	for full := r.opt.Full; ; full = false {
-		m, err := Collect(ctx, Request{Dir: r.opt.Dir, From: r.store.Position, Full: full, Terms: r.opt.Terms, Vault: r.opt.Vault})
+		m, err := Collect(ctx, Request{Dir: r.opt.Dir, From: r.store.Position, Full: full, ContextLines: r.opt.ContextLines, Terms: r.opt.Terms, Vault: r.opt.Vault})
 		if err != nil {
 			return err
 		}
