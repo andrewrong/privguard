@@ -3,7 +3,8 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`fake` (the public package other Go programs import to make the same data), the
+`fake` (the public package other Go programs import to make the same data and
+to check it), the
 file written beside its output in `internal/manifest`; the fingerprints of real
 values are in `internal/vault`: `vault refresh` fills it and every check reads
 it. `internal/hooks` holds the scripts of `install` and recognises them for
@@ -169,7 +170,10 @@ flags may stand before or after it. It reads no config directory. The result,
 indented by two spaces, is written only with exit code 0: to standard output,
 where nothing else is written, or with `--out` to a file (see Manifest).
 
-`null`, `true`, `false` and the empty string stay. Every other value is
+`null`, `true`, `false`, the empty string and a zero outside an ID field stay (a
+zero written as a string in a field named like a password is replaced). A zero keeps its type and its writing
+without the sign when that is `0` or `0.` with up to eight zeros; another writing
+(an exponent, separators, more zeros) becomes `0` or `0.0`. Every other value is
 replaced. A field is an ID field when its name ends in the word id, account,
 acct, order, no, number or ref. A fake is made from the seed, the kind of the value and the order in
 which the values of that kind first appear, never from the value: the sign, the
@@ -222,9 +226,53 @@ Numbers of 4 or more significant digits are compared without separators and
 trailing zeros, also inside texts. Shorter values are not searched, and a value
 that is equal to a whole kept value was released with it.
 
+Each form is matched exactly as it is written (`FAKE-<n>` only in an ID field,
+`FAKE-TEXT-<n> placeholder` only in a field named like a password, `<n>` of six
+or seven digits, an address as the documentation ranges are used, an integer of
+three digits and up to three zeros, and so on).
+
 Messages name fields by path (`$.rows[0].note`), or a byte offset, never a
 value. A key that looks like data or holds a replaced value is named by its
-position: `$.rows[0].<key 2>`.
+position: `$.rows[0].<key 2>`. Here a shorter value, a string of less than 4
+characters or a number of less than 4 significant digits, does not hide a key:
+the message is for the person who has the input. `Check` has no such limit.
+
+### Check
+
+`fake.Check(data, opt)` judges data without the input it was made from, for a
+program that gates samples: a manifest only tells that the data did not change,
+and anyone can write one. It returns nil when all of this holds:
+
+- every string and number outside the fields of `opt.Keep` has a form `fake`
+  writes, as the self-check matches it, or is the empty string or a zero; `null`
+  and booleans pass;
+- every kept value is `null`, a boolean or a string that matches
+  `^[A-Za-z_]{1,24}$`; a kept object or array is judged leaf by leaf;
+- no key, in a kept subtree too, looks like data;
+- the rules of `opt.Scanner` (a `*privguard.Scanner` with the words and
+  fingerprints of the caller; without one the built-in rules) match neither the
+  whole data nor a kept value nor a key. No allow marker counts.
+
+`Keep` and `JSONL` mean what they mean to `JSON`; `Seed` is not used. A
+`*Refusal` lists at most 20 paths, with the line for JSONL, or a line of the
+data when only the data as a whole matches a rule. Every other error, such as
+of syntax, is a plain one. No error holds a value: a key that looks like data,
+is a refused value or holds one is named by its position, however short the value
+is, and a number however it is written. So a refused value of one letter hides
+every key with that letter. Each key is compared on its own: a value that is
+several nested keys joined by the dots of the path is not looked for.
+
+The command and `JSON` keep what `--keep` names without a look: a person chooses
+it. `Check` may be all that stands between a sample and the public, so its rule
+for kept values is stricter, and data made with `--keep` can be refused.
+
+Every result of `JSON`, for any seed, and every result of faking it again passes
+`Check` with the same `Keep`, when the kept values meet the rule above and the
+rules of the caller match nothing. Faking a fake again may give other values.
+
+`Check` proves how values are written, not where they are from: a real amount
+of at most three significant digits written like a fake one, or a one-word name
+in a kept field or a key, passes. Samples are still to be made by `fake`.
 
 ### Manifest
 
@@ -584,10 +632,9 @@ whole tree). It is verified when both hold:
 
 - the manifest beside it is its own: the checksum matches, and no file of the
   other ending shares the manifest;
-- every value outside the kept fields has a form `fake` writes, and no key
-  outside them looks like data (`null`, booleans and empty strings are not
-  checked). The second condition is there because anyone can write a manifest
-  that matches.
+- `fake.Check` accepts the data with the kept fields of the manifest and the
+  built-in rules (see Check). This condition is there because anyone can write
+  a manifest that matches.
 
 The heading of its blocks then says so, before the word `file`, which no name of
 a file can reach:
@@ -890,8 +937,9 @@ Neither exempts a real value of the vault.
   is not read: they are judged by type and size only.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
-- `review` cannot tell a real number of at most three significant digits from a
-  fake one: a fake data file that holds one is still verified.
+- `Check`, and so `review`, cannot tell a real number of at most three
+  significant digits written like a fake one from a fake one: a fake data file
+  that holds one is still verified.
 - `review` does not verify a fake data file whose manifest leaves out a kept name
   because it looks like data, unless the values under it have the form of fakes.
 - `review` was not tried with a real model. What a model finds, or misses, is no

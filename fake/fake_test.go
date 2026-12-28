@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -99,7 +100,7 @@ func TestFakeReplacesEveryLeaf(t *testing.T) {
 	if len(before) != len(after) {
 		t.Fatalf("%d tokens became %d", len(before), len(after))
 	}
-	kept := []string{"", "true", "null", "{", "}", "[", "]"}
+	kept := []string{"", "true", "null", "0", "{", "}", "[", "]"}
 	for i, was := range before {
 		stays := strings.HasPrefix(was, "key ") || slices.Contains(kept, was)
 		if stays != (after[i] == was) {
@@ -153,4 +154,44 @@ func TestFakeDependsOnlyOnSeedAndShape(t *testing.T) {
 		}
 		seen[out] = seed
 	}
+}
+
+// replaceLeaf is doc with value in place of the leaf at path, written as
+// "$.name[0].name".
+func replaceLeaf(t *testing.T, doc, path, value string) (string, bool) {
+	t.Helper()
+	dec := jsontext.NewDecoder(strings.NewReader(doc), jsontext.AllowDuplicateNames(true))
+	for {
+		tok, err := dec.ReadToken()
+		if errors.Is(err, io.EOF) {
+			return "", false
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind := tok.Kind()
+		at := dec.StackPointer()
+		if kind == '{' || kind == '[' || kind == '}' || kind == ']' || dottedPath(string(at)) != path {
+			continue
+		}
+		if k, n := dec.StackIndex(dec.StackDepth()); k == '{' && n%2 == 1 {
+			continue // the key itself
+		}
+		end := int(dec.InputOffset())
+		start := strings.LastIndex(doc[:end], ": ")
+		if line := strings.LastIndex(doc[:end], "\n"); start < line {
+			start = line + 1 // an element of an array
+		} else {
+			start += 2
+		}
+		indent := len(doc[start:end]) - len(strings.TrimLeft(doc[start:end], " "))
+		return doc[:start+indent] + value + doc[end:], true
+	}
+}
+
+var indexRE = regexp.MustCompile(`/(\d+)`)
+
+// dottedPath turns a JSON pointer into the writing of Check.
+func dottedPath(pointer string) string {
+	return "$" + strings.ReplaceAll(indexRE.ReplaceAllString(pointer, "[$1]"), "/", ".")
 }

@@ -1,15 +1,16 @@
 // Package fake turns a real JSON document into fake data fit for tests and
 // samples: the structure, the field names and the types stay, the values go.
 //
-// Other programs may use JSON, WithManifest, Options and Refusal: they are
-// stable and only ever added to. Conforms and Forms serve privguard's own
-// review and carry no such promise.
+// Other programs may use JSON, WithManifest, Check, Options and Refusal: they
+// are stable and only ever added to. Forms serves privguard's own review and
+// carries no such promise.
 package fake
 
 import (
 	"fmt"
 	"slices"
 
+	"github.com/andrewrong/privguard"
 	"github.com/andrewrong/privguard/internal/manifest"
 )
 
@@ -23,6 +24,9 @@ type Options struct {
 	// JSONL reads the input as one JSON value on each line, all of them one
 	// document; blank lines stay.
 	JSONL bool
+	// Scanner is for Check only: the rules, words and fingerprints of the
+	// caller; nil is the built-in rules.
+	Scanner *privguard.Scanner
 }
 
 // JSON returns the fake of the JSON document input, indented by two spaces, or

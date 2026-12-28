@@ -109,7 +109,7 @@ func TestFakeValueFormats(t *testing.T) {
 			count int
 			want  string
 		}{
-			{"n", func(i int) string { return fmt.Sprint(i) }, 3000, `\d{3}0*`},
+			{"n", func(i int) string { return fmt.Sprint(i + 1) }, 3000, `\d{3}0*`},
 			{"n", func(i int) string { return fmt.Sprintf("%d.5", i) }, 2000, `(0\.\d{3}|\d\.\d\d|\d\d\.\d)`},
 			{"id", func(i int) string { return fmt.Sprintf(`"x%d"`, i) }, 3000, id},
 			{"n", func(i int) string { return fmt.Sprintf(`"10.1.%d.%d"`, i/250, i%250) }, 2000, doc4 + `|` + doc6},
