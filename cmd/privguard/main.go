@@ -5,6 +5,8 @@
 //	privguard check-push [--home dir] [remote url] as a git pre-push hook
 //	privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file|->
 //	                                               fake data from a JSON document
+//	privguard fake --text --seed N [--home dir] <file|->
+//	                                               the same from a plain text
 //	privguard fake --check <file>...               fake data files against their
 //	                                               manifests
 //	privguard vault refresh [--home dir] <name>    fingerprint the values a
@@ -43,6 +45,7 @@ const usage = `usage:
   privguard check-text [--home dir] < text
   privguard check-push [--home dir] [remote url] < pre-push lines
   privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file|->
+  privguard fake --text --seed N [--home dir] <file|->
   privguard fake --check <name.fake.json[l]>...
   privguard vault refresh [--home dir] <name>
   privguard review [--home dir] [--full] [dir]
@@ -90,8 +93,8 @@ func run(a app, args []string) int {
 	}
 	cmd := args[0]
 	switch cmd {
-	case "fake": // it reads no config
-		return a.fake(args[1:])
+	case "fake": // only --text reads a config, and needs none
+		return a.fake(ctx, args[1:])
 	case "vault": // it needs no repository
 		return a.vault(ctx, args[1:])
 	case "review": // it has flags and exit codes of its own
@@ -235,24 +238,29 @@ func (a app) pushCheck(ctx context.Context, home string, at location) (privguard
 
 // checkText judges text of no file, so no allow marker applies to it.
 func (a app) checkText(ctx context.Context, home string) ([]privguard.Finding, error) {
+	sc, err := a.textScanner(ctx, home)
+	if err != nil {
+		return nil, err
+	}
+	text, err := readBounded(a.stdin)
+	if err != nil {
+		return nil, err
+	}
+	return sc.ScanText("stdin", string(text)), nil
+}
+
+// textScanner has the words and the vaults of home that apply to a text.
+func (a app) textScanner(ctx context.Context, home string) (*privguard.Scanner, error) {
 	s, err := resolve(ctx, home, location{dir: a.dir})
 	if err != nil {
 		return nil, err
 	}
 	a.warnNoWords(s)
-	text, err := readBounded(a.stdin)
-	if err != nil {
-		return nil, err
-	}
 	known, err := a.loadVault(home, s.strict())
 	if err != nil {
 		return nil, err
 	}
-	sc, err := privguard.New(privguard.Config{Literals: s.words, NoMarkers: true, Vault: known})
-	if err != nil {
-		return nil, err
-	}
-	return sc.ScanText("stdin", string(text)), nil
+	return privguard.New(privguard.Config{Literals: s.words, NoMarkers: true, Vault: known})
 }
 
 // scan judges a repository as a first publication; it needs the words lists

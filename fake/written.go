@@ -25,6 +25,11 @@ var (
 	mailFakeRE = regexp.MustCompile(`^` + mailStart + serialForm + mailEnd + `$`)
 	linkFakeRE = regexp.MustCompile(`^` + linkStart + serialForm + `$`)
 
+	// The forms only Text writes.
+	hostFakeRE = regexp.MustCompile(`^` + hostStart + serialForm + hostEnd + `$`)
+	uuidFakeRE = regexp.MustCompile(`^0{8}-0{4}-0{4}-0{4}-0{5}\d{7}$`)
+	hexFakeRE  = regexp.MustCompile(`^0{5,}[1-9]\d{0,2}$|^0{2,}a[1-9]\d{3,4}$`)
+
 	// An integer is three digits and zeros; a decimal is three digits, the
 	// last none of them zero, with the point at one of three places.
 	integerRE = regexp.MustCompile(`^[1-9]\d{2}0{0,` + strconv.Itoa(maxZeros) + `}$`)
@@ -47,9 +52,14 @@ func (n *node) looksFake() bool {
 		return fakeString(field, value)
 	}
 	if fieldname.IsID(field) {
-		return numericIDRE.MatchString(value) && value != strconv.Itoa(firstID-1)
+		return fakeID(value)
 	}
 	return fakeNumber(value)
+}
+
+// fakeID reports the form of the fake of a numeric ID.
+func fakeID(value string) bool {
+	return numericIDRE.MatchString(value) && value != strconv.Itoa(firstID-1)
 }
 
 // fakeString follows stringClass: a field named like a password comes first,

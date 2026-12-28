@@ -27,6 +27,7 @@ sends to GitHub the names of the repositories on github.com that are pushed to
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
 | `privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file\|->` | Nothing: it turns a real JSON or JSONL document into fake data (see Fake data). |
+| `privguard fake --text --seed N [--home dir] <file\|->` | Nothing: it replaces the values it recognises in a plain text (see Plain text). |
 | `privguard fake --check <name.fake.json[l]>...` | Whether fake data files still match their manifests (see Manifest). |
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
@@ -57,7 +58,7 @@ The other commands do not read `GIT_DIR`.
 | --- | --- |
 | 0 | Clean. |
 | 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. |
-| 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
+| 2 | The check could not be done (usage, config, git error, input that is not JSON or, for a plain text, not UTF-8). Nothing may be published. For `vault refresh`: nothing is stored. |
 | 3 | `review` only: the model command cannot be started, or the model does not answer well even about the built-in material. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
 
@@ -166,7 +167,7 @@ reminder through `Warn`.
 `fake` writes a copy of one JSON document that can be used in tests and
 samples: the same keys in the same order, nesting, array lengths and types, with
 other values. The input is a file or `-` for standard input, at most 16 MiB. The
-flags may stand before or after it. It reads no config directory. The result,
+flags may stand before or after it. It reads no config directory, except for a plain text. The result,
 indented by two spaces, is written only with exit code 0: to standard output,
 where nothing else is written, or with `--out` to a file (see Manifest).
 
@@ -273,6 +274,61 @@ rules of the caller match nothing. Faking a fake again may give other values.
 `Check` proves how values are written, not where they are from: a real amount
 of at most three significant digits written like a fake one, or a one-word name
 in a kept field or a key, passes. Samples are still to be made by `fake`.
+
+### Plain text
+
+`fake --text --seed N <file|->` replaces in a log or another plain text the
+values it recognises by their shape, each in its place. Every other byte stays:
+words, white space, line endings, the number of lines. The input is UTF-8 (else
+exit 2), at most 16 MiB; its name does not matter. `--jsonl`, `--keep`, `--out`
+and `--check` do not go with `--text` (exit 2). `fake.Text` is the same for a
+program.
+
+It does not recognise names of persons, companies or projects, nor any other
+word, and says so on standard error. That a text went through it does not make it
+fit to be published: put such words in a words list, or read the result.
+
+| Value | Fake |
+| --- | --- |
+| Date, time | 2000-01-01, 00:00:00 in the same writing, as in JSON; also the writings of web servers, syslog, glog and `Jan 2 15:04:05 2006`. A date without a year, or with one of two digits, only before a time. |
+| IPv4, IPv6 address | An address of a documentation range. The 762 IPv4 ones are used again when they run out. |
+| Email address, URL | `user<n>@example.com`, `https://example.com/<n>`; a URL goes whole. |
+| Domain | `host<n>.example.com`. A dotted name is one when it ends in a common top-level domain or has a port behind it, and is no place in a source file (`main.go:12`). |
+| Phone number | The fake number above. |
+| UUID | `00000000-0000-0000-0000-` and a serial of 12 digits. |
+| Hexadecimal string of 8 or more characters with both digits and letters, or after `0x` | Zeros and a serial, as long as the real one; from the thousandth on the serial has an `a` before it (`000a1000`). After 99999 they are used again. |
+| Integer of more than 3 significant digits | Counted up from 990000001. A `+` before it goes too: with it the fake would read as a phone number. |
+| Decimal of more than 3 significant digits | One of 3. |
+
+Equal values have equal fakes, however a number is written or a host name is
+capitalised; the seed, the kind and the order of appearance decide. A number may
+have thousands separators, a currency, a sign or a unit (`81234.5USD`, `4096B`).
+
+These stay, because a text does not tell whether they are data: numbers of at
+most 3 significant digits; versions of three or more parts (one of two parts
+reads as a decimal) and those in the User-Agent of a browser; digits inside a
+word (`ISO8601`, `err4821`) unless there are six or more in a row; file names,
+except for the dates and long numbers in them. MAC addresses, full-width digits
+and amounts such as `1.234.567` without a fraction are not recognised either.
+`12,345` is read as one number, `12,345,6` as three.
+
+The result is written only after these checks; otherwise there is no output, and
+exit 1 names each line and kind (`line 3: ipv4`), never a value:
+
+- no replaced value is still in what stayed, strings of 6 or more characters and
+  numbers (`err48213` beside the number 48213);
+- the result passes `CheckText`: the built-in rules match nothing and, with
+  `--home` or `PRIVGUARD_HOME`, neither do the words lists and vaults there. No
+  allow marker counts;
+- the input holds no credential outside its URLs: replacing a part of one would
+  hide the rest from the rules.
+
+`fake.CheckText(data, opt)` judges a text without its input. It returns nil when
+every value `Text` would recognise is written exactly as `Text` writes a fake one
+and the rules of `opt.Scanner` (without one the built-in rules) match nothing.
+Otherwise it is a `*Refusal` with at most 20 lines as above. Every result of
+`Text`, for any seed, passes with the same `opt.Scanner`, and so does the result
+of faking it again. What `Text` does not recognise, `CheckText` does not see.
 
 ### Manifest
 
@@ -940,6 +996,11 @@ Neither exempts a real value of the vault.
 - `Check`, and so `review`, cannot tell a real number of at most three
   significant digits written like a fake one from a fake one: a fake data file
   that holds one is still verified.
+- `fake --text` and `CheckText` see only values with a known shape, no names or
+  words (see Plain text).
+- `fake --text` refuses a line where a short number with a plus sign stands
+  directly before a long one: with the fake of nine digits the two read as a
+  phone number.
 - `review` does not verify a fake data file whose manifest leaves out a kept name
   because it looks like data, unless the values under it have the form of fakes.
 - `review` was not tried with a real model. What a model finds, or misses, is no
