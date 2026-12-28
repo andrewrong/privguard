@@ -65,19 +65,26 @@ type checker struct {
 
 // newChecker collects the values of the document; call it before they are
 // replaced.
-func newChecker(root *node) (*checker, error) {
+func newChecker(roots []*node) (*checker, error) {
 	keys, err := newKeyJudge()
 	if err != nil {
 		return nil, err
 	}
 	c := &checker{keys: keys}
-	c.collect(root, map[secret]bool{})
+	seen := map[secret]bool{}
+	for _, root := range roots {
+		c.collect(root, seen)
+	}
 	return c, nil
 }
 
 // checkKeys refuses keys that look like data: they would be written as is.
-func (c *checker) checkKeys(root *node) error {
-	return c.refuse(c.keys.find(root, nil), func(p problem) string {
+func (c *checker) checkKeys(roots []*node) error {
+	var found []problem
+	for _, root := range roots {
+		found = c.keys.find(root, found)
+	}
+	return c.refuse(found, func(p problem) string {
 		return c.path(p.at) + ": the key itself looks like data"
 	})
 }
@@ -125,8 +132,11 @@ func (n *node) number() (number, bool) {
 }
 
 // check judges the document after its values were replaced.
-func (c *checker) check(root *node) error {
-	problems := unreplaced(root, nil)
+func (c *checker) check(roots []*node) error {
+	var problems []problem
+	for _, root := range roots {
+		problems = unreplaced(root, problems)
+	}
 	texts, numbers := c.findTexts(), c.findNumbers()
 	for _, s := range c.secrets {
 		at := texts[s.text]
@@ -228,10 +238,13 @@ func (c *checker) findNumbers() map[number]*node {
 	return found
 }
 
-// path names a leaf from the root "$". A key that looks like data, or holds a
+// path names a leaf from the root "$", of JSONL after its line. A key that looks like data, or holds a
 // value that was not kept, is named by its position among the keys.
 func (c *checker) path(n *node) string {
 	if n.parent == nil {
+		if n.line > 0 {
+			return fmt.Sprintf("line %d: $", n.line)
+		}
 		return "$"
 	}
 	up := c.path(n.parent)

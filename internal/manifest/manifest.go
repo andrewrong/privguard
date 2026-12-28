@@ -14,11 +14,11 @@ import (
 	"strings"
 )
 
-// The names of a data file and of its manifest end like this.
-const (
-	dataSuffix = ".fake.json"
-	suffix     = ".fake.meta.json"
-)
+// A data file <name>.fake.json or <name>.fake.jsonl has the manifest
+// <name>.fake.meta.json, so only one of the two can be there.
+const suffix = ".fake.meta.json"
+
+var dataSuffixes = [...]string{".fake.json", ".fake.jsonl"}
 
 const (
 	version   = 1
@@ -29,6 +29,7 @@ const (
 var (
 	ErrUnreadable = errors.New("the manifest cannot be read")
 	ErrChanged    = errors.New("changed since it was generated")
+	ErrShared     = errors.New("a .fake.json and a .fake.jsonl of one name share the manifest; rename one")
 )
 
 // Manifest is the content of the file beside the data.
@@ -42,23 +43,34 @@ type Manifest struct {
 }
 
 // Name is the name of the manifest of the data file data; ok is false when
-// data is not named <name>.fake.json.
+// data is not named <name>.fake.json or <name>.fake.jsonl.
 func Name(data string) (name string, ok bool) {
-	stem, ok := strings.CutSuffix(data, dataSuffix)
-	if !ok || stem == "" || strings.HasSuffix(stem, "/") {
-		return "", false
+	for _, end := range dataSuffixes {
+		stem, ok := strings.CutSuffix(data, end)
+		if ok && stem != "" && !strings.HasSuffix(stem, "/") {
+			return stem + suffix, true
+		}
 	}
-	return stem + suffix, true
+	return "", false
 }
 
-// DataName is the data file of the manifest name; ok is false when name is no
-// manifest.
-func DataName(name string) (data string, ok bool) {
+// DataNames are the data files the manifest name may belong to; nil when name
+// is no manifest.
+func DataNames(name string) []string {
 	stem, ok := strings.CutSuffix(name, suffix)
 	if !ok {
-		return "", false
+		return nil
 	}
-	return stem + dataSuffix, true
+	return []string{stem + dataSuffixes[0], stem + dataSuffixes[1]}
+}
+
+// Other is the data file that would have the same manifest as data, a name
+// that Name accepts.
+func Other(data string) string {
+	if stem, ok := strings.CutSuffix(data, dataSuffixes[0]); ok {
+		return stem + dataSuffixes[1]
+	}
+	return strings.TrimSuffix(data, dataSuffixes[1]) + dataSuffixes[0]
 }
 
 // Encode is the manifest of data; hidden counts the kept names left out of keep.

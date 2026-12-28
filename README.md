@@ -39,7 +39,7 @@
     privguard scan <仓库目录>          首次公开前扫描全部历史
     privguard check-text < 文件        检查一段文字
     privguard check-push               作为 git pre-push 钩子
-    privguard fake --seed 1 real.json  把真实 JSON 变成假数据，写到标准输出
+    privguard fake --seed 1 real.json  把真实 JSON（或 .jsonl）变成假数据，写到标准输出
     privguard fake --check <文件>...   核对假数据文件与说明文件是否一致
     privguard vault refresh <名>       运行数据来源的命令，把输出的值存成指纹
     privguard review [仓库目录]        让配置的模型命令看新增内容，报出可疑处
@@ -171,14 +171,16 @@
 
 输出前会自查：保留的内容里还含有被换掉的值，或者某个键名本身像数据（4 位以上连续数字、邮箱、IP 等）时，不输出任何 JSON，以退出码 1 报出字段路径。用法错误、读不了文件或不是合法 JSON 时退出码为 2。保留的字段由使用者自己负责，不会再扫描。普通名字（例如人名）作键名时不会被发现，需要自己检查。
 
+JSONL（一行一个 JSON 值）也能直接处理：文件名以 `.jsonl` 结尾时自动识别，从标准输入读要加 `--jsonl`。整个文件算一份文档：相同的值在不同行换成相同的假值，`--keep` 和自查跨全部行，任一行有问题就整份不输出。输出的行数和次序不变，每行紧凑输出，空行原样保留。某一行不是合法 JSON 时退出码 2 并报出行号；自查结果带行号和字段路径，不带值。总大小上限仍是 16 MiB。不支持 CSV。
+
 用 `--out` 写文件时，旁边会多一个说明文件：
 
     privguard fake --seed 1 --keep status --out sample.fake.json real.json
     privguard fake --check sample.fake.json
 
-这会写出 `sample.fake.json` 和 `sample.fake.meta.json`（文件名必须以 `.fake.json` 结尾，否则退出码 2）。说明文件记录格式版本、生成者 `privguard fake`、`--keep` 保留的字段名（名字本身像数据时只记个数）和数据文件的 sha256，不含种子、输入路径和任何值。自查不通过时两个文件都不写；目标已存在且两个文件对不上（或缺一个）时退出码 2，不改动它们。
+这会写出 `sample.fake.json` 和 `sample.fake.meta.json`（文件名必须以 `.fake.json` 结尾，JSONL 则以 `.fake.jsonl` 结尾，否则退出码 2）。`<名>.fake.jsonl` 的说明文件同样是 `<名>.fake.meta.json`，所以同名的 `.fake.json` 与 `.fake.jsonl` 不能并存：`--out` 拒绝写入，`--check` 和提醒会指出。说明文件记录格式版本、生成者 `privguard fake`、`--keep` 保留的字段名（名字本身像数据时只记个数）和数据文件的 sha256，不含种子、输入路径和任何值。自查不通过时两个文件都不写；目标已存在且两个文件对不上（或缺一个）时退出码 2，不改动它们。
 
-`fake --check` 全部一致时退出码 0；有文件被改过、缺数据文件或缺说明文件、说明文件读不懂时退出码 1 并指出文件名。`check-push`（本次推送涉及的文件）和 `scan`（HEAD）遇到对不上或缺说明的 `*.fake.json` 只在标准错误里提醒，不改变结果。
+`fake --check` 全部一致时退出码 0；有文件被改过、缺数据文件或缺说明文件、说明文件读不懂时退出码 1 并指出文件名。`check-push`（本次推送涉及的文件）和 `scan`（HEAD）遇到对不上或缺说明的 `*.fake.json`、`*.fake.jsonl` 只在标准错误里提醒，不改变结果。
 
 说明文件不是通行证：任何规则都不看它，假数据照样过全部检查。核对只能发现无意的改动，防不了有人把两个文件一起改；格式化工具改动了字节也会报。
 

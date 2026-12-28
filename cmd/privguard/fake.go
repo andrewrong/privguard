@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/andrewrong/privguard/internal/fake"
 	"github.com/andrewrong/privguard/internal/homefile"
@@ -25,7 +26,7 @@ type fakeRequest struct {
 	opt   fake.Options
 }
 
-// fake writes the fake of one JSON document to standard output, or with --out
+// fake writes the fake of one JSON or JSONL document to standard output, or with --out
 // to a data file and its manifest. Nothing is written unless the whole result
 // is good.
 func (a app) fake(args []string) int {
@@ -77,7 +78,8 @@ func (a app) fakeCheck(files []string) int {
 // mismatch tells a pair that does not match from one that cannot be read.
 func mismatch(err error) bool {
 	return errors.Is(err, errNoData) || errors.Is(err, errNoManifest) ||
-		errors.Is(err, manifest.ErrUnreadable) || errors.Is(err, manifest.ErrChanged)
+		errors.Is(err, manifest.ErrUnreadable) || errors.Is(err, manifest.ErrChanged) ||
+		errors.Is(err, manifest.ErrShared)
 }
 
 func (a app) fakeToStdout(req fakeRequest) error {
@@ -96,9 +98,13 @@ func (a app) fakeToStdout(req fakeRequest) error {
 }
 
 func (a app) fakeToFile(req fakeRequest) error {
+	end := ".fake.json"
+	if req.opt.JSONL {
+		end = ".fake.jsonl"
+	}
 	metaName, ok := manifest.Name(*req.out)
-	if !ok {
-		return errors.New("--out must name a file <name>.fake.json")
+	if !ok || !strings.HasSuffix(*req.out, end) {
+		return fmt.Errorf("--out must name a file <name>%s", end)
 	}
 	input, err := a.readInput(req.file)
 	if err != nil {
@@ -125,6 +131,9 @@ func (a app) fakeToFile(req fakeRequest) error {
 // replaceable allows --out to write: neither file is there, or both are and
 // match each other. Anything else may be someone's own file.
 func (a app) replaceable(dataName, metaName string) error {
+	if other := manifest.Other(dataName); a.exists(other) {
+		return fmt.Errorf("%s is there: %w", other, manifest.ErrShared)
+	}
 	there := 0
 	for _, name := range []string{dataName, metaName} {
 		info, err := os.Lstat(a.abs(name))
@@ -160,11 +169,20 @@ func (a app) verifyPair(dataName, metaName string) error {
 	if err != nil {
 		return err
 	}
+	if a.exists(manifest.Other(dataName)) {
+		return manifest.ErrShared
+	}
 	meta, err := a.readPart(metaName, errNoManifest)
 	if err != nil {
 		return err
 	}
 	return manifest.Verify(data, meta)
+}
+
+// exists tells whether anything has the name.
+func (a app) exists(name string) bool {
+	_, err := os.Lstat(a.abs(name))
+	return err == nil
 }
 
 // readPart reads one file of a pair; missing is the error when it is not there.
@@ -191,6 +209,7 @@ func fakeArgs(args []string) (req fakeRequest, err error) {
 		req.opt.Keep = append(req.opt.Keep, s)
 		return nil
 	})
+	jsonl := flags.Bool("jsonl", false, "read one JSON value on each line")
 	flags.Func("out", "data file to write, with a manifest beside it", func(s string) error {
 		req.out = &s
 		return nil
@@ -207,7 +226,7 @@ func fakeArgs(args []string) (req fakeRequest, err error) {
 		args = flags.Args()[1:]
 	}
 	if *check {
-		if seeded || req.out != nil || req.opt.Keep != nil || len(files) == 0 {
+		if seeded || *jsonl || req.out != nil || req.opt.Keep != nil || len(files) == 0 {
 			return req, errUsage
 		}
 		for _, name := range files {
@@ -222,6 +241,7 @@ func fakeArgs(args []string) (req fakeRequest, err error) {
 		return req, errUsage
 	}
 	req.file = files[0]
+	req.opt.JSONL = *jsonl || strings.HasSuffix(req.file, ".jsonl")
 	return req, nil
 }
 

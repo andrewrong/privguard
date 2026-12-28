@@ -18,11 +18,15 @@ type node struct {
 	raw    []byte // a leaf as the input writes it
 	kids   []*node
 	kept   bool // the value stays: it or a field around it was named to be kept
+	line   int  // on the value of a line of JSONL, the number of that line
 }
 
-// syntaxError names the place only: the decoder's own message quotes the input.
-func syntaxError(offset int64) error {
-	return fmt.Errorf("the input is not one valid JSON document (at byte %d)", offset)
+// syntaxError is where the input stops being one JSON value. It names the place
+// only: the decoder's own message quotes the input.
+type syntaxError struct{ offset int64 }
+
+func (e *syntaxError) Error() string {
+	return fmt.Sprintf("the input is not one valid JSON document (at byte %d)", e.offset)
 }
 
 // parse reads the single JSON value of input.
@@ -30,10 +34,10 @@ func parse(input []byte) (*node, error) {
 	dec := jsontext.NewDecoder(bytes.NewReader(input), jsontext.AllowDuplicateNames(true))
 	root := &node{}
 	if err := root.read(dec); err != nil {
-		return nil, syntaxError(errorOffset(dec, err))
+		return nil, &syntaxError{errorOffset(dec, err)}
 	}
 	if _, err := dec.ReadToken(); !errors.Is(err, io.EOF) {
-		return nil, syntaxError(errorOffset(dec, err))
+		return nil, &syntaxError{errorOffset(dec, err)}
 	}
 	return root, nil
 }
@@ -83,11 +87,11 @@ func unquote(raw []byte) string {
 	return string(text)
 }
 
-// render writes the tree, two spaces per level, keys as the input writes them.
-func (n *node) render() ([]byte, error) {
+// render writes the tree, keys as the input writes them.
+func (n *node) render(opts ...jsontext.Options) ([]byte, error) {
 	var buf bytes.Buffer
-	enc := jsontext.NewEncoder(&buf, jsontext.AllowDuplicateNames(true),
-		jsontext.PreserveRawStrings(true), jsontext.WithIndent("  "))
+	opts = append(opts, jsontext.AllowDuplicateNames(true), jsontext.PreserveRawStrings(true))
+	enc := jsontext.NewEncoder(&buf, opts...)
 	if err := n.write(enc); err != nil {
 		return nil, fmt.Errorf("write the result: %w", err)
 	}

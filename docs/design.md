@@ -23,8 +23,8 @@ sends to GitHub the names of the repositories on github.com that are pushed to
 | `privguard scan [--home d] <dir>` | A repository as a first publication: every tracked file, every commit of every local branch and tag, and HEAD. |
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
-| `privguard fake --seed N [--keep field]... [--out name.fake.json] <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
-| `privguard fake --check <name.fake.json>...` | Whether fake data files still match their manifests (see Manifest). |
+| `privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file\|->` | Nothing: it turns a real JSON or JSONL document into fake data (see Fake data). |
+| `privguard fake --check <name.fake.json[l]>...` | Whether fake data files still match their manifests (see Manifest). |
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
 | `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
@@ -166,6 +166,16 @@ stays a number.
 included, stays as it is. It may be repeated. A name the document does not have
 is a usage error. The caller answers for what is kept: it is not scanned.
 
+With `--jsonl`, or a file name ending in `.jsonl`, the input is JSONL: one
+JSON value on each line, at most 16 MiB together. Standard input needs the
+flag. The lines are one document: equal values on different lines have equal
+fakes, `--keep` and the self-check span all lines, and a problem on any line
+means no output at all. The output has the same lines in the same order, each
+value written compactly with the line ending it had (LF or CRLF); a blank line
+stays as it is. A line that is not one valid JSON value is exit 2, named by its
+number. In messages a path follows its line: `line 3: $.note`. CSV is not
+supported.
+
 A key that is not kept is refused (exit 1) when it holds four digits in a row or
 matches a rule of this document, because keys are written as they are.
 
@@ -183,8 +193,12 @@ position: `$.rows[0].<key 2>`.
 ### Manifest
 
 `--out <name>.fake.json` writes the result to that file and a manifest beside it,
-`<name>.fake.meta.json`; standard output stays empty. Another file name is exit
-2. The manifest is JSON:
+`<name>.fake.meta.json`; standard output stays empty. For JSONL the name is
+`<name>.fake.jsonl`, with the same manifest name. Another file name, or one
+that does not fit the input, is exit 2. A `.fake.json` and a `.fake.jsonl` of
+one name cannot share the manifest: `--out` writes neither beside the other
+(exit 2), and `--check` and the reminders report such files. The manifest is
+JSON:
 
     {
       "version": 1,
@@ -206,12 +220,13 @@ that is interrupted between them leaves a pair that does not match.
 
 `fake --check <file>...` takes data files and compares each with its manifest:
 exit 0 when all match; exit 1, naming the file on standard error, when one does
-not match, the data file or the manifest is missing, or the manifest cannot be
-read; exit 2 for a usage error or a file that cannot be read.
+not match, the data file or the manifest is missing, the manifest cannot be
+read, or the other data file of the same name is there; exit 2 for a usage error or a file that cannot be read.
 
 `check-push` (for the data files whose data or manifest the pushed commits
 touch, as they are at the pushed tip) and `scan` (for all at HEAD) say on
-standard error which `*.fake.json` do not match or have no manifest. This is a
+standard error which `*.fake.json` and `*.fake.jsonl` do not match, have no
+manifest or share one. This is a
 reminder like that of precise amounts: standard output and the exit code are the
 same with and without it, and it is no finding.
 

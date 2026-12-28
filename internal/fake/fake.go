@@ -13,9 +13,13 @@ import (
 type Options struct {
 	Seed int64    // the same seed and document shape give the same result
 	Keep []string // field names whose whole subtree stays as it is
+	// JSONL reads the input as one JSON value on each line, all of them one
+	// document; blank lines stay.
+	JSONL bool
 }
 
-// JSON returns the fake of the JSON document input, indented by two spaces. The
+// JSON returns the fake of the JSON document input, indented by two spaces, or
+// with Options.JSONL of its lines, each written compactly. The
 // error is a *Refusal when the result would hold a value that was not kept, or
 // a key looks like data. No error holds a value of the document.
 func JSON(input []byte, opt Options) ([]byte, error) {
@@ -46,36 +50,41 @@ func WithManifest(input []byte, opt Options) (data, meta []byte, err error) {
 
 // build makes the fake and returns what checked it.
 func build(input []byte, opt Options) ([]byte, *checker, error) {
-	root, err := parse(input)
+	doc, err := parseDocument(input, opt.JSONL)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := keepFields(root, opt.Keep); err != nil {
+	if err := keepFields(doc.roots, opt.Keep); err != nil {
 		return nil, nil, err
 	}
-	checker, err := newChecker(root)
+	checker, err := newChecker(doc.roots)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := checker.checkKeys(root); err != nil {
+	if err := checker.checkKeys(doc.roots); err != nil {
 		return nil, nil, err
 	}
-	newFaker(opt.Seed).replace(root)
-	if err := checker.check(root); err != nil {
+	faker := newFaker(opt.Seed)
+	for _, root := range doc.roots {
+		faker.replace(root)
+	}
+	if err := checker.check(doc.roots); err != nil {
 		return nil, nil, err
 	}
-	out, err := root.render()
+	out, err := doc.render()
 	return out, checker, err
 }
 
 // keepFields marks the fields to keep. A name is not repeated in the error: it
 // may be a value given by mistake.
-func keepFields(root *node, names []string) error {
+func keepFields(roots []*node, names []string) error {
 	found := map[string]bool{}
 	for _, name := range names {
 		found[name] = false
 	}
-	root.keep(found)
+	for _, root := range roots {
+		root.keep(found)
+	}
 	for i, name := range names {
 		if !found[name] {
 			return fmt.Errorf("--keep number %d names no field of the document", i+1)

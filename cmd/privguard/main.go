@@ -3,7 +3,7 @@
 //	privguard scan [--home dir] <dir>              before a first publication
 //	privguard check-text [--home dir]              text on standard input
 //	privguard check-push [--home dir] [remote url] as a git pre-push hook
-//	privguard fake --seed N [--keep field]... [--out name.fake.json] <file|->
+//	privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file|->
 //	                                               fake data from a JSON document
 //	privguard fake --check <file>...               fake data files against their
 //	                                               manifests
@@ -42,8 +42,8 @@ const usage = `usage:
   privguard scan [--home dir] <dir>
   privguard check-text [--home dir] < text
   privguard check-push [--home dir] [remote url] < pre-push lines
-  privguard fake --seed N [--keep field]... [--out name.fake.json] <file|->
-  privguard fake --check <name.fake.json>...
+  privguard fake --seed N [--keep field]... [--jsonl] [--out name.fake.json[l]] <file|->
+  privguard fake --check <name.fake.json[l]>...
   privguard vault refresh [--home dir] <name>
   privguard review [--home dir] [--full] [dir]
   privguard review dismiss [--home dir] <id>...

@@ -46,10 +46,10 @@ func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) (
 				return "", err
 			}
 			for _, name := range names {
-				if data, ok := manifest.DataName(name); ok {
-					name = data
-				}
 				touched[name] = true
+				for _, data := range manifest.DataNames(name) {
+					touched[data] = true
+				}
 			}
 		}
 		if len(touched) == 0 {
@@ -82,7 +82,9 @@ func (sc *Scanner) staleFakes(ctx context.Context, dir, commit string, among map
 			continue
 		}
 		why := errNoManifest
-		if id, there := ids[metaName]; there {
+		if _, shared := ids[manifest.Other(b.name)]; shared {
+			why = manifest.ErrShared
+		} else if id, there := ids[metaName]; there {
 			data, err := gitOut(ctx, dir, "cat-file", "blob", b.sha)
 			if err != nil {
 				return nil, err
