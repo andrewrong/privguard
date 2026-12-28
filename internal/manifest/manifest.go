@@ -23,6 +23,9 @@ var dataSuffixes = [...]string{".fake.json", ".fake.jsonl"}
 const (
 	version   = 1
 	generator = "privguard fake"
+	// maxHidden bounds keep_hidden. Anyone can write a manifest, and review
+	// puts the number into a prompt: a larger one could carry data there.
+	maxHidden = 999
 )
 
 // Why a manifest and the data beside it do not go together.
@@ -75,6 +78,9 @@ func Other(data string) string {
 
 // Encode is the manifest of data; hidden counts the kept names left out of keep.
 func Encode(data []byte, keep []string, hidden int) ([]byte, error) {
+	if hidden > maxHidden {
+		return nil, fmt.Errorf("write the manifest: more than %d kept names look like data; keep fewer", maxHidden)
+	}
 	out, err := json.MarshalIndent(Manifest{Version: version, Generator: generator,
 		Keep: append([]string{}, keep...), Hidden: hidden, SHA256: sum(data)}, "", "  ")
 	if err != nil {
@@ -95,7 +101,8 @@ func Read(data, meta []byte) (Manifest, error) {
 	var m Manifest
 	dec := json.NewDecoder(bytes.NewReader(meta))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil || m.Version != version || m.Generator != generator || len(m.SHA256) != 2*sha256.Size {
+	if err := dec.Decode(&m); err != nil || m.Version != version || m.Generator != generator || len(m.SHA256) != 2*sha256.Size ||
+		m.Hidden < 0 || m.Hidden > maxHidden {
 		return Manifest{}, ErrUnreadable
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {

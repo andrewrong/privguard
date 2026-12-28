@@ -2,6 +2,7 @@ package review
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -102,9 +103,23 @@ func (r row) String() string {
 	case r.line == nil:
 		return r.block.header()
 	case r.context:
-		return fmt.Sprintf("%d| %s\n", r.line.Number, r.line.Text)
+		return fmt.Sprintf("%d| %s\n", r.line.Number, oneLine(r.line.Text))
 	}
-	return fmt.Sprintf("%d: %s\n", r.line.Number, r.line.Text)
+	return fmt.Sprintf("%d: %s\n", r.line.Number, oneLine(r.line.Text))
+}
+
+// breaking matches the control characters but the tab, and the separators of
+// Unicode: some readers start a new line at them.
+var breaking = regexp.MustCompile(`[^\P{Cc}\t]|[\x{2028}\x{2029}]`)
+
+// oneLine is a line as it is sent: without the carriage return of a CRLF
+// ending, and with every other such character written as an escape, so that no
+// text can pass for a line of its own. IDs are made of the line as it is.
+func oneLine(text string) string {
+	return breaking.ReplaceAllStringFunc(strings.TrimSuffix(text, "\r"), func(c string) string {
+		quoted := strconv.QuoteToASCII(c)
+		return quoted[1 : len(quoted)-1]
+	})
 }
 
 // header is the line before the lines of b. A line of content starts with its

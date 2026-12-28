@@ -351,6 +351,9 @@ JSON:
 `keep` holds the names given to `--keep`, each once. A name that looks like data
 or holds a replaced value is not written, only counted in `keep_hidden` (left
 out when zero). The manifest holds no seed, no input path and no value.
+`keep_hidden` is 0 to 999. A manifest with another number cannot be read, and
+`--out` refuses (exit 2, nothing written) when more than 999 names would be
+counted.
 
 Nothing is written when the self-check fails. Existing files are overwritten
 only when both are there, as regular files, and match each other; otherwise it
@@ -679,6 +682,12 @@ A batch is text of at most the given number of bytes: a header for each block,
 `#2 file a.txt (commit 01234567)`, then `<line number>: <line>`. A block may be
 cut between two lines; the next batch repeats its header. A line that does not
 fit into a batch with its header alone is listed as unread and passed over.
+
+A line of the file or message stays one line of the prompt. The carriage return
+at its end (a CRLF ending) is not sent. Every other control character but the
+tab, and the separators U+2028 and U+2029, is sent as an escape (`\r`, `\v`,
+`\f`, `\x1b`, `\u0085`, `\u2028`); a file name that holds one is quoted the same
+way. Line numbers, IDs and what is withheld are decided by the line as it is.
 
 ### Fake data files
 

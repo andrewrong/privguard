@@ -61,7 +61,10 @@ func WithManifest(input []byte, opt Options) (data, meta []byte, err error) {
 		}
 	}
 	meta, err = manifest.Encode(data, shown, len(names)-len(shown))
-	return data, meta, err
+	if err != nil {
+		return nil, nil, err
+	}
+	return data, meta, nil
 }
 
 // build makes the fake and returns what checked it.
