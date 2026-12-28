@@ -23,7 +23,6 @@ func TestFakeNumericIDsUseReservedRange(t *testing.T) {
 }
 
 func TestFakeNumericIDsDoNotRevealLength(t *testing.T) {
-	// covers: A2
 	t.Parallel()
 	short := mustFake(t, `{"id":7,"order_no":[12,7]}`, 1)
 	long := mustFake(t, `{"id":700000000000,"order_no":[12000000000000001,700000000000]}`, 1)

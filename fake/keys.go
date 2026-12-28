@@ -11,7 +11,9 @@ import (
 // of fields.
 type keyJudge struct {
 	rules *privguard.Scanner
-	known map[string]bool // the answer for each key judged so far
+	// caller has the rules and words of the caller of Check; nil: none.
+	caller *privguard.Scanner
+	known  map[string]bool // the answer for each key judged so far
 }
 
 func newKeyJudge() (*keyJudge, error) {
@@ -27,7 +29,8 @@ var longDigitsRE = regexp.MustCompile(`\p{Nd}{4}`)
 func (k *keyJudge) dataLike(key string) bool {
 	answer, ok := k.known[key]
 	if !ok {
-		answer = longDigitsRE.MatchString(key) || len(k.rules.ScanText("key", key)) > 0
+		answer = longDigitsRE.MatchString(key) || len(k.rules.ScanText("key", key)) > 0 ||
+			k.caller != nil && len(k.caller.ScanText("key", key)) > 0
 		k.known[key] = answer
 	}
 	return answer

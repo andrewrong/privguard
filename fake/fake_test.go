@@ -4,11 +4,12 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 )
 
 func mustFake(t *testing.T, input string, seed int64) string {
@@ -90,7 +91,7 @@ func TestFakeKeepsStructure(t *testing.T) {
 }
 
 func TestFakeReplacesEveryLeaf(t *testing.T) {
-	// covers: A2
+	// covers: A1
 	t.Parallel()
 	in := `{"customer":"Zorptown Trading","active":true,"none":null,"empty":"","amount":88123.45,"count":0,` +
 		`"list":["Quuxville",91827364,{"deep":"Zorptown Trading Ltd","small":-7,"blank":"  "}],"text_number":"77665.10"}`
@@ -99,7 +100,7 @@ func TestFakeReplacesEveryLeaf(t *testing.T) {
 	if len(before) != len(after) {
 		t.Fatalf("%d tokens became %d", len(before), len(after))
 	}
-	kept := []string{"", "true", "null", "{", "}", "[", "]"}
+	kept := []string{"", "true", "null", "0", "{", "}", "[", "]"}
 	for i, was := range before {
 		stays := strings.HasPrefix(was, "key ") || slices.Contains(kept, was)
 		if stays != (after[i] == was) {
@@ -121,7 +122,6 @@ func leaves(t *testing.T, doc string) []string {
 }
 
 func TestFakeSameValueSameFake(t *testing.T) {
-	// covers: A2
 	t.Parallel()
 	got := leaves(t, mustFake(t, `["Zorptown","Quuxville","Zorptown",8123.5,-8123.5,8123.50,"8123.5",4711,4712,4711]`, 1))
 	same := []int{0, 1, 0, 3, 4, 3, 3, 7, 8, 7} // the first leaf that holds the same value
@@ -135,7 +135,7 @@ func TestFakeSameValueSameFake(t *testing.T) {
 }
 
 func TestFakeDependsOnlyOnSeedAndShape(t *testing.T) {
-	// covers: A3
+	// covers: A1
 	t.Parallel()
 	one := `{"name":"Zorptown","amount":88123.45,"qty":-3,"tags":["Zorptown","blue",88123.45],"when":"2031-07-19T08:30:00+08:00","gone":null}`
 	two := `{"name":"Quuxville Holdings","amount":0.5,"qty":900000,"tags":["Quuxville Holdings","a",0.5],"when":"2029-11-02T23:59:59-05:30","gone":null}`
@@ -154,4 +154,44 @@ func TestFakeDependsOnlyOnSeedAndShape(t *testing.T) {
 		}
 		seen[out] = seed
 	}
+}
+
+// replaceLeaf is doc with value in place of the leaf at path, written as
+// "$.name[0].name".
+func replaceLeaf(t *testing.T, doc, path, value string) (string, bool) {
+	t.Helper()
+	dec := jsontext.NewDecoder(strings.NewReader(doc), jsontext.AllowDuplicateNames(true))
+	for {
+		tok, err := dec.ReadToken()
+		if errors.Is(err, io.EOF) {
+			return "", false
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind := tok.Kind()
+		at := dec.StackPointer()
+		if kind == '{' || kind == '[' || kind == '}' || kind == ']' || dottedPath(string(at)) != path {
+			continue
+		}
+		if k, n := dec.StackIndex(dec.StackDepth()); k == '{' && n%2 == 1 {
+			continue // the key itself
+		}
+		end := int(dec.InputOffset())
+		start := strings.LastIndex(doc[:end], ": ")
+		if line := strings.LastIndex(doc[:end], "\n"); start < line {
+			start = line + 1 // an element of an array
+		} else {
+			start += 2
+		}
+		indent := len(doc[start:end]) - len(strings.TrimLeft(doc[start:end], " "))
+		return doc[:start+indent] + value + doc[end:], true
+	}
+}
+
+var indexRE = regexp.MustCompile(`/(\d+)`)
+
+// dottedPath turns a JSON pointer into the writing of Check.
+func dottedPath(pointer string) string {
+	return "$" + strings.ReplaceAll(indexRE.ReplaceAllString(pointer, "[$1]"), "/", ".")
 }

@@ -1,34 +1,49 @@
 // Package fake turns a real JSON document into fake data fit for tests and
 // samples: the structure, the field names and the types stay, the values go.
+//
+// Other programs may use JSON, WithManifest, Check, Options and Refusal: they
+// are stable and only ever added to. Forms serves privguard's own review and
+// carries no such promise.
 package fake
 
 import (
 	"fmt"
 	"slices"
 
+	"github.com/andrewrong/privguard"
 	"github.com/andrewrong/privguard/internal/manifest"
 )
 
 // Options say how to fake a document.
+//
+// It is stable: fields are only added, and the zero value of a new one keeps
+// the earlier behaviour. Name the fields when building one.
 type Options struct {
 	Seed int64    // the same seed and document shape give the same result
 	Keep []string // field names whose whole subtree stays as it is
 	// JSONL reads the input as one JSON value on each line, all of them one
 	// document; blank lines stay.
 	JSONL bool
+	// Scanner is for Check only: the rules, words and fingerprints of the
+	// caller; nil is the built-in rules.
+	Scanner *privguard.Scanner
 }
 
 // JSON returns the fake of the JSON document input, indented by two spaces, or
 // with Options.JSONL of its lines, each written compactly. The
 // error is a *Refusal when the result would hold a value that was not kept, or
 // a key looks like data. No error holds a value of the document.
+//
+// It is stable: the interface is only added to.
 func JSON(input []byte, opt Options) ([]byte, error) {
 	out, _, err := build(input, opt)
 	return out, err
 }
 
 // WithManifest is JSON and the manifest that goes beside the result when it is
-// written to a file.
+// written to a file. It refuses as JSON does.
+//
+// It is stable: the interface is only added to.
 func WithManifest(input []byte, opt Options) (data, meta []byte, err error) {
 	data, checker, err := build(input, opt)
 	if err != nil {

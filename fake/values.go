@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -47,7 +48,20 @@ const (
 	passwordEnd = " placeholder"
 
 	firstSerial, serials = 100_000, 900_000
+	// maxZeros is how many zeros may follow the three digits of an integer.
+	maxZeros = 3
 )
+
+// overflowNet is the fourth to sixth byte of the IPv6 addresses that stand for
+// IPv4 ones when the IPv4 documentation ranges are used up.
+const overflowNet = 4
+
+// overflowAddress is the address for IPv4 value number i.
+func overflowAddress(i int) string {
+	addr := [16]byte{0x20, 0x01, 0x0d, 0xb8, 0, overflowNet}
+	binary.BigEndian.PutUint32(addr[12:], uint32(i))
+	return netip.AddrFrom16(addr).String()
+}
 
 // docNets are the IPv4 documentation ranges (RFC 5737), hosts addresses each.
 var docNets = []string{"192.0.2.", "198.51.100.", "203.0.113."}
@@ -81,6 +95,10 @@ func (f *faker) replace(n *node) {
 	for _, kid := range n.kids {
 		f.replace(kid)
 	}
+	if zero, ok := zeroFake(n); ok {
+		n.raw = zero
+		return
+	}
 	switch n.kind {
 	case '0':
 		c := numberClass(string(n.raw))
@@ -95,6 +113,32 @@ func (f *faker) replace(n *node) {
 		}
 		n.raw = []byte(`"` + f.value(stringClass(n.field(), value), value) + `"`) // no fake needs an escape
 	}
+}
+
+// zeroFake is what stays of a zero outside an ID field: it is written as it
+// was, without its sign, unless that writing has room for anything else.
+func zeroFake(n *node) ([]byte, bool) {
+	if (n.kind != '0' && n.kind != '"') || fieldname.IsID(n.field()) {
+		return nil, false
+	}
+	value := n.value()
+	if n.kind == '"' && (passwordRE.MatchString(n.field()) || !numberRE.MatchString(value)) {
+		return nil, false
+	}
+	if parseNumber(value) != (number{}) {
+		return nil, false
+	}
+	zero := strings.TrimLeft(value, "+-")
+	if !zeroRE.MatchString(zero) {
+		zero = "0"
+		if strings.ContainsAny(value, ".eE") {
+			zero = "0.0"
+		}
+	}
+	if n.kind == '"' {
+		zero = `"` + zero + `"`
+	}
+	return []byte(zero), true
 }
 
 // value is the fake of the real value: the one it already has, or the next one
@@ -123,7 +167,7 @@ func (f *faker) generate(c class, i int) string {
 		return strconv.Itoa(firstID + i)
 	case integer:
 		n, round := f.pick(c, i, 900)
-		return strconv.Itoa(100+n) + strings.Repeat("0", round%4)
+		return strconv.Itoa(100+n) + strings.Repeat("0", round%(maxZeros+1))
 	case decimal:
 		n, round := f.pick(c, i, 810)
 		digits := strconv.Itoa(10+n/9) + strconv.Itoa(1+n%9) // never a zero at the end
@@ -137,7 +181,7 @@ func (f *faker) generate(c class, i int) string {
 	case ipv4:
 		n, round := f.pick(c, i, len(docNets)*hosts)
 		if round > 0 { // the IPv4 documentation ranges are used up
-			return "2001:db8:4::" + strconv.FormatInt(int64(i), 16)
+			return overflowAddress(i)
 		}
 		return docNets[n/hosts] + strconv.Itoa(1+n%hosts)
 	case ipv6:

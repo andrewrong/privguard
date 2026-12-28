@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/privguard"
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 	"github.com/andrewrong/privguard/internal/manifest"
 )
 
@@ -30,8 +30,8 @@ type mark struct {
 
 // verify is the mark for the file path of commit, or nil when it is not fake
 // data that privguard can verify: its name says it is fake data, the manifest
-// beside it, in the same commit, is the manifest of it, and its values outside
-// the kept fields have the form of fake ones.
+// beside it, in the same commit, is the manifest of it, and fake.Check accepts
+// it with the kept fields.
 func verify(ctx context.Context, sc *privguard.Scanner, dir, commit, path string) (*mark, error) {
 	metaName, ok := manifest.Name(path)
 	if !ok {
@@ -49,11 +49,13 @@ func verify(ctx context.Context, sc *privguard.Scanner, dir, commit, path string
 	if err != nil {
 		return nil, nil // not verified: the file is read like any other
 	}
-	kept, ok := fake.Conforms(files[path], strings.HasSuffix(path, ".jsonl"), m.Keep)
-	if !ok {
+	// The same judgement and the same rules as for any program that calls
+	// Check without a Scanner: what the words lists match is withheld anyway.
+	opt := fake.Options{Keep: m.Keep, JSONL: strings.HasSuffix(path, ".jsonl")}
+	if fake.Check(files[path], opt) != nil {
 		return nil, nil // anyone can write a manifest that matches
 	}
-	return newMark(sc, kept, m.Hidden), nil
+	return newMark(sc, m.Keep, m.Hidden), nil
 }
 
 // newMark names the kept fields. A name a rule matches, alone or as it stands in

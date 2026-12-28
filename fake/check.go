@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/andrewrong/privguard/internal/fieldname"
 )
 
 // The self-check looks for the real values that were not kept in the document
@@ -17,15 +15,19 @@ import (
 
 const (
 	minContained = 6 // characters from which a string is searched inside a text
-	minNamed     = 4 // characters from which a string hides a key that holds it
+	minNamed     = 4 // characters from which a string hides a key that holds it (Check: any)
 	minDigits    = 4 // significant digits from which a number is searched
 	maxProblems  = 20
 )
 
-// Refusal says why there is no output: one line per problem, each naming the
-// fields and never a value.
+// Refusal says why there is no output, or why Check does not accept the data:
+// one line per problem, each naming the fields and never a value. Get it from an
+// error with errors.As.
+//
+// It is stable: the interface is only added to.
 type Refusal struct{ Problems []string }
 
+// Error is the problems, one on each line.
 func (r *Refusal) Error() string { return strings.Join(r.Problems, "\n") }
 
 // problem is a place that stops the output and, for a value, the field it is
@@ -33,7 +35,7 @@ func (r *Refusal) Error() string { return strings.Join(r.Problems, "\n") }
 type problem struct{ at, from *node }
 
 // refuse turns problems into an error, with the text of the first ones.
-func (c *checker) refuse(problems []problem, describe func(problem) string) error {
+func refuse(problems []problem, describe func(problem) string) error {
 	if len(problems) == 0 {
 		return nil
 	}
@@ -84,7 +86,7 @@ func (c *checker) checkKeys(roots []*node) error {
 	for _, root := range roots {
 		found = c.keys.find(root, found)
 	}
-	return c.refuse(found, func(p problem) string {
+	return refuse(found, func(p problem) string {
 		return c.path(p.at) + ": the key itself looks like data"
 	})
 }
@@ -100,16 +102,21 @@ func (c *checker) collect(n *node, seen map[secret]bool) {
 		c.kept = append(c.kept, n)
 		return
 	}
-	var s secret
-	if n.kind == '"' {
-		s.text = unquote(n.raw)
-	}
-	s.number, s.numeric = n.number()
+	s := n.secret()
 	if !seen[s] {
 		seen[s] = true
 		s.at = n
 		c.secrets = append(c.secrets, s)
 	}
+}
+
+// secret is the value of a string or a number, not yet tied to a field.
+func (n *node) secret() (s secret) {
+	if n.kind == '"' {
+		s.text = unquote(n.raw)
+	}
+	s.number, s.numeric = n.number()
+	return s
 }
 
 // value is the text of a leaf: of a string without its quotes.
@@ -147,7 +154,7 @@ func (c *checker) check(roots []*node) error {
 			problems = append(problems, problem{at: at, from: s.at})
 		}
 	}
-	return c.refuse(problems, func(p problem) string {
+	return refuse(problems, func(p problem) string {
 		return fmt.Sprintf("%s still holds the value of %s", c.path(p.at), c.path(p.from))
 	})
 }
@@ -164,39 +171,6 @@ func unreplaced(n *node, problems []problem) []problem {
 		problems = append(problems, problem{at: n, from: n})
 	}
 	return problems
-}
-
-// serialForm is what serial writes: the input holds too few values for more
-// than one digit over the six.
-const serialForm = `[1-9]\d{5,6}`
-
-var fakeRE = regexp.MustCompile(`^(?:(?:` + codeStart + `|` + linkStart + `)` + serialForm + `|` +
-	textStart + serialForm + `(?:` + passwordEnd + `)?|` + mailStart + serialForm + mailEnd + `|` +
-	`(?:192\.0\.2|198\.51\.100|203\.0\.113)\.(?:25[0-4]|2[0-4]\d|1\d\d|[1-9]?\d)|2001:db8:[0-9a-f:]+|` + fakePhone + `)$`)
-
-// numericIDRE is the form of the fake of a numeric ID (see firstID).
-var numericIDRE = regexp.MustCompile(`^99\d{7}$`)
-
-func (n *node) looksFake() bool {
-	value := n.value()
-	isID := fieldname.IsID(n.field())
-	if n.kind == '0' {
-		if isID {
-			return numericIDRE.MatchString(value)
-		}
-		return n.short()
-	}
-	if value == "" || fakeRE.MatchString(value) || anyFixedDate(value) == value {
-		return true
-	}
-	// A string of an account number or a password never becomes a number.
-	return !isID && !passwordRE.MatchString(n.field()) && n.short()
-}
-
-// short reports whether the leaf is a number as short as a fake one.
-func (n *node) short() bool {
-	number, ok := n.number()
-	return ok && len(number.digits) <= 3
 }
 
 // findTexts returns the kept leaf that holds each long enough string. A value
@@ -254,20 +228,24 @@ func (c *checker) findNumbers() map[number]*node {
 	return found
 }
 
-// path names a leaf from the root "$", of JSONL after its line. A key that looks like data, or holds a
-// value that was not kept, is named by its position among the keys.
-func (c *checker) path(n *node) string {
+// path names a leaf; a key that looks like data, or holds a value that was not
+// kept, by its position.
+func (c *checker) path(n *node) string { return n.path(c.hides) }
+
+// path names a node from the root "$", of JSONL after its line. A key that
+// hides reports is named by its position among the keys.
+func (n *node) path(hides func(key string) bool) string {
 	if n.parent == nil {
 		if n.line > 0 {
 			return fmt.Sprintf("line %d: $", n.line)
 		}
 		return "$"
 	}
-	up := c.path(n.parent)
+	up := n.parent.path(hides)
 	switch {
 	case n.parent.kind == '[':
 		return fmt.Sprintf("%s[%d]", up, n.pos)
-	case c.hides(n.name):
+	case hides(n.name):
 		return fmt.Sprintf("%s.<key %d>", up, n.pos+1)
 	case plainKeyRE.MatchString(n.name):
 		return up + "." + n.name

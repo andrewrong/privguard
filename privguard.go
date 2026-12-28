@@ -161,6 +161,14 @@ func New(cfg Config) (*Scanner, error) {
 	return sc, nil
 }
 
+// Strict is sc honouring no inline allow marker, gitleaks:allow included,
+// whatever its Config says. sc itself does not change.
+func (sc *Scanner) Strict() *Scanner {
+	cp := *sc
+	cp.noMarks = true
+	return &cp
+}
+
 func defaultScanner() *Scanner {
 	sc, err := New(Config{})
 	if err != nil {
