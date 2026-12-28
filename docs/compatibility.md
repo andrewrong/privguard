@@ -7,12 +7,19 @@ same is under [Not promised](#not-promised). How things work is in
 [design.md](design.md).
 
 The promise is about upgrading. A later 1.x reads every file an earlier one
-wrote, but not the other way round: an older program refuses a file with a key or
-member it does not know, or of a later format version, and leaves it as it is.
-Upgrade every privguard that uses a config directory before using what is new.
+wrote, but not the other way round: an older program refuses a file of a later
+format version, and `config.toml`, a review state or a manifest with a key or
+member it does not know, and leaves it as it is. Two readers are not that strict:
+`.privguard/allow.yaml` ignores what it does not know, and the library function
+`LoadVault` reads only `version` and `[[vault]]` of `config.toml` and passes over
+unknown keys inside `[[repo]]`, `[review]` and `[doctor]`. It does refuse an
+unknown key elsewhere, and a key written in another case anywhere. Upgrade every
+privguard that uses a config directory before using what is new.
 
-Tests hold the code to this document: the lists under [api](api), the tables
-below and samples of the files as 1.0 has them.
+Tests check a part of this document against the code: the tables of commands,
+exit codes and keys, the defaults and ranges of the numbers, the lists under
+[api](api), the fixed parts of the lines of `review`, and samples of the files as
+1.0 has them. No test checks the rest of the text.
 
 ## Commands
 
@@ -61,10 +68,27 @@ names, if it is set. No other command reads that variable.
 A code keeps its meaning. A later version may add a code, so take every code but 0
 as "not clean".
 
+A `review` to which more than one result applies ends with the first of 2, 3, 1,
+4 and 0.
+
+## What leaves the machine
+
+No command prints what a rule, a words list or a vault matched: a finding names
+the rule, the place and the fix, and a match in a file name is masked.
+
+privguard itself sends nothing anywhere, with three exceptions: `review` gives
+committed content that nothing matches to the command of `[review]`; `vault
+refresh`, the command for vaults, runs the command of the `[[vault]]`, which may
+use the network; and `doctor` asks GitHub about the repositories on github.com
+that are pushed to. A private repository is reviewed only when its `[[repo]]`
+says `review = true`.
+
 ## config.toml
 
-The file is TOML. A missing required key, a value outside its range or an unknown
-key is exit 2 for every command that reads the file. Later versions may add keys;
+The file is TOML. A missing required key, a value outside what the table allows
+or an unknown key is exit 2 for every command that reads the file, and the message
+names the key and not its value. Keys are case sensitive: `NAME` or `Path` is an
+unknown key. Later versions may add keys;
 each will be optional, and leaving it out will keep the behaviour of before.
 
 ### Keys
@@ -77,12 +101,12 @@ the tables `[review]` and `[doctor]` may be left out.
 | --- | --- | --- | --- |
 | `version` | integer | required | 1 |
 | `repo.name` | text | required | letters, digits, dot, underscore and hyphen; the first is no dot and no hyphen |
-| `repo.path` | text | required | the directory of the repository or of one of its work trees |
+| `repo.path` | text | required | an absolute path, the directory of the repository or of one of its work trees; see below |
 | `repo.visibility` | text | required | `public` or `private` |
-| `repo.types` | list of texts | none | file types such as `.csv`, or whole file names, that the repository may add; forbidden kinds stay forbidden |
+| `repo.types` | list of texts | none | file types such as `.csv`, or whole file names, that the repository may add; forbidden kinds stay forbidden; see below |
 | `repo.review` | boolean | not set: a private repository is not reviewed, a public one may be | `true` or `false` |
-| `repo.approved_image.path` | text | none: the entry approves nothing | the path of the image in the repository |
-| `repo.approved_image.sha256` | text | none: the entry approves nothing | the SHA-256 of the image, 64 lower-case hexadecimal digits |
+| `repo.approved_image.path` | text | required | the path of the image in the repository, not empty |
+| `repo.approved_image.sha256` | text | required | the SHA-256 of the image, 64 lower-case hexadecimal digits |
 | `vault.name` | text | required | as `repo.name`; no two are the same, case ignored |
 | `vault.command` | list of texts | required | the program and its arguments, no shell |
 | `vault.timeout_seconds` | integer | 120 | 1 to 9223372036 |
@@ -94,6 +118,15 @@ the tables `[review]` and `[doctor]` may be left out.
 | `review.context_lines` | integer | 3 | 0 to 20 |
 | `doctor.roots` | list of texts | none: only `doctor` needs it, and ends with 2 | absolute paths |
 | `doctor.exclude` | list of texts | none | absolute paths |
+
+A `repo.path` that is absolute but leads nowhere is accepted, since a disk may not
+be mounted: the entry then applies to no repository, and `doctor` says so as a
+hint. One that starts with `~/` is accepted too, but `~` is not expanded, so it
+matches no repository; write the whole path.
+
+An entry of `repo.types` is refused when it is empty, `.` or `..`, holds `/`, `\`,
+`*`, `?` or a control character, or starts or ends with a space: no file type or
+file name is written like that.
 
 A `max_prompt_bytes` that does not hold the fixed instructions of `review` is
 refused by that command. The length of the instructions is not promised; the
@@ -145,7 +178,9 @@ ends with a line feed.
 `dismissed`, `split`, `unreviewed`, the members of `position` and the `file` of a
 commit message are left out when there is nothing to say. `cause` is `command`,
 `answer` or `entry`; the codes are those of the answer below. The file belongs to
-privguard: do not write it, use `review dismiss`.
+privguard: do not write it, use `review dismiss`. Other programs may read
+`position.done`, the last commit that was read completely; it is left out when
+there is none.
 
 ## Files in a repository
 
@@ -161,8 +196,9 @@ privguard: do not write it, use `review dismiss`.
       "sha256": "<64 lower-case hexadecimal digits>"
     }
 
-`keep` are the kept field names. `keep_hidden`, from 1 to 999, counts those that
-are not named because they look like data; it is left out when there is none.
+`keep` are the kept field names. `keep_hidden`, from 0 to 999, counts those that
+are not named because they look like data; privguard leaves it out when there is
+none.
 `sha256` is the checksum of the bytes of the data file. An unknown member makes the
 manifest unreadable.
 
@@ -174,8 +210,10 @@ manifest unreadable.
       - id: rule-definition
         why: the line defines a rule
 
-Each entry needs both members; others are ignored. The file has no version. It
-counts as a remote already has it, and only in a repository registered as private;
+Each entry needs both members; others are ignored. The file has no version.
+`scan` and `check-text` never honour a marker, whatever the repository. For
+`check-push` the file counts as a remote already has it, and only in a repository
+registered as private;
 a file that is missing there or cannot be read registers nothing. The marker
 `gitleaks:allow`, for the secret rules, needs no registration and counts in the
 same repositories. `privguard:computed` only keeps a line out of the reminder of
@@ -206,12 +244,33 @@ Other members are ignored. The codes are `person`, `account`, `amount`, `contact
 `address`, `internal`, `credential` and `other`. A later version may accept more
 codes; it always accepts these.
 
+## Output of review
+
+Other programs read the standard output of `review`. These parts of its lines
+stay as they are; `…` stands for text that is not promised.
+
+| Line about | Fixed parts |
+| --- | --- |
+| a suspicious line | `<place>: <code>: … [<id>]` |
+| a finding whose line is gone | `<place>: no longer at HEAD …` |
+| blocks that are left | `… not finished: <n> block …` |
+| a part never answered well | `… not reviewed: <place>-<end>: … review dismiss <id>` |
+| a file that is too large | `… <file> is too large to read …` |
+| a line that is too long | `… <place> is too long for one call …` |
+
+A `<place>` is `<file>@<commit>:<line>`, or `commit:<commit>:<line>` for a commit
+message, with the first 8 digits of the commit. `<file>` is the path, which may
+hold spaces; `[withheld name]` when a rule matches it; and in double quotes, with
+escapes, when it holds a character that does not print. `<end>` is the last line
+of the part, `<code>` one of the codes of an answer and `<id>` 8 hexadecimal
+digits.
+
 ## Go packages
 
 The exported declarations of these packages are stable:
 
 - `github.com/andrewrong/privguard`: [api/privguard.txt](api/privguard.txt), all
-  of them.
+  but those under [Public but not promised](#public-but-not-promised).
 - `github.com/andrewrong/privguard/fake`: [api/fake.txt](api/fake.txt), all but
   `Forms`.
 
@@ -226,13 +285,23 @@ parameters may change.
 A new declaration goes into the list in the same change: the test fails until it
 is there.
 
+## Public but not promised
+
+These declarations of the root package are exported only for the command of this
+repository. A later 1.x may change or remove them:
+
+- `AddedTextsWithContext`
+- `TreeTexts`
+- `Scanner.Withheld`
+
 ## Not promised
 
 - **The wording of messages**: everything the commands print for people on standard
   output and standard error, its layout and order, the text of errors, of
   `Finding.String`, `Refusal.Report`, hints and reminders, and the constants that
   hold Chinese text. Use the exit code, or the fields in Go. `ParseReport` reads
-  the reports of its own version.
+  the reports of its own version. The exception are the parts listed under
+  [Output of review](#output-of-review).
 - **The prompt of `review`**: its text, how the material is cut into batches and
   how many calls are made below `max_calls`.
 - **What the rules match**: a later version may find what an earlier one passed,
@@ -241,7 +310,10 @@ is there.
   a hint or unknown.
 - **The values `fake` makes**: the same version gives the same result for the same
   seed and structure; another version may give others. Files made earlier go on
-  matching their manifests.
+  matching their manifests. What is written as `fake` writes a value goes on
+  counting as fake for `fake.Check` and `fake.CheckText`, but built-in rules
+  that are added later may refuse something in it.
+- **The lowest Go version** that builds privguard: a minor version may raise it.
 - **`fake.Forms`**, which serves the prompt of `review`.
 - **Everything under `internal`**, and the Go code of `cmd/privguard`.
 - **The scripts `install` writes**: run it again after an upgrade.
