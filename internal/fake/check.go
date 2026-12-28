@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/andrewrong/privguard/internal/fieldname"
 )
 
 // The self-check looks for the real values that were not kept in the document
@@ -157,8 +159,14 @@ func unreplaced(n *node, problems []problem) []problem {
 var fakeRE = regexp.MustCompile(`^(?:FAKE-\d+|FAKE-TEXT-\d+(?: placeholder)?|user\d+@example\.com|https://example\.com/\d+|` +
 	`(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d+|2001:db8:[0-9a-f:]+|` + fakePhone + `)$`)
 
+// numericIDRE is the form of the fake of a numeric ID (see firstID).
+var numericIDRE = regexp.MustCompile(`^99\d{7}$`)
+
 func (n *node) looksFake() bool {
 	value := n.value()
+	if n.kind == '0' && fieldname.IsID(n.field()) {
+		return numericIDRE.MatchString(value)
+	}
 	if number, ok := n.number(); ok && len(number.digits) <= 3 {
 		return true
 	}

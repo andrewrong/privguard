@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/fieldname"
 )
 
 // class is what kind of value a leaf holds; it decides how its fake is written.
@@ -21,12 +23,17 @@ const (
 	ipv6
 	link
 	phone
-	code     // an account or order number
-	password // any string of a field named like a password
+	code      // an account or order number
+	password  // any string of a field named like a password
+	numericID // an account or order number written as a JSON number
 )
 
 // fakePhone is the one fake number docs/design.md allows.
 const fakePhone = "138" + "0000" + "0000"
+
+// firstID starts the numeric IDs. All have nine digits, whatever the real one
+// has, and no other fake number looks like one.
+const firstID = 990_000_001
 
 // docNets are the IPv4 documentation ranges (RFC 5737), hosts addresses each.
 var docNets = []string{"192.0.2.", "198.51.100.", "203.0.113."}
@@ -62,7 +69,11 @@ func (f *faker) replace(n *node) {
 	}
 	switch n.kind {
 	case '0':
-		n.raw = []byte(f.value(numberClass(string(n.raw)), string(n.raw)))
+		c := numberClass(string(n.raw))
+		if fieldname.IsID(n.field()) {
+			c = numericID
+		}
+		n.raw = []byte(f.value(c, string(n.raw)))
 	case '"':
 		value := unquote(n.raw)
 		if value == "" {
@@ -79,7 +90,7 @@ func (f *faker) value(c class, real string) string {
 		return anyFixedDate(real)
 	}
 	key := original{class: c, text: real}
-	if c == integer || c == decimal {
+	if c == integer || c == decimal || c == numericID {
 		key = original{class: c, number: parseNumber(real)}
 	}
 	fake, ok := f.fakes[key]
@@ -94,6 +105,8 @@ func (f *faker) value(c class, real string) string {
 // generate is fake number i (from 0) of class c. The real value is no input.
 func (f *faker) generate(c class, i int) string {
 	switch c {
+	case numericID:
+		return strconv.Itoa(firstID + i)
 	case integer:
 		n, round := f.pick(c, i, 900)
 		return strconv.Itoa(100+n) + strings.Repeat("0", round%4)

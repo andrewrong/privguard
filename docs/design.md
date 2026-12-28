@@ -107,7 +107,8 @@ concludes; here it only selects where to remind.
   `*.spec.*`.
 - Field: the name, split at underscores, hyphens and changes of case, has the
   word amount, amt, cost, shares, qty, quantity or balance, or holds 金额, 股数,
-  数量, 成本 or 余额.
+  数量, 成本 or 余额. An ID field (see Fake data) is none, whatever other words
+  its name has.
 - Value: on the same line, after `:`, `=` or `:=`, a number literal, possibly
   quoted, with a sign, a currency symbol or thousands separators. Significant
   digits are what is left without separators, the point and the zeros at both
@@ -131,29 +132,32 @@ indented by two spaces, is the only thing written to standard output, and only
 with exit code 0.
 
 `null`, `true`, `false` and the empty string stay. Every other value is
-replaced. A fake is made from the seed, the kind of the value and the order in
+replaced. A field is an ID field when its name ends in the word id, account,
+acct, order, no, number or ref. A fake is made from the seed, the kind of the value and the order in
 which the values of that kind first appear, never from the value: the sign, the
 size and the order of dates are lost on purpose. Within a document equal values
 of one kind have equal fakes, and different values have different ones, except
 for dates and phone numbers and when the fake numbers run out (3600 integers,
 2430 decimals). So a fake number may by chance be equal to a short real one.
+The same number in an ID field and in another field is faked once as each kind.
 
 | Value | Fake |
 | --- | --- |
-| Integer, decimal; also written as a string | An integer or a decimal of at most 3 significant digits, in the same type. |
+| Number in an ID field | An integer of 9 digits, counted up from 990000001 in the order of first appearance, whatever the length of the real one. The range is our own; nobody reserves it. |
+| Other integer, decimal; also written as a string outside an ID field | An integer or a decimal of at most 3 significant digits, in the same type. |
 | Date, time | 2000-01-01, 00:00:00, in the same writing; a zone offset becomes +00:00. |
 | Email address | `user<n>@example.com` |
 | IP address | An address of a documentation range (an IPv6 one when the IPv4 ones run out). |
 | URL | `https://example.com/<n>` |
 | Phone number | The fake number above, without spaces. |
-| String in a field whose name ends in the word id, account, acct, order, no, number or ref | `FAKE-<n>` |
+| String in an ID field | `FAKE-<n>` |
 | String in a field named like a password | `FAKE-TEXT-<n> placeholder`; the password rule refuses a value without a space. |
 | Other text, a date in an unknown writing included | `FAKE-TEXT-<n>` |
 
 The kind is decided in this order: a field named like a password comes
 first, then dates, addresses and phone numbers by their shape, then the field
 name, then digits only (a date such as 20310719, a number), then text. The
-elements of an array belong to the field that holds the array. A numeric id
+elements of an array belong to the field that holds the array. A numeric ID
 stays a number.
 
 `--keep` names a field, exactly and at any depth; its whole subtree, keys
