@@ -1,0 +1,15 @@
+# The public declarations of github.com/andrewrong/privguard/fake since 1.0, one on each line.
+# In 1.x lines are only added: see docs/compatibility.md. TestPublicAPIOnlyGrows holds the code to it.
+field Options.JSONL bool
+field Options.Keep []string
+field Options.Scanner *github.com/andrewrong/privguard.Scanner
+field Options.Seed int64
+field Refusal.Problems []string
+func Check([]byte, Options) error
+func CheckText([]byte, Options) error
+func JSON([]byte, Options) ([]byte, error)
+func Text([]byte, Options) ([]byte, error)
+func WithManifest([]byte, Options) ([]byte, []byte, error)
+method (*Refusal) Error() string
+type Options struct
+type Refusal struct

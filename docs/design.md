@@ -11,6 +11,9 @@ it. `internal/hooks` holds the scripts of `install` and recognises them for
 `doctor`. `internal/review` lets a language model read committed
 text, for the command `review`.
 
+What of this stays the same in every 1.x, and what may change, is in
+[compatibility.md](compatibility.md).
+
 The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two
 commands do. `review` gives new committed content that no rule matches, with a
 few unmatched lines around it, to the

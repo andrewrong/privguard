@@ -6,7 +6,7 @@
 
 密钥检查的限制：只有格式明确的密钥（已知令牌、私钥、URL 里的账号密码、写死的密码）会拦下。“关键字后面跟一串随机字符”这类 generic-api-key 命中只是提示：`scan` 丢弃它，`check-text` 不查它。不要把通过当成“没有任何密钥”。
 
-命令、退出码、规则和配置目录的完整说明见 [docs/design.md](docs/design.md)。
+命令、退出码、规则和配置目录的完整说明见 [docs/design.md](docs/design.md)。1.x 各版本之间哪些不会变（命令、退出码、配置、文件格式、Go 公开 API）、哪些不作承诺，见 [docs/compatibility.md](docs/compatibility.md)。
 
 ## 安装
 
