@@ -38,7 +38,7 @@ func kindHints() map[string]string {
 		"project-pattern": "a project-declared private shape (business account or similar). Replace it with a neutral placeholder." + allowNote,
 		// P3
 		"forbidden-file":        "a file type that is never committed (env files, keys, databases, archives, screenshots). Remove the file from the change and keep it out of git.",
-		"file-type-not-allowed": "a file type the project does not track yet. Use an existing text file type, or do not commit this file.",
+		"file-type-not-allowed": "a file type the project does not track yet. Use an existing text file type, or do not commit this file. A registered repository can allow it in `types`.",
 		"too-large":             "a file over the size limit. Do not commit generated or bulky data; generate it in the test or shrink it.",
 		"binary":                "binary content. Do not commit binaries; build them in the test or keep them out of the repository.",
 		// P4

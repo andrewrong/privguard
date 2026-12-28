@@ -20,6 +20,15 @@ func allowedExts() map[string]bool {
 		".go": true, ".mod": true, ".sum": true, ".md": true, ".yaml": true, ".yml": true,
 		".json": true, ".jsonl": true, ".sql": true, ".rb": true, ".txt": true, ".toml": true,
 		".sh": true, ".html": true, ".css": true, ".js": true, ".ts": true, ".tsx": true, ".tmpl": true,
+		// Source code and plain text configuration. Types that often hold
+		// exported data (xml, csv, tsv, ipynb, pdf, log, ndjson) stay out.
+		".py": true, ".pyi": true, ".rs": true, ".swift": true, ".java": true, ".kt": true, ".kts": true,
+		".c": true, ".h": true, ".cc": true, ".cpp": true, ".hpp": true, ".m": true, ".mm": true,
+		".cs": true, ".php": true, ".pl": true, ".lua": true, ".scala": true, ".dart": true,
+		".jsx": true, ".mjs": true, ".cjs": true, ".vue": true, ".svelte": true, ".scss": true, ".less": true,
+		".graphql": true, ".proto": true, ".tf": true, ".gradle": true, ".cmake": true, ".mk": true,
+		".bash": true, ".zsh": true, ".fish": true, ".ps1": true, ".bat": true, ".vim": true, ".el": true,
+		".lock": true, ".plist": true, ".ini": true, ".cfg": true, ".conf": true, ".rst": true, ".adoc": true,
 	}
 }
 
@@ -53,9 +62,10 @@ func magics() [][]byte {
 }
 
 // checkFileKnown applies P3 to one file: file type, size and binary content.
+// A name without a dot has no type to refuse: its content decides.
 // The directory part of name is ignored on purpose (no path exemptions).
-// known holds the extensions and base names already tracked in the project at
-// the scan base: a project's existing file types are its own allowlist; a new type is still
+// known holds the extensions already tracked in the project at
+// the scan base, and the types the caller added: a project's existing file types are its own allowlist; a new type is still
 // refused.
 // Forbidden types stay forbidden whatever the project tracks.
 func checkFileKnown(name string, content []byte, known map[string]bool) []Finding {
@@ -75,7 +85,7 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 		}
 	case forbiddenExts()[ext]:
 		add("forbidden-file")
-	case !allowedExts()[ext] && !allowedBases()[base] && !known[ext] && !known[base]:
+	case ext != "" && !allowedExts()[ext] && !allowedBases()[base] && !known[ext] && !known[base]:
 		add("file-type-not-allowed")
 	}
 	if len(content) > MaxFileBytes {

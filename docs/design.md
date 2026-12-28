@@ -72,8 +72,32 @@ name.
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
 | P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists, real values of the vault. |
-| P3 files | File type allow list, size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
+| P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
+
+### File types
+
+A file passes the type rule when its extension (case ignored) or its name is in
+one of these, or the repository already tracks the extension, or its `[[repo]]`
+names it in `types`. Env templates and small images, audio and fonts have rules
+of their own. Anything else is `file-type-not-allowed`.
+
+- Source: `go mod sum py pyi rs swift java kt kts c h cc cpp hpp m mm cs php rb
+  pl lua scala dart js jsx mjs cjs ts tsx vue svelte html tmpl css scss less sql
+  graphql proto tf gradle cmake mk sh bash zsh fish ps1 bat vim el`.
+- Text and configuration: `md rst adoc txt json jsonl yaml yml toml lock plist
+  ini cfg conf`.
+- Names: `.gitignore`, `.gitattributes`, `.editorconfig`, `.python-version`,
+  `.rgignore`, `.keep`, `.gitkeep`.
+- A name without a dot (`Makefile`, `LICENSE`, `bin/run`) has no type to refuse.
+
+`xml`, `csv`, `tsv`, `ipynb`, `pdf`, `log` and `ndjson` are not listed: they
+often hold exported data. A repository that needs one names it in `types`.
+
+The type is only the first question. Every file is still held to the size limit
+and the binary check (a file without an extension that is not text is `binary`),
+and every text rule, words list and vault applies to its content. Forbidden
+kinds stay forbidden.
 
 Addresses in the domains reserved for examples, and noreply addresses, are not
 findings. Neither are image names with a scale suffix (`@2x`).
@@ -678,7 +702,7 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     name = "example"                # names words/example.txt
     path = "/path/to/example"       # the repository (any worktree of it matches)
     visibility = "private"          # "public" or "private"
-    types = [".py"]                 # extra file types this repository may add
+    types = [".csv"]                # extra file types this repository may add
     review = true                   # `review` may send its content; see Review
 
     [[repo.approved_image]]

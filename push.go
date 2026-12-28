@@ -52,7 +52,7 @@ type PushCheck struct {
 	// remote already has it.
 	NoMarkers bool
 	Approved  []ApprovedImage
-	// Types are extra file types (".py", or a base name) this repository may
+	// Types are extra file types (".csv", or a base name) this repository may
 	// add; forbidden types stay forbidden.
 	Types []string
 	// Vault finds real values (see LoadVault); nil finds none.
