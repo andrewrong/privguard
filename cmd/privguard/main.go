@@ -11,7 +11,8 @@
 //	                                               configured model command
 //	privguard review dismiss [--home dir] <id>...  do not report these again
 //	privguard install --dir dir [--home dir]       git hooks that check every push
-//	privguard doctor [--home dir]                  which repositories are checked
+//	privguard doctor [--home dir]                  which repositories are checked,
+//	                                               and who can see them on GitHub
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
 // 3: the model gave no usable answer; 4: not everything was read. doctor has
@@ -25,6 +26,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,6 +65,8 @@ type app struct {
 	now            func() time.Time
 	// withTimeout limits how long a configured command may run.
 	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	// transport carries the requests of doctor to GitHub.
+	transport http.RoundTripper
 }
 
 func main() {
@@ -72,7 +76,7 @@ func main() {
 		os.Exit(exitError)
 	}
 	os.Exit(run(app{dir: dir, stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv,
-		now: time.Now, withTimeout: context.WithTimeout}, os.Args[1:]))
+		now: time.Now, withTimeout: context.WithTimeout, transport: http.DefaultTransport}, os.Args[1:]))
 }
 
 func run(a app, args []string) int {

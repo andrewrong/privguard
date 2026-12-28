@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // checkup is a machine whose config directory names src as the root to scan.
@@ -14,12 +16,18 @@ type checkup struct {
 	*machine
 	src  string
 	made int // commits, see commitAs
+	// registrations are the entries onGitHub wrote.
+	registrations string
+	// github answers the requests; no test reaches the network.
+	github *hub
+	// timeout is the limit a request runs under.
+	timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 func newCheckup(t *testing.T) *checkup {
 	t.Helper()
 	m := newMachine(t)
-	c := &checkup{machine: m, src: filepath.Join(m.base, "src")}
+	c := &checkup{machine: m, src: filepath.Join(m.base, "src"), github: newHub(t), timeout: noDeadline}
 	if err := os.Mkdir(c.src, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +68,11 @@ func (c *checkup) doctor(args ...string) result {
 		name, value, _ := strings.Cut(v, "=")
 		env[name] = value
 	}
-	return invoke(c.t, c.base, "", env, append([]string{"doctor", "--home", c.home}, args...)...)
+	var out, errs strings.Builder
+	code := run(app{dir: c.base, stdin: strings.NewReader(""), stdout: &out, stderr: &errs,
+		getenv: func(k string) string { return env[k] }, now: func() time.Time { return refreshedAt },
+		withTimeout: c.timeout, transport: c.github}, append([]string{"doctor", "--home", c.home}, args...))
+	return result{code, out.String(), errs.String()}
 }
 
 // titles are the lines of the output that are not indented, the total left out.

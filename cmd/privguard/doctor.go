@@ -86,9 +86,11 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 	out := &diagnosis{mask: mask}
 	found := find(cfg.Doctor)
 	out.excluded, out.skipped = found.countExcluded, found.countSkipped
-	for _, r := range repositories(ctx, found.places) {
+	repos := repositories(ctx, found.places)
+	for _, r := range repos {
 		out.sections = append(out.sections, e.repository(ctx, r))
 	}
+	e.github(ctx, repos, out.sections)
 	out.sections = append(out.sections, found.unread...)
 	if len(vaults.remarks) > 0 {
 		out.sections = append(out.sections, vaults)

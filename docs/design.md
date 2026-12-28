@@ -8,10 +8,12 @@ and their loader are in `internal/gitleaks`; the `fake` command is in
 scripts of `install` and recognises them for `doctor`. `internal/review` lets a language model read committed
 text, for the command `review`.
 
-The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. `review`
-is the one command that does: it gives new committed content that no rule matches
-to the command configured in `[review]`, which may send it to a model elsewhere.
-It runs only when it is called, and a private repository has to allow it.
+The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two
+commands do. `review` gives new committed content that no rule matches to the
+command configured in `[review]`, which may send it to a model elsewhere; it
+runs only when it is called, and a private repository has to allow it. `doctor`
+sends to GitHub the names of the repositories on github.com that are pushed to
+(see Visibility on GitHub).
 
 ## Commands
 
@@ -508,7 +510,8 @@ divided by 40.
 `doctor` looks for the git repositories below the `roots` of `[doctor]` and says
 which pushes are checked, which are not, and which would be refused. It only
 reads: it runs git commands that only read, takes no lock, refreshes no index,
-fetches nothing, writes no file and runs no command of a `[[vault]]`.
+fetches nothing, writes no file and runs no command of a `[[vault]]`. It uses
+the network only to ask GitHub about visibility.
 
 ### What it finds
 
@@ -562,6 +565,40 @@ the rest is masked, and a name with control characters is quoted.
   hint, since the checks only warn then.
 
 A root that does not exist and a directory that cannot be read are unknown.
+
+### Visibility on GitHub
+
+`doctor` asks GitHub, as anybody may, whether outsiders can see the repositories
+that are pushed to, and compares that with `visibility`.
+
+**Addresses.** Every push address of every remote is read, as git rewrites it for
+the user (`git remote get-url --push --all`), in the first directory of each
+repository. Taken for a repository on GitHub are `https`, `http`, `git`, `ssh`
+and scp-like addresses of `github.com` (also `www.` and `ssh.`) with a path
+`owner/repo`. Other hosts and directories are not looked at. Not recognised are
+an ssh or scp host without a dot or with `github` in it (an alias of the ssh
+configuration, which is not read), another scheme, a remote helper, an address
+that cannot be parsed and a GitHub path that is not `owner/repo`. An ssh alias
+with a dot and without `github` in it is taken for another host. No address is
+printed, only `owner/repo`.
+
+**Requests.** `GET https://api.github.com/repos/<owner>/<repo>`, with no token,
+no cookie and nothing from netrc; the `User-Agent` is `privguard`. A proxy set in
+the environment is used. A request has 10 seconds, and a redirect is followed
+only on the same host. Each repository is asked about once, whatever the case of
+its name: first those registered as private, then as public, then the others.
+When GitHub refuses with 403 or 429 and its headers say that the rate limit is
+reached (`x-ratelimit-remaining: 0` or `retry-after`), nothing more is asked.
+Without a token GitHub allows 60 requests an hour from one address.
+
+| What GitHub tells | registered private | registered public | not registered |
+| --- | --- | --- | --- |
+| 200, not private: outsiders can see it | problem | ok | hint |
+| 404: outsiders cannot see it, or it does not exist | ok (matches; a 404 says no more) | hint | hint |
+| nothing: no answer in time, rate limit, another status, an answer that cannot be read, or an address that is not recognised | unknown | unknown | hint |
+
+So exit code 4 means that a registered repository was not checked. A repository
+that two `[[repo]]` name counts as private when one of them says so.
 
 ## Config directory
 
