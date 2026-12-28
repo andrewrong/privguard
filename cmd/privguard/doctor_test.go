@@ -157,14 +157,14 @@ func TestDoctorHookNotEffective(t *testing.T) {
 	c.project("other")
 	r := c.doctor()
 	r.want(t, "not enabled", 1)
-	r.wantLine(t, work, "problem:", "not checked", "no pre-push")
+	r.wantLine(t, work, "problem:", "NOT PROTECTED", "no pre-push")
 
 	c.enable()
 	own := filepath.Join(c.base, "own hooks")
 	c.git(dir, "config", "core.hooksPath", own)
 	r = c.doctor()
 	r.want(t, "a local hooksPath", 1)
-	r.wantLine(t, work, "problem:", "not checked", "no pre-push")
+	r.wantLine(t, work, "problem:", "NOT PROTECTED", "no pre-push")
 	r.wantLine(t, other, checked)
 
 	c.script(filepath.Join(own, "pre-push"), "#!/bin/sh\nexit 0\n")

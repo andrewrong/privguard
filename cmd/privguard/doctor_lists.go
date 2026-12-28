@@ -41,13 +41,13 @@ func (e examination) words(entries []repoConfig) []remark {
 	said := "the " + strings.Join(states, ", the ")
 	switch {
 	case unreadable:
-		return []remark{{problem, "every push is refused: " + said}}
+		return []remark{{level: problem, text: "every push is refused: " + said}}
 	case filled:
 		return nil
 	case len(entries) > 0 && entries[0].Visibility == private:
-		return []remark{{hint, "only the built-in rules run: " + said}}
+		return []remark{{level: hint, text: "only the built-in rules run: " + said}}
 	}
-	return []remark{{problem, "every push is refused: " + said}}
+	return []remark{{level: problem, text: "every push is refused: " + said}}
 }
 
 // vaults says which [[vault]] need care. It runs none of their commands.

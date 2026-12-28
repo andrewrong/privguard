@@ -24,7 +24,7 @@ func (e examination) forecast(ctx context.Context, p place, registered bool) []r
 	refs, err := unpushedBranches(ctx, p)
 	switch {
 	case err != nil:
-		return []remark{{unknown, "the unpushed commits cannot be read: " + err.Error()}}
+		return []remark{{level: unknown, text: "the unpushed commits cannot be read: " + err.Error()}}
 	case len(refs) == 0:
 		return nil
 	}
@@ -37,9 +37,9 @@ func (e examination) forecast(ctx context.Context, p place, registered bool) []r
 	out, err := e.tryPush(ctx, p, refs, refused)
 	switch {
 	case ctx.Err() != nil: // whatever was found by then is not all of it
-		return []remark{{unknown, fmt.Sprintf("the unpushed commits were not judged: the trial of check-push did not finish within %v", forecastLimit)}}
+		return []remark{{level: unknown, text: fmt.Sprintf("the unpushed commits were not judged: the trial of check-push did not finish within %v", forecastLimit)}}
 	case err != nil:
-		return []remark{{unknown, "the unpushed commits cannot be judged: " + err.Error()}}
+		return []remark{{level: unknown, text: "the unpushed commits cannot be judged: " + err.Error()}}
 	}
 	return out
 }
@@ -50,12 +50,12 @@ func (e examination) tryPush(ctx context.Context, p place, refs []privguard.Push
 	quiet.stderr = io.Discard // what it warns of is said once, not per repository
 	check, err := quiet.pushCheck(ctx, e.home, location{dir: p.dir, gitDir: p.gitDir})
 	if err != nil {
-		return []remark{{refused, "a push of the unpushed commits is refused, since check-push cannot judge it: " + err.Error()}}, nil
+		return []remark{{level: refused, text: "a push of the unpushed commits is refused, since check-push cannot judge it: " + err.Error()}}, nil
 	}
 	var reminders []remark
 	check.Warn, check.NoLazyFetch = nil, true
 	check.Reminded = func(kind string, places int) {
-		reminders = append(reminders, remark{hint, fmt.Sprintf("a push of the unpushed commits is not refused, only reminded: %s of %s, %s",
+		reminders = append(reminders, remark{level: hint, text: fmt.Sprintf("a push of the unpushed commits is not refused, only reminded: %s of %s, %s",
 			plural(places, "place"), kind, reminderHint(kind))})
 	}
 	err = check.Check(ctx, p.dir, refs)
@@ -82,7 +82,7 @@ func refusedRemarks(l level, findings []privguard.Finding) []remark {
 	}
 	var out []remark
 	for _, kind := range slices.Sorted(maps.Keys(counts)) {
-		out = append(out, remark{l, fmt.Sprintf("a push of the unpushed commits is refused: %s of %s; %s",
+		out = append(out, remark{level: l, text: fmt.Sprintf("a push of the unpushed commits is refused: %s of %s; %s",
 			plural(counts[kind], "finding"), kind, fix(kind))})
 	}
 	return out

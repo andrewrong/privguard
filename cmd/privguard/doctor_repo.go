@@ -42,14 +42,39 @@ func (e examination) repository(ctx context.Context, r repository) section {
 	return s
 }
 
-// hooks is the result of the first place, and that of each other place that has
-// another one.
+// global is what is said about the hooks when there is no repository to ask:
+// those of the directory the global setting names.
+func (e examination) global(ctx context.Context) section {
+	s := section{title: "global hooks", global: true}
+	// GIT_DIR names no repository, so none has a say.
+	out, err := place{dir: e.dir, gitDir: os.DevNull}.git(ctx, e.userGitEnv(),
+		"config", "--type=path", "-z", "--get", "core.hooksPath")
+	dir := strings.TrimSuffix(out, "\x00")
+	switch {
+	case errors.Is(err, errNothing):
+		s.remarks = append(s.remarks, remark{level: problem, unprotected: true,
+			text: "the global setting core.hooksPath is not set; fix: " + repair(hooks.Missing)})
+	case err != nil:
+		s.add(unknown, "the global setting core.hooksPath cannot be read: %v", err)
+	case !filepath.IsAbs(dir):
+		s.add(unknown, "the global setting core.hooksPath is relative, so the directory depends on the repository")
+	default:
+		s.remarks, _ = e.directory(dir)
+	}
+	return s
+}
+
+// hooks is what was found out about the hooks of the first place, and what
+// differs of that in each other place.
 func (e examination) hooks(ctx context.Context, places []place) []remark {
 	first := e.hook(ctx, places[0])
-	out := []remark{first}
+	out := slices.Clone(first)
 	for _, p := range places[1:] {
-		if own := e.hook(ctx, p); own != first {
-			out = append(out, remark{own.level, "in " + p.name + ": " + own.text})
+		for _, own := range e.hook(ctx, p) {
+			if !slices.Contains(first, own) {
+				own.text = "in " + p.name + ": " + own.text
+				out = append(out, own)
+			}
 		}
 	}
 	return out
@@ -64,36 +89,102 @@ func ownHooks(common string) []string {
 	})
 }
 
-// hook says whether git runs the check when something is pushed from p.
-func (e examination) hook(ctx context.Context, p place) remark {
+// hook says whether git runs the check when something is pushed from p, the
+// first remark, and what else is wrong with the hooks directory.
+func (e examination) hook(ctx context.Context, p place) []remark {
 	dir, err := p.git(ctx, e.userGitEnv(), "rev-parse", "--git-path", "hooks")
 	if err != nil {
-		return remark{unknown, "the hooks directory git uses cannot be found out: " + err.Error()}
+		return []remark{{level: unknown, text: "the hooks directory git uses cannot be found out: " + err.Error()}}
 	}
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(p.dir, dir)
 	}
-	return e.prePush(dir)
+	found, fault := e.directory(dir)
+	if found[0].unprotected {
+		found[0] = e.overridden(ctx, p, found[0], fault)
+	}
+	return found
+}
+
+// overridden tells of found, when the hooks directory of p is named by the
+// repository itself, which setting goes before the global one and how to take
+// it away. The directory is not printed.
+func (e examination) overridden(ctx context.Context, p place, found remark, fault hooks.Fault) remark {
+	out, err := p.git(ctx, e.userGitEnv(), "config", "--show-scope", "-z", "--get", "core.hooksPath")
+	if err != nil { // not set; the finding stands without the reason
+		return found
+	}
+	var level, unset string
+	switch scope, _, _ := strings.Cut(out, "\x00"); scope {
+	case "local":
+		level, unset = "repository", "git config --unset core.hooksPath"
+	case "worktree":
+		level, unset = "worktree", "git config --worktree --unset core.hooksPath"
+	default:
+		return found
+	}
+	found.text = fmt.Sprintf("the %s setting core.hooksPath goes before the global one, and %s; "+
+		"fix: see it with git config --show-origin core.hooksPath and remove it with %s", level, fault, unset)
+	return found
+}
+
+// directory is prePush of dir, followed by the hooks that are lost there when
+// its pre-push is one of privguard.
+func (e examination) directory(dir string) ([]remark, hooks.Fault) {
+	check, fault := e.prePush(dir)
+	out := []remark{check}
+	if check.level == unknown || fault == hooks.Missing || fault == hooks.Foreign {
+		return out, fault
+	}
+	if lost := hooks.LostForwarders(dir); len(lost) > 0 {
+		out = append(out, remark{level: problem, text: fmt.Sprintf(
+			"these installed hooks are missing or not executable, so those of the repository do not run: %s; "+
+				"fix: run privguard install again", strings.Join(lost, ", "))})
+	}
+	return out, fault
 }
 
 // prePush says whether the pre-push of the hooks directory dir runs the check
-// with the config directory of this run.
-func (e examination) prePush(dir string) remark {
+// with the config directory of this run, and names the fault of one that does
+// not.
+func (e examination) prePush(dir string) (remark, hooks.Fault) {
 	check, err := hooks.Inspect(dir)
 	var fault hooks.Fault
 	switch {
+	case errors.As(err, &fault) && fault == hooks.Changed:
+		return remark{level: problem, text: fault.Error() +
+			": the repository may not be protected; run privguard install again to repair it"}, fault
 	case errors.As(err, &fault):
-		return remark{problem, "pushes are not checked: " + fault.Error()}
+		return remark{level: problem, text: fault.Error() + "; fix: " + repair(fault), unprotected: true}, fault
 	case err != nil:
-		return remark{unknown, "whether pushes are checked: " + err.Error()}
-	case !hooks.Executable(check.Program):
-		return remark{problem, "every push is refused: the privguard program the pre-push names is missing or not executable"}
-	case !isDir(check.Home):
-		return remark{problem, "every push is refused: the config directory the pre-push names is missing"}
-	case !sameDir(check.Home, e.home):
-		return remark{problem, "pushes are checked with another config directory than that of this run"}
+		return remark{level: unknown, text: "whether pushes are checked: " + err.Error()}, ""
 	}
-	return remark{fine, "every push is checked"}
+	return e.judge(check), ""
+}
+
+// judge says whether what a generated pre-push runs does the check of this run.
+func (e examination) judge(check hooks.Check) remark {
+	switch {
+	case !hooks.Executable(check.Program):
+		return remark{level: problem, text: "every push is refused: the privguard program the pre-push names is missing or not executable"}
+	case !isDir(check.Home):
+		return remark{level: problem, text: "every push is refused: the config directory the pre-push names is missing"}
+	case !sameDir(check.Home, e.home):
+		return remark{level: problem, text: "pushes are checked with another config directory than that of this run"}
+	}
+	return remark{level: fine, text: "every push is checked"}
+}
+
+// repair is what to do about a pre-push that git does not run, or that is not
+// one of privguard.
+func repair(fault hooks.Fault) string {
+	switch fault {
+	case hooks.NotExecutable:
+		return "run privguard install again"
+	case hooks.Foreign:
+		return "run privguard install with an empty directory as --dir, then the command it prints"
+	}
+	return "run privguard install, then the command it prints"
 }
 
 func isDir(path string) bool {

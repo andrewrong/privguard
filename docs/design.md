@@ -351,6 +351,9 @@ JSON:
 `keep` holds the names given to `--keep`, each once. A name that looks like data
 or holds a replaced value is not written, only counted in `keep_hidden` (left
 out when zero). The manifest holds no seed, no input path and no value.
+`keep_hidden` is 0 to 999. A manifest with another number cannot be read, and
+`--out` refuses (exit 2, nothing written) when more than 999 names would be
+counted.
 
 Nothing is written when the self-check fails. Existing files are overwritten
 only when both are there, as regular files, and match each other; otherwise it
@@ -680,6 +683,12 @@ A batch is text of at most the given number of bytes: a header for each block,
 cut between two lines; the next batch repeats its header. A line that does not
 fit into a batch with its header alone is listed as unread and passed over.
 
+A line of the file or message stays one line of the prompt. The carriage return
+at its end (a CRLF ending) is not sent. Every other control character but the
+tab, and the separators U+2028 and U+2029, is sent as an escape (`\r`, `\v`,
+`\f`, `\x1b`, `\u0085`, `\u2028`); a file name that holds one is quoted the same
+way. Line numbers, IDs and what is withheld are decided by the line as it is.
+
 ### Fake data files
 
 A file named `<name>.fake.json` or `<name>.fake.jsonl` is checked by privguard
@@ -728,6 +737,13 @@ date. When the directory holds a file with the name of one of the hooks that
 `install` did not write (a symbolic link included), it is exit 2 and nothing is
 written. So is a global git configuration that cannot be read.
 
+`install` also prints what to do with the pre-commit tool. Hooks it installed
+before keep running. `pre-commit install` refuses while `core.hooksPath` is set;
+the output gives the command with `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and an
+empty `GIT_CONFIG_VALUE_0`, which unsets it for that command only, so the hook
+goes into `.git/hooks` of the repository. `pre-commit uninstall` undoes it.
+(Tried with pre-commit 4.7.0.)
+
 ### What the hooks do
 
 With `core.hooksPath` set, git ignores the `hooks` directory of a repository. So
@@ -751,6 +767,15 @@ go unchecked.
   `pre-receive`, `update`, `post-receive`, `post-update`, `pre-auto-gc`,
   `post-rewrite`, `sendemail-validate`, `p4-changelist`, `p4-prepare-changelist`,
   `p4-post-changelist`, `p4-pre-submit`. Outside a repository they end with 0.
+
+`pre-commit` and `post-commit` first look for the `pre-push` beside them. When
+it is missing or not executable, git pushes unchecked without a word, so each
+writes one warning line to standard error: pushes are not checked, run
+`privguard doctor`. The commit and the exit code are not affected. Both have the
+warning because a refusing `pre-commit` leaves `post-commit` out, and
+`--no-verify` leaves `pre-commit` out; an ordinary commit shows two lines. The
+test uses only shell builtins. Scripts of an older version do not warn until
+`install` is run again.
 
 These are not written, so a repository's own one **does not run** while the
 installed hooks are enabled:
@@ -789,6 +814,8 @@ divided by 40.
 - A `core.hooksPath` in the configuration of a repository, as some hook managers
   set it, goes before the global one: nothing of this runs there. `doctor` finds
   such repositories.
+- When the whole hooks directory is deleted, git runs no hook and says nothing.
+  The tool cannot stop that push; only `doctor` finds it, so run it regularly.
 - The foreman pipeline sets `core.hooksPath` to `/dev/null`; it has a gate of its
   own before it pushes.
 - A repository of another owner that git accepts by `safe.directory` is checked,
@@ -821,7 +848,7 @@ the rest is masked, and a name with control characters is quoted.
 
 | Level | Meaning |
 | --- | --- |
-| `problem` | A push goes unchecked, or is refused. |
+| `problem` | A push goes unchecked or is refused, or an installed hook does not run. |
 | `unknown` | It could not be found out. The other repositories are still judged. |
 | `hint` | Worth knowing; a push is not refused for it, or the repository is not registered. |
 | `ok` | How the repository is judged, and that its pushes are checked. |
@@ -832,9 +859,24 @@ the rest is masked, and a name with control characters is quoted.
   executable, and the program and the config directory it names must exist; the
   directory must be the one of this run. Anything else is a problem, also a
   `pre-push` written by hand that runs `check-push`. A work tree with another
-  result than the first is told apart. The report does not say which
-  configuration names the directory, so not that the reason is a
-  `core.hooksPath` of the repository.
+  result than the first is told apart.
+- **Not protected.** When a push does not pass through `check-push` at all, the
+  line starts with `NOT PROTECTED: `, gives the cause and then, after `fix: `,
+  what to do: the hooks directory has no `pre-push` (also when it does not exist
+  or is `/dev/null`), or the `pre-push` is not executable or was not written by
+  `install`. When `core.hooksPath` of the repository or of a work tree names that
+  directory, the line says which of the two goes before the global setting and
+  how to see it (`git config --show-origin core.hooksPath`); the directory is not
+  printed. A missing program or config directory is not of this kind: every push
+  is refused. A generated `pre-push` that was changed, or is of another version,
+  is not judged for harm: the repository may not be protected, and `install`
+  repairs it.
+- **Other installed hooks.** Where the `pre-push` is one of `install`, a script
+  beside it that is missing or not executable is a problem that names it: git
+  does not run the repository's own hook of that name.
+- **No repository.** When the roots hold none, the directory of the global (or
+  system) `core.hooksPath` is judged the same way, under `global hooks`; an unset
+  one is not protected, a relative one is unknown.
 - **Own hooks** that do not run while the installed ones are enabled (see the
   table above): a hint with their names.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
@@ -851,6 +893,9 @@ the rest is masked, and a name with control characters is quoted.
   hint, since the checks only warn then.
 
 A root that does not exist and a directory that cannot be read are unknown.
+
+The last line has the numbers of problems, unknowns and hints and, when there is
+one, of repositories that are not protected.
 
 ### Forecast
 
