@@ -106,12 +106,20 @@ func CreateKey(name string) ([]byte, error) {
 // Replace gives the file name the content data, mode 0600, at once: a reader
 // sees the old content or the new one.
 func Replace(name string, data []byte) error {
+	return ReplaceMode(name, data, 0o600)
+}
+
+// ReplaceMode is Replace with another mode.
+func ReplaceMode(name string, data []byte, mode fs.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(name), ".tmp-*") // mode 0600
 	if err != nil {
 		return WithoutPath(err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }() // gone after the rename
 	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(mode)
+	}
 	if err == nil {
 		err = tmp.Sync()
 	}

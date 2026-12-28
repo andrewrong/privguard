@@ -4,13 +4,16 @@ privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
 `internal/fake`; the fingerprints of real values are in `internal/vault`:
-`vault refresh` fills it and every check reads it. `internal/review` lets a
-language model read committed text, for the command `review`.
+`vault refresh` fills it and every check reads it. `internal/hooks` holds the
+scripts of `install` and recognises them for `doctor`. `internal/review` lets a language model read committed
+text, for the command `review`.
 
-The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. `review`
-is the one command that does: it gives new committed content that no rule matches
-to the command configured in `[review]`, which may send it to a model elsewhere.
-It runs only when it is called, and a private repository has to allow it.
+The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two
+commands do. `review` gives new committed content that no rule matches to the
+command configured in `[review]`, which may send it to a model elsewhere; it
+runs only when it is called, and a private repository has to allow it. `doctor`
+sends to GitHub the names of the repositories on github.com that are pushed to
+(see Visibility on GitHub).
 
 ## Commands
 
@@ -23,6 +26,8 @@ It runs only when it is called, and a private repository has to allow it.
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
 | `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
+| `privguard install --dir <hooks> [--home d]` | Nothing: it writes git hooks that run `check-push` for every repository (see Installed hooks). |
+| `privguard doctor [--home d]` | Nothing: it reports which repositories of this machine have their pushes checked, and what would be refused (see Doctor). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -34,6 +39,13 @@ message; the remote ref names are checked too. A deletion publishes nothing.
 Because commits that any remote-tracking ref has are skipped, a commit already
 pushed to one remote is not judged again when it is pushed to another.
 
+The repository is the one `GIT_DIR` names, a relative path being taken from the
+current directory; without `GIT_DIR` it is the one around the current directory.
+The registration, the words list, the markers and every git call follow it, so
+a work tree that lies inside another repository is not judged by the settings of
+that one. All other variables and the git configuration of the user are ignored.
+The other commands do not read `GIT_DIR`.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -42,11 +54,11 @@ pushed to one remote is not judged again when it is pushed to another.
 | 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
 | 3 | `review` only: the model command failed or gave no usable answer. |
-| 4 | `review` only: not everything was read, and nothing is suspicious. |
+| 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
 
 `review` has four different results; the first that applies in the order 2, 3, 1,
 4, 0 is the exit code. Findings and what was not read are printed with any of
-them.
+them. For `doctor`, 1 is at least one problem, and hints alone are 0.
 
 A finding names the rule, the commit, the file, the line and the fix. It never
 holds the matched text; a match that is part of a file name is masked in the
@@ -408,6 +420,186 @@ commits wait, so the blocks keep their order. When a commit of the position is
 gone, the reading starts over; a block or line that does not exist is an error.
 The words lists and the vault are applied anew each time and move no line.
 
+## Installed hooks
+
+`install --dir <hooks> --home <d>` writes a directory that the global git setting
+`core.hooksPath` can name. Every `git push` of the user then runs `check-push`,
+whatever the repository. Both paths are made absolute and written into the
+scripts, with the path of the running privguard: after moving one of them, run
+`install` again. The scripts are POSIX sh (with `test -ef`) and need `mktemp`.
+
+`install` changes no git configuration. It reads the global `core.hooksPath` and
+prints the command that enables the hooks and the one that undoes it: `--unset`
+when nothing was set, otherwise the command that sets the old value again. Keep
+that output: once the hooks are enabled the old value is not known any more.
+Hooks in the directory that was set before do not run while these are enabled.
+
+Repeating it changes no byte; scripts of an older privguard are brought up to
+date. When the directory holds a file with the name of one of the hooks that
+`install` did not write (a symbolic link included), it is exit 2 and nothing is
+written. So is a global git configuration that cannot be read.
+
+### What the hooks do
+
+With `core.hooksPath` set, git ignores the `hooks` directory of a repository. So
+each script runs the hook of its name there, with the same arguments, standard
+input, output and exit code. It looks in the directory `git rev-parse
+--git-common-dir` names, the same for all linked worktrees. A hook that is
+missing or not executable is passed over, as git does. A hook that is the
+running script itself, directly or by a symbolic link, is passed over too. No
+variable marks a running hook, since a push made by a hook would inherit it and
+go unchecked.
+
+- `pre-push` stores its input in a temporary file, runs `check-push` with it and
+  then the `pre-push` of the repository with the same input. Both have to agree.
+  When privguard is missing, not executable or ends unexpectedly, when the
+  config cannot be read, or when there is no temporary file, the push is refused
+  with the reason and what to do.
+- These only run the hook of the repository and do not need privguard, so
+  committing goes on without it: `applypatch-msg`, `pre-applypatch`,
+  `post-applypatch`, `pre-commit`, `pre-merge-commit`, `prepare-commit-msg`,
+  `commit-msg`, `post-commit`, `pre-rebase`, `post-checkout`, `post-merge`,
+  `pre-receive`, `update`, `post-receive`, `post-update`, `pre-auto-gc`,
+  `post-rewrite`, `sendemail-validate`, `p4-changelist`, `p4-prepare-changelist`,
+  `p4-post-changelist`, `p4-pre-submit`. Outside a repository they end with 0.
+
+These are not written, so a repository's own one **does not run** while the
+installed hooks are enabled:
+
+| Hook | Why |
+| --- | --- |
+| `push-to-checkout` | It replaces the way git updates the work tree. An empty one moves the branch and leaves the old files. |
+| `proc-receive` | It takes over ref updates from git and has to answer in a protocol; a script that only ends with 0 makes them fail. |
+| `receive-report` | It takes part in the report of the receiving side to the pusher, so its presence alone could change it. Not measured: git 2.50.1 does not have this hook. |
+| `reference-transaction` | Seven runs for one commit; `git init` runs it before there is a repository (git 2.55.0). |
+| `post-index-change` | Even `git status` runs it. |
+
+`fsmonitor-watchman` is not written either: `core.fsmonitor` names its path, so
+`core.hooksPath` does not affect it.
+
+### Cost
+
+An ordinary commit runs four of the scripts (`pre-commit`, `prepare-commit-msg`,
+`commit-msg`, `post-commit`), each a shell and one `git rev-parse`.
+
+| `git commit`, the repository has no hooks of its own | Mean |
+| --- | --- |
+| before (no `core.hooksPath`) | 8 ms (7.7, 8.3, 7.8) |
+| after (installed hooks enabled) | 33 ms (36.2, 31.2, 32.9) |
+
+Measured with git 2.50.1 on macOS 15 (arm64): in a new repository, after 40
+commits to warm up, three rounds of 40 times `git commit -q --allow-empty -m work`
+without and 40 times with the setting, one after the other; the time of each 40
+divided by 40.
+
+### What they do not cover
+
+- `git push --no-verify` skips the check.
+- A tool that does not run git's hooks is not checked, for example one with its
+  own implementation of the git protocol, or an upload through a web API.
+- A `core.hooksPath` in the configuration of a repository, as some hook managers
+  set it, goes before the global one: nothing of this runs there. `doctor` finds
+  such repositories.
+- The foreman pipeline sets `core.hooksPath` to `/dev/null`; it has a gate of its
+  own before it pushes.
+- A repository of another owner that git accepts by `safe.directory` is checked,
+  but its `[[repo]]` is not recognised: it is judged as an unregistered one.
+
+## Doctor
+
+`doctor` looks for the git repositories below the `roots` of `[doctor]` and says
+which pushes are checked, which are not, and which would be refused. It only
+reads: it runs git commands that only read, takes no lock, refreshes no index,
+fetches nothing, writes no file and runs no command of a `[[vault]]`. It uses
+the network only to ask GitHub about visibility.
+
+### What it finds
+
+Ordinary repositories, linked work trees, submodules and bare repositories, also
+those inside another repository. The directories of one repository are one entry.
+A directory of `exclude` is not entered, whatever the way its path is written,
+and neither is a root below it. `.git` and `node_modules` are not entered either;
+the last line has the numbers of both kinds. Symbolic links are not followed,
+except a root that is one. The own directories of a bare repository (`objects`,
+`worktrees` and so on) are passed over and not counted.
+
+A repository is called by its root and the path below it: `root 1: work/notes`
+is in the first entry of `roots`. An absolute path is not printed, since the
+rules would mask all of it. What a rule, any words list or a vault matches in
+the rest is masked, and a name with control characters is quoted.
+
+### What it says
+
+| Level | Meaning |
+| --- | --- |
+| `problem` | A push goes unchecked, or is refused. |
+| `unknown` | It could not be found out. The other repositories are still judged. |
+| `hint` | Worth knowing; a push is not refused for it, or the repository is not registered. |
+| `ok` | How the repository is judged, and that its pushes are checked. |
+
+- **Hooks.** git is asked for the hooks directory it uses in the repository, with
+  the configuration of the user, so a setting of the repository or of one work
+  tree counts. The `pre-push` there must be exactly what `install` writes and be
+  executable, and the program and the config directory it names must exist; the
+  directory must be the one of this run. Anything else is a problem, also a
+  `pre-push` written by hand that runs `check-push`. A work tree with another
+  result than the first is told apart. The report does not say which
+  configuration names the directory, so not that the reason is a
+  `core.hooksPath` of the repository.
+- **Own hooks** that do not run while the installed ones are enabled (see the
+  table above): a hint with their names.
+- **Registration.** A repository no `[[repo]]` names is a hint; one that two of
+  them name is a problem.
+- **Identity.** `user.email` as git resolves it, when it is not a noreply address,
+  and the number of commits that `check-push` refuses for the author or committer
+  address, by the same rule. Counted are the commits of the local branches, the
+  tags and the HEAD of the work trees found that no remote-tracking ref has. Both
+  are problems in a registered repository and hints in another one; an unset
+  `user.email` is a hint. No address is printed. The other rules are not
+  forecast.
+- **Words lists**, the global one and that of the repository together: a list that
+  cannot be read is a problem. When both hold no word, that is a problem in a
+  public or unregistered repository and a hint in a private one.
+- **Vaults**, once for all repositories: one that is damaged or was never
+  refreshed is a problem, one whose last refresh is over `max_age_days` ago a
+  hint, since the checks only warn then.
+
+A root that does not exist and a directory that cannot be read are unknown.
+
+### Visibility on GitHub
+
+`doctor` asks GitHub, as anybody may, whether outsiders can see the repositories
+that are pushed to, and compares that with `visibility`.
+
+**Addresses.** Every push address of every remote is read, as git rewrites it for
+the user (`git remote get-url --push --all`), in the first directory of each
+repository. Taken for a repository on GitHub are `https`, `http`, `git`, `ssh`
+and scp-like addresses of `github.com` (also `www.` and `ssh.`) with a path
+`owner/repo`. Other hosts and directories are not looked at. Not recognised are
+an ssh or scp host without a dot or with `github` in it (an alias of the ssh
+configuration, which is not read), another scheme, a remote helper, an address
+that cannot be parsed and a GitHub path that is not `owner/repo`. An ssh alias
+with a dot and without `github` in it is taken for another host. No address is
+printed, only `owner/repo`.
+
+**Requests.** `GET https://api.github.com/repos/<owner>/<repo>`, with no token,
+no cookie and nothing from netrc; the `User-Agent` is `privguard`. A proxy set in
+the environment is used. A request has 10 seconds, and a redirect is followed
+only on the same host. Each repository is asked about once, whatever the case of
+its name: first those registered as private, then as public, then the others.
+When GitHub refuses with 403 or 429 and its headers say that the rate limit is
+reached (`x-ratelimit-remaining: 0` or `retry-after`), nothing more is asked.
+Without a token GitHub allows 60 requests an hour from one address.
+
+| What GitHub tells | registered private | registered public | not registered |
+| --- | --- | --- | --- |
+| 200, not private: outsiders can see it | problem | ok | hint |
+| 404: outsiders cannot see it, or it does not exist | ok (matches; a 404 says no more) | hint | hint |
+| nothing: no answer in time, rate limit, another status, an answer that cannot be read, or an address that is not recognised | unknown | unknown | hint |
+
+So exit code 4 means that a registered repository was not checked. A repository
+that two `[[repo]]` name counts as private when one of them says so.
+
 ## Config directory
 
 Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
@@ -445,11 +637,16 @@ Given by `--home`, or `PRIVGUARD_HOME`. There is no default.
     max_prompt_bytes = 200000       # optional, default 200000, for each call
     max_calls = 10                  # optional, default 10, for each run
 
+    [doctor]
+    roots = ["/path/to/projects"]   # where `doctor` looks for repositories
+    exclude = ["/path/to/projects/third-party"]   # optional, not entered
+
 A missing `config.toml`, a wrong version or an unknown key is exit 2, and so is
 a `[[vault]]` without a command, with a number that is not positive, or with the
 name of another one (case ignored). So is a `[review]` with a number that is not
-positive; one without a command stops only `review`. A privguard older than
-`[[vault]]` or `[review]` refuses the whole file: upgrade first. A
+positive; one without a command stops only `review`. So is a `[doctor]` with a path that is
+not absolute; one without `roots` stops only `doctor`. A privguard older than
+`[[vault]]`, `[review]` or `[doctor]` refuses the whole file: upgrade first. A
 repository no `[[repo]]` names is public.
 
 | Visibility | Empty or missing words lists | Inline allow markers |

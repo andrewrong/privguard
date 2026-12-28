@@ -2,7 +2,7 @@
 
 在内容离开本机之前检查隐私数据：密钥、邮箱、手机号、本机路径与地址、自己定义的敏感词、不该进仓库的文件，以及提交身份。命中只报告规则、提交、文件、行号和改法，从不打印命中的内容（文件名里命中的部分会被遮住）。
 
-检查本身不向外发送任何内容。唯一会外发的是 `review`：它把没有命中规则的新增内容交给你在 `[review]` 里配置的命令，私有仓库必须写明 `review = true` 才会这样做。
+检查（`scan`、`check-text`、`check-push`）不向外发送任何内容。会外发的只有两个命令：`review` 把没有命中规则的新增内容交给你在 `[review]` 里配置的命令，私有仓库必须写明 `review = true` 才会这样做；`doctor` 会把推送地址里的 GitHub 仓库名（`owner/repo`）发给 GitHub。
 
 密钥检查的限制：只有格式明确的密钥（已知令牌、私钥、URL 里的账号密码、写死的密码）会拦下。“关键字后面跟一串随机字符”这类 generic-api-key 命中只是提示：`scan` 丢弃它，`check-text` 不查它。不要把通过当成“没有任何密钥”。
 
@@ -43,13 +43,59 @@
     privguard vault refresh <名>       运行数据来源的命令，把输出的值存成指纹
     privguard review [仓库目录]        让配置的模型命令看新增内容，报出可疑处
     privguard review dismiss <编号>    把一处可疑记为已处理，以后不再报
+    privguard install --dir <目录>     生成全局钩子，让所有仓库推送前都检查
+    privguard doctor                   体检：哪些仓库的推送会被检查，哪些会被拦
 
-钩子文件 `.git/hooks/pre-push`（需可执行）：
+让本机所有仓库的 `git push` 都先检查，见[全局钩子](#全局钩子)。只给一个仓库用时，钩子文件 `.git/hooks/pre-push`（需可执行）：
 
     #!/bin/sh
     exec privguard check-push "$@"
 
-退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型失败，4 没看完。
+退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型失败，4 没看完；`doctor` 的 1 是有问题，4 是只有未知。
+
+### 全局钩子
+
+    privguard install --dir ~/.privguard-hooks --home /path/to/config
+
+- **安装**：在 `--dir` 里生成一组 sh 脚本，写入 privguard 程序和配置目录的绝对路径。可以重复执行，结果不变；程序或配置目录换了位置后要再执行一次。目录里有不是它生成的同名文件时退出码 2，什么都不写。
+- **启用**：`install` 不改任何 git 配置，只打印命令，由你执行：`git config --global core.hooksPath '<目录>'`。
+- **撤销**：执行 `install` 打印的撤销命令。原来没设过就是 `git config --global --unset core.hooksPath`，设过就是恢复原值的命令。请在启用前记下它，启用之后就查不到原值了。原来那个目录里的钩子在启用期间不运行。
+
+启用后，每次推送先过 `check-push`，再运行仓库自己的 `pre-push`，两个都通过才放行。privguard 不在、崩溃、配置读不了时，推送会被拦下并说明原因，提交不受影响。仓库自己的其他钩子照常运行，linked worktree 也一样；例外是 `push-to-checkout`、`proc-receive`、`receive-report`、`reference-transaction`、`post-index-change`，启用期间不运行，理由和提交耗时见 [docs/design.md](docs/design.md#installed-hooks)。
+
+管不到的情况：
+
+- `git push --no-verify` 会跳过检查。
+- 不走 git 钩子的工具不受检查。
+- 仓库本地自己设了 `core.hooksPath`（有些钩子管理工具会这样做）时，全局的不生效。
+- foreman 流水线把 `core.hooksPath` 设为 `/dev/null`，它另有总闸门。
+
+### 体检
+
+`doctor` 扫一遍本机仓库，说清哪些推送会被检查、哪些不会、哪些会被拦住。它只读，不改任何文件，也不运行来源命令；联网只为查 GitHub 上的仓库外人能不能看到。先在 `config.toml` 里写明要扫的目录，路径都必须是绝对路径：
+
+    [doctor]
+    roots = ["/path/to/projects"]
+    exclude = ["/path/to/projects/third-party"]   # 可省，整个跳过
+
+    privguard doctor
+
+输出按仓库分条，仓库写成“第几个 root 加相对路径”，例如 `root 1: work/notes`；同一仓库的多个 worktree 合并成一条，嵌套仓库和子模块单独成条。每条里分几级：
+
+- `problem`（问题）：推送没被检查，或者会被拒绝。例如钩子没启用、被改过、指向的程序不在，已登记仓库的提交身份不是 noreply，敏感词表为空，指纹从未刷新。
+- `unknown`（未知）：读不了，查不出来；其余仓库照常检查。
+- `hint`（提示）：例如仓库没有登记，指纹过期，仓库自己的某个钩子在启用期间不运行。
+
+**GitHub 可见性**：从各仓库的全部推送地址认出 github.com 上的 `owner/repo`，不带任何令牌、cookie 或 netrc 请求 GitHub 公开 API，与配置里的公开或私有对照。其他主机不查。GitHub 仓库名因此会发给 GitHub；推送地址里的凭据不会发送，也不打印。
+
+- 登记私有而外人能看到是 `problem`；登记公开而能看到是正常。
+- 返回 404 只说明外人看不到（也可能不存在）：登记私有时算相符，但不代表已确认它是私有的；登记公开时是提示。
+- 网络失败、超时、被限流、其他状态码、回答读不懂、推送地址认不出（如 ssh 别名）是 `unknown`；没登记的仓库只给提示。所以退出码 4 只表示有已登记的仓库没核实。
+- 被限流后不再发请求。先查登记为私有的。不带令牌时 GitHub 每个地址每小时只给 60 次。
+
+末行是合计，以及没有进入的目录数。邮箱、敏感词和命中的值从不打印。退出码：0 正常或只有提示，1 有问题，2 用法或配置错误，4 没有问题但有未知。
+
+它只说推送没被检查，不说明原因是仓库本地自设了 `core.hooksPath`。除身份外，其他规则会不会拦下未推送的内容也不预告。旧版 privguard 读到 `[doctor]` 会拒绝整个配置，先升级再添加。细节见 [docs/design.md](docs/design.md#doctor)。
 
 ### 测试数据提醒
 
