@@ -3,7 +3,8 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`internal/fake`; the fingerprints of real values are in `internal/vault`:
+`internal/fake`, the file written beside its output in `internal/manifest`; the
+fingerprints of real values are in `internal/vault`:
 `vault refresh` fills it and every check reads it. `internal/hooks` holds the
 scripts of `install` and recognises them for `doctor`. `internal/review` lets a language model read committed
 text, for the command `review`.
@@ -22,7 +23,8 @@ sends to GitHub the names of the repositories on github.com that are pushed to
 | `privguard scan [--home d] <dir>` | A repository as a first publication: every tracked file, every commit of every local branch and tag, and HEAD. |
 | `privguard check-text [--home d]` | The text on standard input. |
 | `privguard check-push [--home d] [remote url]` | What a `git push` is about to publish, read from the git pre-push protocol on standard input. |
-| `privguard fake --seed N [--keep field]... <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
+| `privguard fake --seed N [--keep field]... [--out name.fake.json] <file\|->` | Nothing: it turns a real JSON document into fake data (see Fake data). |
+| `privguard fake --check <name.fake.json>...` | Whether fake data files still match their manifests (see Manifest). |
 | `privguard vault refresh [--home d] <name>` | Nothing: it stores the fingerprints of real values (see Refresh). |
 | `privguard review [--home d] [--full] [dir]` | What a language model finds suspicious in the new commits of the repository `dir` (default: the current directory). It stops no push (see Review). |
 | `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
@@ -51,7 +53,7 @@ The other commands do not read `GIT_DIR`.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean. |
-| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. |
+| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
 | 3 | `review` only: the model command failed or gave no usable answer. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
@@ -128,8 +130,8 @@ reminder through `Warn`.
 samples: the same keys in the same order, nesting, array lengths and types, with
 other values. The input is a file or `-` for standard input, at most 16 MiB. The
 flags may stand before or after it. It reads no config directory. The result,
-indented by two spaces, is the only thing written to standard output, and only
-with exit code 0.
+indented by two spaces, is written only with exit code 0: to standard output,
+where nothing else is written, or with `--out` to a file (see Manifest).
 
 `null`, `true`, `false` and the empty string stay. Every other value is
 replaced. A field is an ID field when its name ends in the word id, account,
@@ -177,6 +179,45 @@ that is equal to a whole kept value was released with it.
 Messages name fields by path (`$.rows[0].note`), or a byte offset, never a
 value. A key that looks like data or holds a replaced value is named by its
 position: `$.rows[0].<key 2>`.
+
+### Manifest
+
+`--out <name>.fake.json` writes the result to that file and a manifest beside it,
+`<name>.fake.meta.json`; standard output stays empty. Another file name is exit
+2. The manifest is JSON:
+
+    {
+      "version": 1,
+      "generator": "privguard fake",
+      "keep": ["status"],
+      "keep_hidden": 1,
+      "sha256": "<hex digest of the bytes of the data file>"
+    }
+
+`keep` holds the names given to `--keep`, each once. A name that looks like data
+or holds a replaced value is not written, only counted in `keep_hidden` (left
+out when zero). The manifest holds no seed, no input path and no value.
+
+Nothing is written when the self-check fails. Existing files are overwritten
+only when both are there, as regular files, and match each other; otherwise it
+is exit 2 and they stay as they are. Each file is written to a temporary file
+that is then renamed (mode 0644). The two are not replaced in one step: a run
+that is interrupted between them leaves a pair that does not match.
+
+`fake --check <file>...` takes data files and compares each with its manifest:
+exit 0 when all match; exit 1, naming the file on standard error, when one does
+not match, the data file or the manifest is missing, or the manifest cannot be
+read; exit 2 for a usage error or a file that cannot be read.
+
+`check-push` (for the data files whose data or manifest the pushed commits
+touch, as they are at the pushed tip) and `scan` (for all at HEAD) say on
+standard error which `*.fake.json` do not match or have no manifest. This is a
+reminder like that of precise amounts: standard output and the exit code are the
+same with and without it, and it is no finding.
+
+The manifest allows nothing: no rule reads it, and a fake data file is checked
+like any other. The comparison only finds changes made by accident, not someone
+who changes both files. A formatter that changes bytes is reported too.
 
 ## Vault
 

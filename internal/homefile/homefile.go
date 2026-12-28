@@ -1,6 +1,6 @@
-// Package homefile keeps small private files in the config directory: random
-// keys and files that are replaced as a whole. No error names a path, so that
-// the location of the config directory is not printed.
+// Package homefile writes small files safely: the random keys of the config
+// directory and files that are replaced as a whole. No error names a path, so
+// that the location of the config directory is not printed.
 package homefile
 
 import (

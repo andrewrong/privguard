@@ -40,4 +40,4 @@
 
     privguard fake --seed 1 --keep status real.json > sample.json
 
-它保留结构和字段名，换掉其余的值；`--keep` 按字段名原样保留整个子树，保留的内容由使用者自己负责。更多说明见 [README](../README.md) 和 [design.md](design.md)。
+它保留结构和字段名，换掉其余的值；`--keep` 按字段名原样保留整个子树，保留的内容由使用者自己负责。加 `--out <名>.fake.json` 会同时写出说明文件，之后可用 `privguard fake --check` 发现无意的改动。更多说明见 [README](../README.md) 和 [design.md](design.md)。

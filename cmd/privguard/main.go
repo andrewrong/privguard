@@ -3,8 +3,10 @@
 //	privguard scan [--home dir] <dir>              before a first publication
 //	privguard check-text [--home dir]              text on standard input
 //	privguard check-push [--home dir] [remote url] as a git pre-push hook
-//	privguard fake --seed N [--keep field]... <file|->
+//	privguard fake --seed N [--keep field]... [--out name.fake.json] <file|->
 //	                                               fake data from a JSON document
+//	privguard fake --check <file>...               fake data files against their
+//	                                               manifests
 //	privguard vault refresh [--home dir] <name>    fingerprint the values a
 //	                                               configured command prints
 //	privguard review [--home dir] [--full] [dir]   give new commits to a
@@ -40,7 +42,8 @@ const usage = `usage:
   privguard scan [--home dir] <dir>
   privguard check-text [--home dir] < text
   privguard check-push [--home dir] [remote url] < pre-push lines
-  privguard fake --seed N [--keep field]... <file|->
+  privguard fake --seed N [--keep field]... [--out name.fake.json] <file|->
+  privguard fake --check <name.fake.json>...
   privguard vault refresh [--home dir] <name>
   privguard review [--home dir] [--full] [dir]
   privguard review dismiss [--home dir] <id>...
@@ -266,14 +269,17 @@ func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, e
 	return found, nil
 }
 
-// remind says on stderr where the test data at HEAD holds precise amounts. It
-// never changes the result of the scan, also when it cannot be done.
+// remind says on stderr where the test data at HEAD holds precise amounts and
+// which fake data there does not match its manifest. It never changes the
+// result of the scan, also when it cannot be done.
 func (a app) remind(ctx context.Context, dir string, check privguard.PublicationCheck) {
-	text, err := check.PreciseAmounts(ctx, dir)
-	switch {
-	case err != nil:
-		fmt.Fprintf(a.stderr, "privguard scan: reminder not checked: %v\n", err)
-	case text != "":
-		fmt.Fprintln(a.stderr, text)
+	for _, reminder := range []func(context.Context, string) (string, error){check.PreciseAmounts, check.StaleFakes} {
+		text, err := reminder(ctx, dir)
+		switch {
+		case err != nil:
+			fmt.Fprintf(a.stderr, "privguard scan: reminder not checked: %v\n", err)
+		case text != "":
+			fmt.Fprintln(a.stderr, text)
+		}
 	}
 }
