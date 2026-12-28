@@ -56,7 +56,7 @@ The other commands do not read `GIT_DIR`.
 | 0 | Clean. |
 | 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON). Nothing may be published. For `vault refresh`: nothing is stored. |
-| 3 | `review` only: the model command failed or gave no usable answer. |
+| 3 | `review` only: the model command cannot be started, or the model does not answer well even about the built-in material. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
 
 `review` has four different results; the first that applies in the order 2, 3, 1,
@@ -422,33 +422,67 @@ The list is empty when nothing is suspicious. The codes are `person`, `account`,
 output of a model into this form is the task of the command. Other members are
 ignored.
 
-The model failed (exit 3) when the command cannot be started, ends with another
-status than 0, runs longer than `timeout_seconds` or prints over 64 MiB, and when
-the answer is no such object, has no list, an unknown code, or a block or line
-that is not in this batch. A failed answer is not used at all.
+An answer is bad when the command ends with another status than 0, runs longer
+than `timeout_seconds` or prints over 64 MiB, and when its output is no such
+object, has no list, or has a finding with an unknown code or a block or line that
+is not in this batch. In the last case the other findings are valid and are kept,
+but the batch still counts as not read: the model may mean a place that privguard
+cannot find. See Bad answers.
 
 A finding on a line of context (see Material) is dropped: it is not stored, and
 it does not make the answer unusable.
 
-A run makes at most `max_calls` calls of at most `max_prompt_bytes` each; that is
-the only limit on cost, because privguard knows no prices.
+A run makes at most `max_calls` calls of at most `max_prompt_bytes` each, and one
+more for the built-in material below; that is the only limit on cost, because
+privguard knows no prices.
+
+### Bad answers
+
+A command that cannot be started ends the run at once (exit 3): the position
+stays and nothing is tried again.
+
+After any other bad answer privguard first checks that the model works at all, at
+most once in a run: it sends a small invented material that is built in and always
+the same. This call does not count against `max_calls`. When that answer is bad
+too, the model or its configuration is at fault: exit 3, the position stays and
+nothing is left out. Otherwise the batch is asked about again in two halves (by
+new lines), and so are they, at most three times, to an eighth of the batch.
+These calls count against `max_calls`. A part sends no lines of context, so that
+a line the model chokes on cannot spoil its neighbours. The pieces still to be
+asked about are stored with the position, so a run that reaches the limit is
+continued at the same size; `max_calls = 1` gets past a failing part too.
+
+A piece that is still answered badly at an eighth, or that is one line, is left
+out: it is stored as not reviewed (ID, file, first and last line, commit and the
+kind of reason: command failed, answer unusable, or a finding that does not
+exist; never its text or a word of the model; a file name a rule matches is
+`[withheld name]`), one entry for each file or commit message in it, and the
+reading goes on after it. Its ID is made of the path and its lines, so equal
+parts of one file have one entry.
+
+Since the model is checked only once in a run, a model that stops working later
+in that run has parts left out that it could have read. They are reported like
+the others until they are dismissed.
 
 ### Result
 
 Each finding is a line with the place, the code, privguard's own words for the
 code and an ID. Nothing the model writes is repeated, on standard error neither,
 so a result cannot quote the repository. What was not read is named: the blocks
-left at the limit or after a failure, files and lines that are too large (each is
-exit 4 in the run that passes it over, later runs do not come back to it) and the
-number of binary files (no reason for exit 4).
+left at the limit or after a failure (run it again to go on), the parts that are
+not reviewed (every run names them and ends with 4, or 1 with open findings,
+until they are dismissed; running again changes nothing, a person has to look),
+files and lines that are too large (each is exit 4 in the run that passes it
+over, later runs do not come back to it) and the number of binary files (no
+reason for exit 4).
 
 A finding is reported again by every run until its line is no longer in that file
 at HEAD. It is then removed, with one notice that the history still holds it. One
 in a commit message stays, and so does one in a file that has become binary or
 too large. Without new content the command is not started.
 
-`review dismiss` moves findings, named by their ID, from the open ones to the
-dismissed ones. From then on the model may name such a line again, with `--full`
+`review dismiss` moves findings and parts that are not reviewed, named by their
+ID, from the open ones to the dismissed ones. From then on the model may name such a line again, with `--full`
 too: it is not stored, not printed and does not change the exit code. Since the
 ID is made of the path and the line, this holds after the line moved, and a line
 with other content is a new finding. So is the same line in another file. A
@@ -460,12 +494,13 @@ repository has to be named by one `[[repo]]`.
 ### State
 
     review/key           # 32 random bytes, made at the first review
-    review/<name>.json   # the position, findings and dismissed IDs of a repository
+    review/<name>.json   # the position, findings, parts left out and dismissed IDs
     review/<name>.lock   # held while a review of it runs; a second one is exit 2
 
 The directory has mode 0700, the files 0600; the state is written to a temporary
-file that is then renamed, after each batch that succeeded. So a failed batch is
-given again by the next run, and a run that reached the limit is continued.
+file that is then renamed, after each batch or piece that was dealt with. So what
+was not read is given again by the next run, and a run that reached the limit is
+continued.
 `--full` starts over with the whole tree at HEAD and keeps the findings.
 
 A finding is stored as its ID, file, line, commit and code, never with the text;
@@ -477,8 +512,11 @@ line. It does not depend on the line number or the code, so a line that moves or
 is given another reason stays the same finding; equal lines of one file, and equal
 lines of commit messages, are one. A state with open or dismissed findings and
 no key, a damaged state and one of an unknown version are
-exit 2; no new key is made then. A privguard without `review dismiss` calls a
-state with dismissed IDs damaged: upgrade first.
+exit 2; no new key is made then. Parts that are not reviewed count like findings
+here. The members for them and for the pieces (`unreviewed`, `split`) are left
+out while there are none, and the version stays 1. A privguard that does not know
+a member (dismissed IDs, parts left out, pieces) calls the state damaged:
+upgrade first.
 
 ### Material
 

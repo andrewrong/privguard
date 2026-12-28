@@ -16,24 +16,39 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 		return nil, fmt.Errorf("review: a batch of at most %d bytes holds nothing", maxBytes)
 	}
 	var out []Batch
-	var current Batch
-	size := 0   // bytes of the rows of current
-	headed := 0 // the number of the block whose header is the last one in current
-	finish := func(next Position) {
-		current.addContext(maxBytes - size)
-		current.Text, current.Next = current.render(), next
-		out = append(out, current)
-		current, size = Batch{}, 0
+	for at, more := m.start, true; more; {
+		var b Batch
+		if b, more = m.batch(at, maxBytes, 0); more {
+			out = append(out, b)
+			at, more = b.Next, b.Next != m.End
+		}
 	}
-	for i := range m.Blocks {
+	return out, nil
+}
+
+// batch is the first batch from the position at, or false when nothing is left.
+// With maxLines it holds at most that many new lines and no context, so that
+// it is no more than a part of a batch that was asked about before.
+func (m *Material) batch(at Position, maxBytes, maxLines int) (Batch, bool) {
+	var current Batch
+	size, lines := 0, 0 // bytes and new lines of the rows of current
+	headed := 0         // the number of the block whose header is the last one in current
+	finish := func(next Position) (Batch, bool) {
+		if maxLines == 0 {
+			current.addContext(maxBytes - size)
+		}
+		current.Text, current.Next = current.render(), next
+		return current, true
+	}
+	for i := at.Block; i < len(m.Blocks) && at != m.End; i++ {
 		b := &m.Blocks[i]
 		header := b.header()
-		for n := range b.Lines {
+		first := 0
+		if i == at.Block {
+			first = at.Line
+		}
+		for n := first; n < len(b.Lines); n++ {
 			l := &b.Lines[n]
-			if i < m.start.Block || i == m.start.Block && n < m.start.Line {
-				continue // read before
-			}
-			at := Position{Done: m.start.Done, Target: m.start.Target, Block: i, Line: n}
 			line := row{block: b, line: l}.String()
 			if len(header)+len(line) > maxBytes {
 				current.Unread = append(current.Unread, Place{Block: b.Number, Commit: b.Commit, Name: b.Name, Line: l.Number})
@@ -42,21 +57,34 @@ func (m *Material) Batches(maxBytes int) ([]Batch, error) {
 			whole := header + line
 			if headed == b.Number && size+len(line) <= maxBytes {
 				whole = line
-			} else if size+len(whole) > maxBytes {
-				finish(at)
+			}
+			if size+len(whole) > maxBytes || maxLines > 0 && lines == maxLines {
+				return finish(Position{Done: at.Done, Target: at.Target, Block: i, Line: n})
 			}
 			if whole != line {
 				current.rows = append(current.rows, row{block: b})
 			}
 			current.rows = append(current.rows, row{block: b, line: l})
 			size += len(whole)
+			lines++
 			headed = b.Number
 		}
 	}
 	if size > 0 || len(current.Unread) > 0 {
-		finish(m.End)
+		return finish(m.End)
 	}
-	return out, nil
+	return Batch{}, false
+}
+
+// newLines are the rows of the lines b asks about.
+func (b Batch) newLines() []row {
+	var out []row
+	for _, r := range b.rows {
+		if r.line != nil && !r.context {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // render is the text of the rows of b.

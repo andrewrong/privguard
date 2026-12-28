@@ -17,6 +17,9 @@ import (
 //	flag      lines "text<TAB>code": the answer names each line of the material
 //	          that holds text
 //	answer    is printed instead
+//	garble    a text: no JSON is printed when the material holds it
+//	bogus     a text: the answer also names a block that was not in the prompt
+//	          when the material holds it
 //	noise     is printed to standard error
 //	exit      the exit status
 //	fail-from the call from which on the exit status is 1
@@ -57,6 +60,14 @@ func playModel(dir string) {
 	answer := said("answer")
 	if answer == "" {
 		answer = flagged(string(prompt), said("flag"))
+		_, material, _ := strings.Cut(string(prompt), "\nMATERIAL\n")
+		if text := said("bogus"); text != "" && strings.Contains(material, text) {
+			answer = strings.Replace(answer, "[", `[{"block":99,"line":1,"code":"other"},`, 1)
+			answer = strings.Replace(answer, "},]", "}]", 1)
+		}
+		if text := said("garble"); text != "" && strings.Contains(material, text) {
+			answer = "zqprose from the model"
+		}
 	}
 	_, _ = os.Stdout.WriteString(answer)
 	code, _ := strconv.Atoi(said("exit")) // 0 when it is not there

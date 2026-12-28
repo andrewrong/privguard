@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -81,6 +80,9 @@ func (a app) reportReview(res review.Result) {
 	for _, at := range res.Unread {
 		fmt.Fprintf(a.stdout, "privguard review: not finished: %s is too long for one call; look at it yourself\n", at)
 	}
+	for _, u := range res.Unreviewed {
+		fmt.Fprintf(a.stdout, "privguard review: not reviewed: %s\n", u)
+	}
 	if res.Binary > 0 {
 		fmt.Fprintf(a.stdout, "privguard review: %d binary file(s) not read\n", res.Binary)
 	}
@@ -119,7 +121,7 @@ func (a app) runReview(ctx context.Context, home, dir string, full bool) (review
 func (a app) askModel(ctx context.Context, c reviewConfig, prompt string) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "privguard-review-")
 	if err != nil {
-		return nil, errors.New("no temporary directory can be made")
+		return nil, fmt.Errorf("%w: no temporary directory can be made", review.ErrCannotStart)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool {

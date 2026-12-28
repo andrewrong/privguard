@@ -285,25 +285,24 @@ func TestReviewGarbledAnswer(t *testing.T) {
 	commit(t, m.repo, "b.txt", "two\n") // block 1 is the message, block 2 the file
 	entry := func(place, code string) string { return `{"findings":[{` + place + `,"code":"` + code + `"}]}` }
 	for name, answer := range map[string]string{
-		"no output":       " ",
-		"prose":           "Nothing to report.",
-		"code fence":      "```json\n{\"findings\":[]}\n```",
-		"text after it":   `{"findings":[]} done`,
-		"a list":          `[]`,
-		"null":            `null`,
-		"no findings":     `{"result":[]}`,
-		"findings null":   `{"findings":null}`,
-		"findings twice":  `{"findings":[{"block":2,"line":1,"code":"other"}],"findings":[]}`,
-		"other case":      `{"Findings":[]}`,
-		"wrong type":      `{"findings":[{"block":"2","line":1,"code":"other"}]}`,
-		"empty entry":     `{"findings":[{}]}`,
-		"no code":         `{"findings":[{"block":2,"line":1}]}`,
-		"unknown code":    entry(`"block":2,"line":1`, "zqsecret"),
-		"unknown block":   entry(`"block":3,"line":1`, "other"),
-		"block zero":      entry(`"block":0,"line":1`, "other"),
-		"unknown line":    entry(`"block":2,"line":2`, "other"),
-		"line zero":       entry(`"block":2,"line":0`, "other"),
-		"one good, a bad": `{"findings":[{"block":2,"line":1,"code":"other"},{"block":2,"line":9,"code":"other"}]}`,
+		"no output":      " ",
+		"prose":          "Nothing to report.",
+		"code fence":     "```json\n{\"findings\":[]}\n```",
+		"text after it":  `{"findings":[]} done`,
+		"a list":         `[]`,
+		"null":           `null`,
+		"no findings":    `{"result":[]}`,
+		"findings null":  `{"findings":null}`,
+		"findings twice": `{"findings":[{"block":2,"line":1,"code":"other"}],"findings":[]}`,
+		"other case":     `{"Findings":[]}`,
+		"wrong type":     `{"findings":[{"block":"2","line":1,"code":"other"}]}`,
+		"empty entry":    `{"findings":[{}]}`,
+		"no code":        `{"findings":[{"block":2,"line":1}]}`,
+		"unknown code":   entry(`"block":2,"line":1`, "zqsecret"),
+		"unknown block":  entry(`"block":3,"line":1`, "other"),
+		"block zero":     entry(`"block":0,"line":1`, "other"),
+		"unknown line":   entry(`"block":2,"line":2`, "other"),
+		"line zero":      entry(`"block":2,"line":0`, "other"),
 	} {
 		m.says("answer", answer)
 		got := m.review()
@@ -312,6 +311,9 @@ func TestReviewGarbledAnswer(t *testing.T) {
 			t.Errorf("%s: the bad answer is used:\n%s%s", name, got.out, got.err)
 		}
 	}
+	// What is valid in a bad answer is kept, the position stays all the same.
+	m.says("answer", `{"findings":[{"block":2,"line":1,"code":"other"},{"block":2,"line":9,"code":"other"}]}`)
+	m.failed("one good, a bad", m.review(), done, "not finished", "b.txt@")
 	m.says("answer", `{"findings":[{"block":2,"line":1,"code":"other","reason":"zqsecret"}],"note":"zqsecret"}`)
 	if got := m.review(); got.code != 1 || strings.Contains(got.out+got.err, "zqsecret") {
 		t.Errorf("more members than asked for: %+v", got)
@@ -357,6 +359,9 @@ func TestReviewStopsAtLimitAndResumes(t *testing.T) {
 		_, material, _ := strings.Cut(m.got("prompt", call), "MATERIAL\n")
 		if len(m.got("prompt", call)) > 8000 {
 			t.Errorf("prompt %d has %d bytes", call, len(m.got("prompt", call)))
+		}
+		if strings.Contains(material, "invented garden") {
+			continue // the built-in material
 		}
 		for line := range strings.Lines(material) {
 			if name, ok := strings.CutPrefix(line, "1: "); ok {
