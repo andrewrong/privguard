@@ -55,6 +55,10 @@ type PushCheck struct {
 	// Types are extra file types (".csv", or a base name) this repository may
 	// add; forbidden types stay forbidden.
 	Types []string
+	// WarnNewTypes turns "file-type-not-allowed" (only that kind) from a
+	// finding into a reminder sent to Warn, for a repository that outsiders
+	// cannot see. Off, a new file type is refused.
+	WarnNewTypes bool
 	// Vault finds real values (see LoadVault); nil finds none.
 	Vault ValueFinder
 	// GitDir names the repository as GIT_DIR does (a relative one starts at
@@ -62,8 +66,8 @@ type PushCheck struct {
 	// directory. A hook passes the GIT_DIR git gave it.
 	GitDir string
 	// Warn receives the advisory findings, the reminder of precise amounts in
-	// test data and that of fake data that does not match its manifest, each
-	// as one text (no values).
+	// test data, that of fake data that does not match its manifest and that
+	// of new file types (see WarnNewTypes), each as one text (no values).
 	Warn func(string)
 }
 
@@ -124,6 +128,10 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	if err != nil {
 		return err
 	}
+	var newTypes []string
+	if c.WarnNewTypes {
+		commits, newTypes = splitNewTypes(commits)
+	}
 	found = append(found, commits...)
 	for _, t := range tags {
 		found = append(found, names.checkTag(t)...)
@@ -133,6 +141,9 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	}
 	if c.Warn != nil && len(said.precise) > 0 {
 		c.Warn(preciseText(said.precise))
+	}
+	if c.Warn != nil && len(newTypes) > 0 {
+		c.Warn(newTypesText(newTypes))
 	}
 	if c.Warn != nil {
 		switch text, err := names.pushedFakes(ctx, dir, tips); {
@@ -146,6 +157,24 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 		return &Refusal{Findings: found}
 	}
 	return nil
+}
+
+// splitNewTypes takes the findings of a new file type out of the findings of
+// commits, returning the names of their files (masked, without the commit).
+func splitNewTypes(found []Finding) (rest []Finding, names []string) {
+	for _, f := range found {
+		if f.Kind != kindNewType {
+			rest = append(rest, f)
+			continue
+		}
+		names = append(names, f.File[:strings.LastIndexByte(f.File, '@')])
+	}
+	return rest, names
+}
+
+// newTypesText is the reminder of the files of a new type.
+func newTypesText(names []string) string {
+	return reminderText("privguard reminder (not blocking): "+kindNewType+" in a private repository", names)
 }
 
 // publishedState is what a remote already has next to the new commits: the

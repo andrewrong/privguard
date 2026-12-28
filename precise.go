@@ -158,18 +158,23 @@ func preciseReminder(ctx context.Context, dir, ref string, names Config) (string
 // maxPlaces is how many places a reminder lists.
 const maxPlaces = 20
 
-// preciseText is the reminder of the places at: each once, at most maxPlaces.
-func preciseText(at []string) string {
+// reminderText is head and the places at: each once, at most maxPlaces.
+func reminderText(head string, at []string) string {
 	seen := map[string]bool{}
 	at = slices.DeleteFunc(slices.Clone(at), func(p string) bool {
 		old := seen[p]
 		seen[p] = true
 		return old
 	})
-	lines := []string{"privguard reminder (not blocking): test data with more than 3 significant digits may be copied from real data"}
-	lines = append(lines, at[:min(len(at), maxPlaces)]...)
+	lines := append([]string{head}, at[:min(len(at), maxPlaces)]...)
 	if more := len(at) - maxPlaces; more > 0 {
 		lines = append(lines, fmt.Sprintf("and %d more", more))
 	}
-	return strings.Join(append(lines, "Test data standard: docs/test-data.md"), "\n")
+	return strings.Join(lines, "\n")
+}
+
+// preciseText is the reminder of the places at.
+func preciseText(at []string) string {
+	return reminderText("privguard reminder (not blocking): test data with more than 3 significant digits may be copied from real data", at) +
+		"\nTest data standard: docs/test-data.md"
 }

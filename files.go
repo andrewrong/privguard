@@ -9,6 +9,9 @@ import (
 // MaxFileBytes is the P3 size limit for one file (1 MiB).
 const MaxFileBytes = 1 << 20
 
+// kindNewType is the finding of a file type that is neither listed nor tracked.
+const kindNewType = "file-type-not-allowed"
+
 // Size caps of the small non-screenshot assets P3 lets through.
 const (
 	MaxImageBytes = 64 << 10  // images
@@ -86,7 +89,7 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 	case forbiddenExts()[ext]:
 		add("forbidden-file")
 	case ext != "" && !allowedExts()[ext] && !allowedBases()[base] && !known[ext] && !known[base]:
-		add("file-type-not-allowed")
+		add(kindNewType)
 	}
 	if len(content) > MaxFileBytes {
 		add("too-large")

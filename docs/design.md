@@ -82,6 +82,16 @@ one of these, or the repository already tracks the extension, or its `[[repo]]`
 names it in `types`. Env templates and small images, audio and fonts have rules
 of their own. Anything else is `file-type-not-allowed`.
 
+In `check-push`, for a repository that a `[[repo]]` registers as `private`,
+`file-type-not-allowed` does not refuse: outsiders cannot see it. The file names
+(masked as in findings, each once, 20 listed and the rest counted) are a
+reminder on standard error; it is no finding and changes no exit code. Nothing
+else is relaxed: the other findings of the same file (forbidden kind, size,
+binary, content and name rules, vault) still refuse. Public and unregistered
+repositories and `scan` refuse the type as before. A library caller turns this on
+with `PushCheck.WarnNewTypes` (off by default) and receives the reminder through
+`Warn`.
+
 - Source: `go mod sum py pyi rs swift java kt kts c h cc cpp hpp m mm cs php rb
   pl lua scala dart js jsx mjs cjs ts tsx vue svelte html tmpl css scss less sql
   graphql proto tf gradle cmake mk sh bash zsh fish ps1 bat vim el`.

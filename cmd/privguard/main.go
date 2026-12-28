@@ -213,7 +213,8 @@ func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, e
 		return nil, err
 	}
 	err = privguard.PushCheck{Terms: s.words, NoMarkers: s.strict(), Approved: s.approved(), Types: s.Types, Vault: known, GitDir: at.gitDir,
-		Warn: func(text string) { fmt.Fprintln(a.stderr, text) }}.Check(ctx, a.dir, refs)
+		WarnNewTypes: !s.strict(), // only a repository registered as private
+		Warn:         func(text string) { fmt.Fprintln(a.stderr, text) }}.Check(ctx, a.dir, refs)
 	var refused *privguard.Refusal
 	if errors.As(err, &refused) {
 		return refused.Findings, nil
