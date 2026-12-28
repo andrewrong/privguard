@@ -7,6 +7,8 @@ import (
 	"io"
 	"os/exec"
 	"time"
+
+	"github.com/andrewrong/privguard/internal/review"
 )
 
 const (
@@ -64,7 +66,7 @@ func (a app) output(ctx context.Context, p program) ([]byte, error) {
 	case errors.Is(err, exec.ErrWaitDelay):
 		return nil, errors.New("the command ended but its output stayed open")
 	case err != nil && cmd.Process == nil: // the error would name the program's path
-		return nil, errors.New("the command cannot be started")
+		return nil, review.ErrCannotStart
 	case err != nil:
 		return nil, errors.New("the output of the command cannot be read")
 	}

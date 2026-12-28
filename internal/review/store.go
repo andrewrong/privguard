@@ -29,6 +29,11 @@ type state struct {
 	Findings []Finding `json:"findings"`
 	// Dismissed are the IDs of the findings the owner has dealt with.
 	Dismissed []string `json:"dismissed,omitzero"`
+	// Split are the pieces still to be asked about, from Position on, of a
+	// batch that was answered badly.
+	Split []piece `json:"split,omitzero"`
+	// Unreviewed are the parts left out that the owner has not dealt with.
+	Unreviewed []Unreviewed `json:"unreviewed,omitzero"`
 }
 
 // store keeps the state of one repository in the config directory.
@@ -88,7 +93,8 @@ func openKey(dir string) ([]byte, error) {
 		if !strings.HasSuffix(f.Name(), stateSuffix) {
 			continue
 		}
-		if s, err := readState(filepath.Join(dir, f.Name())); err != nil || len(s.Findings)+len(s.Dismissed) > 0 {
+		s, err := readState(filepath.Join(dir, f.Name()))
+		if err != nil || len(s.Findings)+len(s.Unreviewed)+len(s.Dismissed) > 0 {
 			return nil, errors.New("there are findings but their key is missing: restore review/key")
 		}
 	}
@@ -124,6 +130,17 @@ func readState(file string) (state, error) {
 			return state{}, homefile.ErrDamaged
 		}
 	}
+	for i, u := range s.Unreviewed {
+		if s.Unreviewed[i].File, err = decodeName(u.File); err != nil {
+			return state{}, homefile.ErrDamaged
+		}
+		if !idRE.MatchString(u.ID) || causes[u.Cause] == "" || u.Line <= 0 || u.End < u.Line {
+			return state{}, homefile.ErrDamaged
+		}
+	}
+	if slices.ContainsFunc(s.Split, func(p piece) bool { return p.Lines <= 0 || p.Level <= 0 || p.Level > maxSplit }) {
+		return state{}, homefile.ErrDamaged
+	}
 	if slices.ContainsFunc(s.Dismissed, func(id string) bool { return !idRE.MatchString(id) }) {
 		return state{}, homefile.ErrDamaged
 	}
@@ -148,6 +165,10 @@ func (s *store) save() error {
 	stored.Findings = slices.Clone(s.Findings)
 	for i, f := range stored.Findings {
 		stored.Findings[i].File = encodeName(f.File)
+	}
+	stored.Unreviewed = slices.Clone(s.Unreviewed)
+	for i, u := range stored.Unreviewed {
+		stored.Unreviewed[i].File = encodeName(u.File)
 	}
 	data, err := json.Marshal(stored, jsontext.WithIndent("  "))
 	if err == nil {

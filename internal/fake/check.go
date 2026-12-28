@@ -166,21 +166,37 @@ func unreplaced(n *node, problems []problem) []problem {
 	return problems
 }
 
-var fakeRE = regexp.MustCompile(`^(?:FAKE-\d+|FAKE-TEXT-\d+(?: placeholder)?|user\d+@example\.com|https://example\.com/\d+|` +
-	`(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d+|2001:db8:[0-9a-f:]+|` + fakePhone + `)$`)
+// serialForm is what serial writes: the input holds too few values for more
+// than one digit over the six.
+const serialForm = `[1-9]\d{5,6}`
+
+var fakeRE = regexp.MustCompile(`^(?:(?:` + codeStart + `|` + linkStart + `)` + serialForm + `|` +
+	textStart + serialForm + `(?:` + passwordEnd + `)?|` + mailStart + serialForm + mailEnd + `|` +
+	`(?:192\.0\.2|198\.51\.100|203\.0\.113)\.(?:25[0-4]|2[0-4]\d|1\d\d|[1-9]?\d)|2001:db8:[0-9a-f:]+|` + fakePhone + `)$`)
 
 // numericIDRE is the form of the fake of a numeric ID (see firstID).
 var numericIDRE = regexp.MustCompile(`^99\d{7}$`)
 
 func (n *node) looksFake() bool {
 	value := n.value()
-	if n.kind == '0' && fieldname.IsID(n.field()) {
-		return numericIDRE.MatchString(value)
+	isID := fieldname.IsID(n.field())
+	if n.kind == '0' {
+		if isID {
+			return numericIDRE.MatchString(value)
+		}
+		return n.short()
 	}
-	if number, ok := n.number(); ok && len(number.digits) <= 3 {
+	if value == "" || fakeRE.MatchString(value) || anyFixedDate(value) == value {
 		return true
 	}
-	return value == "" || n.kind == '"' && (fakeRE.MatchString(value) || anyFixedDate(value) == value)
+	// A string of an account number or a password never becomes a number.
+	return !isID && !passwordRE.MatchString(n.field()) && n.short()
+}
+
+// short reports whether the leaf is a number as short as a fake one.
+func (n *node) short() bool {
+	number, ok := n.number()
+	return ok && len(number.digits) <= 3
 }
 
 // findTexts returns the kept leaf that holds each long enough string. A value

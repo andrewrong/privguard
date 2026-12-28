@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"time"
 )
@@ -12,7 +13,11 @@ type reviewConfig struct {
 	TimeoutSeconds *int64   `toml:"timeout_seconds"`
 	MaxPromptBytes *int64   `toml:"max_prompt_bytes"`
 	MaxCalls       *int64   `toml:"max_calls"`
+	ContextLines   *int64   `toml:"context_lines"`
 }
+
+// maxContextLines is the most context_lines may say.
+const maxContextLines = 20
 
 func (c reviewConfig) timeout() time.Duration {
 	return time.Duration(valueOr(c.TimeoutSeconds, 300)) * time.Second
@@ -21,6 +26,8 @@ func (c reviewConfig) timeout() time.Duration {
 func (c reviewConfig) maxPromptBytes() int { return int(valueOr(c.MaxPromptBytes, 200_000)) }
 
 func (c reviewConfig) maxCalls() int { return int(valueOr(c.MaxCalls, 10)) }
+
+func (c reviewConfig) contextLines() int { return int(valueOr(c.ContextLines, 3)) }
 
 func valueOr(set *int64, fallback int64) int64 {
 	if set == nil {
@@ -42,6 +49,8 @@ func (c reviewConfig) check() error {
 		return errors.New("config.toml: [review] has a max_prompt_bytes that is not a usable positive number")
 	case !usable(c.MaxCalls, math.MaxInt32):
 		return errors.New("config.toml: [review] has a max_calls that is not a usable positive number")
+	case c.ContextLines != nil && (*c.ContextLines < 0 || *c.ContextLines > maxContextLines):
+		return fmt.Errorf("config.toml: [review] has a context_lines that is not from 0 to %d", maxContextLines)
 	}
 	return nil
 }

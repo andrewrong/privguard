@@ -1,6 +1,7 @@
 package privguard
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,14 @@ type CommittedLine struct {
 	InKey bool
 }
 
+// ContextText is a CommittedText together with the lines around its own.
+type ContextText struct {
+	CommittedText
+	// Context are the other lines of the same version of the file that are
+	// near Lines, in order. Like Lines it is raw text.
+	Context []CommittedLine
+}
+
 // The files that are not read line by line.
 const (
 	UnreadBinary   = "binary"
@@ -49,6 +58,28 @@ func CommitID(ctx context.Context, dir, rev string) (id string, ok bool, err err
 	return strings.TrimSpace(string(out)), true, nil
 }
 
+// CommittedFiles reads the files of commit at paths as they are, raw like
+// CommittedText. A path that is no file there is not in the result; a file over
+// MaxFileBytes is there without content.
+func CommittedFiles(ctx context.Context, dir, commit string, paths ...string) (map[string][]byte, error) {
+	blobs, err := listBlobs(ctx, dir, commit)
+	if err != nil {
+		return nil, err
+	}
+	blobs = slices.DeleteFunc(blobs, func(b blobRef) bool { return !slices.Contains(paths, b.name) })
+	out := map[string][]byte{}
+	if len(blobs) == 0 {
+		return out, nil
+	}
+	err = readBlobs(ctx, dir, blobs, func(b blobRef, content []byte, _ bool) {
+		out[b.name] = bytes.Clone(content)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the files of %s: %w", shortID(commit), err)
+	}
+	return out, nil
+}
+
 // TreeTexts reads every tracked file of commit, in the order of the paths. A
 // file without a line is left out.
 func TreeTexts(ctx context.Context, dir, commit string) ([]CommittedText, error) {
@@ -64,20 +95,35 @@ func TreeTexts(ctx context.Context, dir, commit string) ([]CommittedText, error)
 // paths. For a merge only the lines that differ from every parent count. A
 // text without such a line is left out.
 func AddedTexts(ctx context.Context, dir, base, head string) ([]CommittedText, error) {
-	commits, err := listRevisions(ctx, dir, "--topo-order", base+".."+head)
+	texts, err := AddedTextsWithContext(ctx, dir, base, head, 0)
 	if err != nil {
 		return nil, err
 	}
 	var out []CommittedText
+	for _, t := range texts {
+		out = append(out, t.CommittedText)
+	}
+	return out, nil
+}
+
+// AddedTextsWithContext is AddedTexts with, for each file, the lines of that
+// commit's version which are at most n lines before or after an added one. A
+// commit message has none.
+func AddedTextsWithContext(ctx context.Context, dir, base, head string, n int) ([]ContextText, error) {
+	commits, err := listRevisions(ctx, dir, "--topo-order", base+".."+head)
+	if err != nil {
+		return nil, err
+	}
+	var out []ContextText
 	for _, c := range commits {
 		message, err := gitOut(ctx, dir, "log", "-1", "--no-show-signature", "--format=%B", c.id, "--")
 		if err != nil {
 			return nil, err
 		}
 		if lines := textLines(strings.TrimRight(string(message), "\n")); len(lines) > 0 {
-			out = append(out, CommittedText{Commit: c.id, Lines: lines})
+			out = append(out, ContextText{CommittedText: CommittedText{Commit: c.id, Lines: lines}})
 		}
-		files, err := addedFiles(ctx, dir, c)
+		files, err := addedFiles(ctx, dir, c, n)
 		if err != nil {
 			return nil, err
 		}
@@ -86,8 +132,9 @@ func AddedTexts(ctx context.Context, dir, base, head string) ([]CommittedText, e
 	return out, nil
 }
 
-// addedFiles reads the lines commit c adds to its files.
-func addedFiles(ctx context.Context, dir string, c revision) ([]CommittedText, error) {
+// addedFiles reads the lines commit c adds to its files, and those at most n
+// lines from them.
+func addedFiles(ctx context.Context, dir string, c revision, n int) ([]ContextText, error) {
 	names, err := changedNames(ctx, dir, c.id, c.parents)
 	if err != nil || len(names) == 0 {
 		return nil, err
@@ -110,9 +157,37 @@ func addedFiles(ctx context.Context, dir string, c revision) ([]CommittedText, e
 		return nil, err
 	}
 	blobs = slices.DeleteFunc(blobs, func(b blobRef) bool { return numbers[b.name] == nil })
-	return readTexts(ctx, dir, c.id, blobs, func(path string, all []CommittedLine) []CommittedLine {
+	around := map[string][]CommittedLine{}
+	texts, err := readTexts(ctx, dir, c.id, blobs, func(path string, all []CommittedLine) []CommittedLine {
+		around[path] = near(all, numbers[path], n)
 		return slices.DeleteFunc(all, func(l CommittedLine) bool { return !numbers[path][l.Number] })
 	})
+	if err != nil {
+		return nil, err
+	}
+	var out []ContextText
+	for _, t := range texts {
+		out = append(out, ContextText{CommittedText: t, Context: around[t.Path]})
+	}
+	return out, nil
+}
+
+// near are the lines of all, not in added themselves, at most n lines from one
+// that is.
+func near(all []CommittedLine, added map[int]bool, n int) []CommittedLine {
+	wanted := map[int]bool{}
+	for number := range added {
+		for i := number - n; i <= number+n; i++ {
+			wanted[i] = !added[i]
+		}
+	}
+	var out []CommittedLine
+	for _, l := range all {
+		if wanted[l.Number] {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // readTexts reads the files blobs of commit; pick chooses among the lines of

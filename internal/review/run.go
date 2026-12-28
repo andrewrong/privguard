@@ -2,10 +2,15 @@ package review
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/andrewrong/privguard"
 )
+
+// ErrCannotStart is the error of Options.Ask when the model was not started at
+// all: nothing is tried again then, and nothing is left out.
+var ErrCannotStart = errors.New("the command cannot be started")
 
 // Options say what Run reads and how.
 type Options struct {
@@ -13,13 +18,15 @@ type Options struct {
 	Name string // the repository's name in config.toml; it names the state
 	Dir  string // the repository
 	// Full starts over with the whole tree at HEAD.
-	Full  bool
-	Terms []string
-	Vault privguard.ValueFinder
+	Full bool
+	// ContextLines is Request.ContextLines.
+	ContextLines int
+	Terms        []string
+	Vault        privguard.ValueFinder
 	// MaxPromptBytes limits the prompt of one call, MaxCalls the calls of a run.
 	MaxPromptBytes, MaxCalls int
 	// Ask gives a prompt to the model and returns its answer. No error of it
-	// may repeat what the model wrote.
+	// may repeat what the model wrote. See ErrCannotStart.
 	Ask func(ctx context.Context, prompt string) ([]byte, error)
 }
 
@@ -42,13 +49,15 @@ type Result struct {
 	// They are passed over: the next run does not come back to them.
 	TooLarge []string
 	Unread   []Place
+	// Unreviewed are the parts the model was given but never answered well.
+	Unreviewed []Unreviewed
 	// Binary counts the binary files, which are not read.
 	Binary int
 }
 
 // Finished reports whether the model was given everything that is text.
 func (r Result) Finished() bool {
-	return r.BlocksLeft == 0 && len(r.TooLarge) == 0 && len(r.Unread) == 0
+	return r.BlocksLeft == 0 && len(r.TooLarge) == 0 && len(r.Unread) == 0 && len(r.Unreviewed) == 0
 }
 
 // Run gives the model what is committed and was not read yet, a batch at a
@@ -73,24 +82,25 @@ func Run(ctx context.Context, opt Options) (Result, error) {
 	if err == nil {
 		err = r.all(ctx)
 	}
-	r.res.Open = st.Findings
+	r.res.Open, r.res.Unreviewed = st.Findings, st.Unreviewed
 	return r.res, err
 }
 
 // run is one call of Run.
 type run struct {
-	opt   Options
-	store *store
-	sc    *privguard.Scanner
-	limit int // bytes of material in one call
-	calls int
-	res   Result
+	opt    Options
+	store  *store
+	sc     *privguard.Scanner
+	limit  int // bytes of material in one call
+	calls  int
+	probed bool // the model answered well about the built-in material
+	res    Result
 }
 
 // all reads until the position is HEAD or the run has to stop.
 func (r *run) all(ctx context.Context) error {
 	for full := r.opt.Full; ; full = false {
-		m, err := Collect(ctx, Request{Dir: r.opt.Dir, From: r.store.Position, Full: full, Terms: r.opt.Terms, Vault: r.opt.Vault})
+		m, err := Collect(ctx, Request{Dir: r.opt.Dir, From: r.store.Position, Full: full, ContextLines: r.opt.ContextLines, Terms: r.opt.Terms, Vault: r.opt.Vault})
 		if err != nil {
 			return err
 		}
@@ -109,13 +119,11 @@ func (r *run) all(ctx context.Context) error {
 	}
 }
 
-// read gives the model the batches of m, up to one it fails at or the
-// limit of calls, and stores the position and the findings after each.
+// read gives the model the batches of m, up to the limit of calls, and stores
+// the position and the findings after each. A batch that is answered badly is
+// given again in smaller pieces; it stops at once when the model itself is at
+// fault.
 func (r *run) read(ctx context.Context, m *Material) error {
-	batches, err := m.Batches(r.limit)
-	if err != nil {
-		return err
-	}
 	r.res.Binary += len(m.Binary)
 	for _, name := range m.TooLarge {
 		if !slices.Contains(r.res.TooLarge, shown(name)) {
@@ -123,7 +131,20 @@ func (r *run) read(ctx context.Context, m *Material) error {
 		}
 	}
 	at := m.start
-	for _, b := range batches {
+	var queue []piece // of the lines from at
+	// The stored pieces mean nothing when the reading begins elsewhere.
+	if r.store.Position == m.start {
+		queue = r.store.Split
+	}
+	for {
+		var next piece // zero: a whole batch
+		if len(queue) > 0 {
+			next = queue[0]
+		}
+		b, more := m.batch(at, r.limit, next.Lines)
+		if !more {
+			break
+		}
 		if b.Text != "" && r.calls == r.opt.MaxCalls {
 			r.res.BlocksLeft = len(m.Blocks) - at.Block
 			return nil
@@ -131,23 +152,42 @@ func (r *run) read(ctx context.Context, m *Material) error {
 		if err := b.check(r.sc); err != nil {
 			return err
 		}
-		found, err := r.ask(ctx, b)
-		if err != nil {
-			r.res.Failure, r.res.BlocksLeft = err, len(m.Blocks)-at.Block
-			return nil
-		}
+		found, bad := r.ask(ctx, b)
 		r.store.add(found)
-		r.res.Unread = append(r.res.Unread, b.Unread...)
-		r.store.Position = b.Next
+		lines := len(b.newLines())
+		if bad != nil {
+			err := bad
+			if !errors.Is(bad, ErrCannotStart) {
+				err = r.probe(ctx)
+			}
+			if err != nil {
+				r.res.Failure, r.res.BlocksLeft = err, len(m.Blocks)-at.Block
+				return r.store.save() // the findings; the position stays
+			}
+		}
+		switch {
+		case bad == nil:
+			r.res.Unread = append(r.res.Unread, b.Unread...)
+			at, queue = b.Next, consume(queue, lines)
+		case next.Level < maxSplit && lines > 1:
+			queue = halve(queue, lines, next.Level)
+		default:
+			r.store.leaveOut(b, causeOf(bad))
+			r.res.Unread = append(r.res.Unread, b.Unread...)
+			at, queue = b.Next, consume(queue, lines)
+		}
+		if at == m.End {
+			queue = nil
+		}
+		r.store.Position, r.store.Split = at, queue
 		if err := r.store.save(); err != nil {
 			return err
 		}
-		at = b.Next
 	}
 	if r.store.Position == m.End {
 		return nil
 	}
-	r.store.Position = m.End // no batch: nothing in m is text
+	r.store.Position, r.store.Split = m.End, nil // no batch: nothing in m is text
 	return r.store.save()
 }
 

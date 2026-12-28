@@ -12,8 +12,11 @@ type Request struct {
 	From Position // where the last reading stopped; zero: nothing was read
 	// Full starts over with the whole tree at HEAD, whatever From says. A
 	// reading that was begun this way goes on without it.
-	Full  bool
-	Terms []string // the owner's words lists
+	Full bool
+	// ContextLines is how many lines before and after a new one go with it, to
+	// help understand it. A whole tree and a commit message need none.
+	ContextLines int
+	Terms        []string // the owner's words lists
 	// Vault finds real values (see privguard.LoadVault); nil finds none.
 	Vault privguard.ValueFinder
 }
@@ -51,9 +54,15 @@ type Block struct {
 	Commit  string
 	Message bool
 	Name    string // the path, or WithheldName; "" for a message
-	Lines   []Line
+	Lines   []Line // the new ones
 
 	path string // of the file, also when Name does not tell it
+	// mark is what privguard itself says of the file in the header; nil mostly.
+	mark *mark
+	// around are the lines of the file, not new ones, that are at most radius
+	// lines from a new one.
+	around []Line
+	radius int
 }
 
 // Line is one line with its number in the file or message. Text is
@@ -81,13 +90,15 @@ type Batch struct {
 	// Next is the position once this batch was read.
 	Next Position
 
-	rows []row // for each line of Text
+	rows    []row // for each line of Text
+	context bool  // Text holds lines of context
 }
 
 // row is what a line of a batch shows: a line of a block, or its header.
 type row struct {
-	block *Block
-	line  *Line // nil: the header
+	block   *Block
+	line    *Line // nil: the header
+	context bool  // the line is there only to help understand others
 }
 
 // Place is one line of the material.

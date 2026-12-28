@@ -17,12 +17,7 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 	if err != nil {
 		return nil, err
 	}
-	var texts []privguard.CommittedText
-	if start.Done == "" {
-		texts, err = privguard.TreeTexts(ctx, req.Dir, start.Target)
-	} else {
-		texts, err = privguard.AddedTexts(ctx, req.Dir, start.Done, start.Target)
-	}
+	texts, err := textsFrom(ctx, req, start)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +30,12 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 	for _, t := range texts {
 		switch {
 		case t.Unread == "":
-			m.addBlock(sc, t)
+			mark, err := verify(ctx, sc, req.Dir, t.Commit, t.Path)
+			if err != nil {
+				return nil, err
+			}
+			m.addBlock(sc, t, req.ContextLines)
+			m.Blocks[len(m.Blocks)-1].mark = mark
 		case !unread[t.Path]:
 			unread[t.Path] = true
 			m.addUnread(t.Unread, shownName(sc, t.Path))
@@ -45,6 +45,22 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 		return nil, fmt.Errorf("review: the position (block %d, line %d) is outside the material", start.Block, start.Line)
 	}
 	return m, nil
+}
+
+// textsFrom is the text to read from start: the whole tree, or what was added.
+func textsFrom(ctx context.Context, req Request, start Position) ([]privguard.ContextText, error) {
+	if start.Done != "" {
+		return privguard.AddedTextsWithContext(ctx, req.Dir, start.Done, start.Target, req.ContextLines)
+	}
+	texts, err := privguard.TreeTexts(ctx, req.Dir, start.Target)
+	if err != nil {
+		return nil, err
+	}
+	var out []privguard.ContextText
+	for _, t := range texts {
+		out = append(out, privguard.ContextText{CommittedText: t})
+	}
+	return out, nil
 }
 
 // newScanner finds what must be withheld.
@@ -93,18 +109,30 @@ func (m *Material) has(p Position) bool {
 	return p.Block >= 0 && p.Block < len(m.Blocks) && p.Line >= 0 && p.Line < len(m.Blocks[p.Block].Lines)
 }
 
-// addBlock appends t without the lines sc matches.
-func (m *Material) addBlock(sc *privguard.Scanner, t privguard.CommittedText) {
+// addBlock appends t without the lines sc matches. A block of added lines has
+// up to radius lines of context around them, from which they are taken too.
+func (m *Material) addBlock(sc *privguard.Scanner, t privguard.ContextText, radius int) {
 	b := Block{Number: len(m.Blocks) + 1, Commit: t.Commit, Message: t.Path == "", Name: shownName(sc, t.Path), path: t.Path}
-	withheld := sc.Withheld(t)
-	for i, l := range t.Lines {
+	b.Lines = linesOf(t.Lines, sc.Withheld(t.CommittedText))
+	if m.start.Done != "" && !b.Message {
+		b.radius = radius
+		around := privguard.CommittedText{Commit: t.Commit, Path: t.Path, Lines: t.Context}
+		b.around = linesOf(around.Lines, sc.Withheld(around))
+	}
+	m.Blocks = append(m.Blocks, b)
+}
+
+// linesOf are lines as a block holds them, the withheld ones without text.
+func linesOf(lines []privguard.CommittedLine, withheld []bool) []Line {
+	var out []Line
+	for i, l := range lines {
 		line := Line{Number: l.Number, Text: l.Text, raw: l.Text}
 		if withheld[i] {
 			line.Text = WithheldLine
 		}
-		b.Lines = append(b.Lines, line)
+		out = append(out, line)
 	}
-	m.Blocks = append(m.Blocks, b)
+	return out
 }
 
 // addUnread names a file that is not read, for the reason why.

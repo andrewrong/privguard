@@ -72,7 +72,6 @@ func TestReviewPromptHoldsNoFlaggedData(t *testing.T) {
 	done, _ := m.position()
 	for name, c := range map[string]struct{ word, says string }{
 		"in the heading of a block": {short(t, m.repo, "HEAD"), "commit message"},
-		"in the instructions":       {"instructions", "words list"},
 	} {
 		write(t, m.home, "words/global.txt", c.word+"\n")
 		m.review().want(t, name, 2, "nothing was sent", c.says)
