@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 )
 
 func mustFake(t *testing.T, input string, seed int64) string {
@@ -90,7 +90,7 @@ func TestFakeKeepsStructure(t *testing.T) {
 }
 
 func TestFakeReplacesEveryLeaf(t *testing.T) {
-	// covers: A2
+	// covers: A1
 	t.Parallel()
 	in := `{"customer":"Zorptown Trading","active":true,"none":null,"empty":"","amount":88123.45,"count":0,` +
 		`"list":["Quuxville",91827364,{"deep":"Zorptown Trading Ltd","small":-7,"blank":"  "}],"text_number":"77665.10"}`
@@ -121,7 +121,6 @@ func leaves(t *testing.T, doc string) []string {
 }
 
 func TestFakeSameValueSameFake(t *testing.T) {
-	// covers: A2
 	t.Parallel()
 	got := leaves(t, mustFake(t, `["Zorptown","Quuxville","Zorptown",8123.5,-8123.5,8123.50,"8123.5",4711,4712,4711]`, 1))
 	same := []int{0, 1, 0, 3, 4, 3, 3, 7, 8, 7} // the first leaf that holds the same value
@@ -135,7 +134,7 @@ func TestFakeSameValueSameFake(t *testing.T) {
 }
 
 func TestFakeDependsOnlyOnSeedAndShape(t *testing.T) {
-	// covers: A3
+	// covers: A1
 	t.Parallel()
 	one := `{"name":"Zorptown","amount":88123.45,"qty":-3,"tags":["Zorptown","blue",88123.45],"when":"2031-07-19T08:30:00+08:00","gone":null}`
 	two := `{"name":"Quuxville Holdings","amount":0.5,"qty":900000,"tags":["Quuxville Holdings","a",0.5],"when":"2029-11-02T23:59:59-05:30","gone":null}`

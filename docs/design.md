@@ -3,10 +3,11 @@
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
 and their loader are in `internal/gitleaks`; the `fake` command is in
-`internal/fake`, the file written beside its output in `internal/manifest`; the
-fingerprints of real values are in `internal/vault`:
-`vault refresh` fills it and every check reads it. `internal/hooks` holds the
-scripts of `install` and recognises them for `doctor`. `internal/review` lets a language model read committed
+`fake` (the public package other Go programs import to make the same data), the
+file written beside its output in `internal/manifest`; the fingerprints of real
+values are in `internal/vault`: `vault refresh` fills it and every check reads
+it. `internal/hooks` holds the scripts of `install` and recognises them for
+`doctor`. `internal/review` lets a language model read committed
 text, for the command `review`.
 
 The checks (`scan`, `check-text`, `check-push`) send nothing anywhere. Two

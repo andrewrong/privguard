@@ -22,7 +22,6 @@ func fakeField(t *testing.T, name, value string) string {
 }
 
 func TestFakeValueFormats(t *testing.T) {
-	// covers: A4
 	t.Parallel()
 	const (
 		id        = `FAKE-\d{6}`

@@ -6,11 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 )
 
 func TestRecognisesOwnOutput(t *testing.T) {
-	// covers: A5
 	t.Parallel()
 	// Each value is invented; those a rule would refuse are assembled.
 	mail := strings.Join([]string{"qa", "@", "zqmail", ".", "zz"}, "")

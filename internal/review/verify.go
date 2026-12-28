@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/privguard"
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 	"github.com/andrewrong/privguard/internal/manifest"
 )
 

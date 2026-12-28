@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/privguard"
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 )
 
 // The instructions stand before the material of every prompt. They hold nothing

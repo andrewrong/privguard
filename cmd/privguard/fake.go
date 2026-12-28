@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/andrewrong/privguard/internal/fake"
+	"github.com/andrewrong/privguard/fake"
 	"github.com/andrewrong/privguard/internal/homefile"
 	"github.com/andrewrong/privguard/internal/manifest"
 )

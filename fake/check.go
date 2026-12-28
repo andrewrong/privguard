@@ -23,9 +23,12 @@ const (
 )
 
 // Refusal says why there is no output: one line per problem, each naming the
-// fields and never a value.
+// fields and never a value. Get it from an error with errors.As.
+//
+// It is stable: the interface is only added to.
 type Refusal struct{ Problems []string }
 
+// Error is the problems, one on each line.
 func (r *Refusal) Error() string { return strings.Join(r.Problems, "\n") }
 
 // problem is a place that stops the output and, for a value, the field it is
