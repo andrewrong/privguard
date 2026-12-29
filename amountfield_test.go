@@ -143,3 +143,47 @@ func TestPhoneFormattedNumberRefusedInAmountField(t *testing.T) {
 		}
 	}
 }
+
+// covers: A1
+func TestPhoneAmountKeyNeedsEveryWordKnown(t *testing.T) {
+	m := mobile()
+	for _, key := range []string{
+		"manager_amount", "collectorCash", "recipient income", "shop-revenue", "revenueZq",
+		"userrevenue金额", "金额userrevenue", "amount座机", "cash_联络人", "costUser用户",
+		"用户收入", "账号余额", "座机成本", "联络人资产", "收入x", "amount.phone", "revenue2", "cost/zq",
+	} {
+		for _, value := range []string{m, `"` + m + `"`, `[1, ` + m + `]`} {
+			if n := phoneHits(t, `{"`+key+`": `+value+`}`); n != 1 {
+				t.Errorf("%s: %d hit(s), want 1", key, n)
+			}
+		}
+	}
+}
+
+// covers: A2
+func TestPhoneAmountKeyWithQualifiersPasses(t *testing.T) {
+	m := mobile()
+	for _, key := range []string{
+		"revenue", "equity", "gross_plant", "analyst_revenue", "net income", "totalAssets", "OPERATING-CASH",
+		"current_liabilities", "annualCost", "quarterly_profit", "stockholders_equity", "shareholdersEquity",
+		"consolidated_debt", "estimated_capex", "reported_amt", "cash-equivalents", "PPEPlantNet",
+		"营业收入", "净利润", "总资产", "合计金额", "年度营业成本", "季度营收", "预计负债", "资产总计",
+		"营业收入（元）", "成本(万元)", "total资产", "revenue合计",
+	} {
+		if n := phoneHits(t, `{"`+key+`": `+m+`}`); n != 0 {
+			t.Errorf("%s: %d hit(s)", key, n)
+		}
+	}
+}
+
+// The behaviour before this test: no key without an amount word ever passed.
+func TestPhoneQualifierAloneRefused(t *testing.T) {
+	m := mobile()
+	for _, key := range []string{
+		"total", "gross_net", "analyst", "shareholders", "annualReported", "营业", "合计", "元", "年度预计", "total合计",
+	} {
+		if n := phoneHits(t, `{"`+key+`": `+m+`}`); n != 1 {
+			t.Errorf("%s: %d hit(s), want 1", key, n)
+		}
+	}
+}

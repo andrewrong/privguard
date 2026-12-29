@@ -145,21 +145,26 @@ longer word or dotted number is not one. Exactly one fake number is allowed:
 138 0000 0000.
 
 Escapes before a number: logs and JSON texts write a line break, a tab or `=`
-as an escape, whose last character is a letter or a digit. For the `phone` and
-`card-number` rules a whole escape right before a number (or several in a row)
-is no part of a word, and its digits are no part of the number:
+as an escape, whose last character is a letter or a digit. What reads as an
+escape may also be a `%` sign and the start of a number (`LIKE '%…` in SQL). So
+the `phone` and `card-number` rules read a line twice, and a number that either
+reading finds is refused:
 
-- a backslash and `n`, `r` or `t`; `\xHH`; `\uHHHH` (`H` a hexadecimal digit);
-- `%HH`;
-- a colour code of a terminal, ending in `m`: after the escape byte and `[`, or
-  written out as `\x1b[…m`, `\u001b[…m` or `\033[…m`.
+1. A whole escape (or several in a row) is a separator: no part of a word, and
+   its digits no part of the number. Escapes are
+   - a backslash and `n`, `r` or `t`; `\xHH`; `\uHHHH` (`H` a hexadecimal digit);
+   - `%HH`;
+   - a colour code of a terminal, ending in `m`: after the escape byte and `[`,
+     or written out as `\x1b[…m`, `\u001b[…m` or `\033[…m`.
+2. Nothing is an escape: the line is judged as written.
 
-The fake number and the published test card numbers still pass after one. A
-backslash or `%` that starts no whole escape separates nothing beyond what it
-did before. Whatever reads as an escape is taken for one: the two characters
-after a `%` belong to it even where the writer meant a percent sign before a
-number, and such a number is not found. An escape in place of a space between
-the groups of a number is not recognised.
+The fake number and the published test card numbers pass after a `%` or an
+escape: where one reading gives such a value, what the other reads with more or
+less in front of it, ending at the same place, does not count. An escape in
+place of a space between the groups of a number is not recognised.
+
+What this costs: the two digits after a `%` can join the digits behind them to
+a number that the second reading refuses, though the writer meant an escape.
 
 One narrow exception, for public financial data: eleven digits that are the
 value of a JSON amount field are not a phone number. All of these must hold,
@@ -174,22 +179,23 @@ and a line that leaves any of it unclear is refused:
   string holding only the number, or such an element of an array that opens and
   closes on that line and holds only numbers (quoted or not). The key follows
   `{`, `,` or the start of the line.
-- The key has an amount word: revenue, revenues, equity, plant, amount,
-  amounts, amt, asset, assets, liability, liabilities, cash, capex, income,
-  profit, cost, costs, debt, debts, balance, or holds 金额, 营收, 收入, 资产,
-  负债, 利润, 成本, 余额. An English word counts only as a whole word of the key,
-  split at underscores, hyphens, spaces and changes of case, ignoring case.
-- The key has no contact or identity word, which wins over an amount word:
-  phone, phones, phonenumber, phoneno, tel, tels, telno, telephone, mobile,
-  mobiles, mobileno, cell, cellphone, fax, sms, whatsapp, wechat, msisdn,
-  contact, contacts, call, calls, hotline, user, users, userid, uid, customer,
-  customers, owner, owners, person, persons, id, ids, number, numbers, no, or
-  holds 电话, 手机, 联系, 号码, 热线, 传真, 微信, 客户. Here the key is split at
-  every character that is no letter too, and neighbouring words are also
-  compared written together, so `WhatsAppAmount`, `weChat_income` and
-  `whats_app_cost` are refused. Nor does its last word say that it
-  holds an account or order number (id, account, acct, order, no, number, ref).
-- The key has no backslash escape.
+- Every word of the key is on one of the two lists below, and at least one is
+  an amount word. A key with any other word is refused, whatever it means.
+  - Amount words: revenue, revenues, equity, plant, amount, amounts, amt,
+    asset, assets, liability, liabilities, cash, capex, income, profit, cost,
+    costs, debt, debts, balance; 金额, 营收, 收入, 资产, 负债, 利润, 成本, 余额.
+  - Qualifying words, which alone are not enough: gross, net, total, analyst,
+    operating, current, annual, quarterly, stockholders, shareholders,
+    consolidated, estimated, reported, equivalents, ppe; 总, 净, 合计, 总计,
+    营业, 年度, 季度, 预计, 元, 万元, 亿元, 百万元.
+
+  The key is split at underscores, hyphens, spaces, round brackets (`()（）`),
+  changes of case, and where Chinese characters meet anything else. An English
+  word is compared whole, ignoring case. A run of Chinese characters must be
+  made of listed words entirely. Everything else (a digit, a point, a backslash
+  escape, another script) is part of a word, which then is on no list. No word
+  that can name a person or a way to reach one (user, owner, manager, id,
+  number, 电话, 联系 …) is on a list, so such keys are refused.
 
 The exception is judged for each number: another number on the same line is
 still found. The rule sees no file name, so it is the same everywhere. CSV,
@@ -200,8 +206,10 @@ recognition and still replaces such numbers.
 
 What this costs: a real mobile number written into an amount field passes, and
 `review`, which withholds the lines the rules match, no longer withholds such a
-line. A line of a multi-line code literal that reads as JSON (`"cash": …,`)
-passes too.
+line; `Redact` does not mask a number in an amount field either. A line of a
+multi-line code literal that reads as JSON (`"cash": …,`) passes too. Since
+only listed words count, a key with an ordinary financial word that is not
+listed (`deferred_revenue`, `净利润率`) is refused.
 
 Bank card numbers (`card-number`): the first digits and the length of a card
 scheme, and a right Luhn check digit. It is exempted like the other P2 rules.
@@ -224,7 +232,7 @@ the schemes add later. Nor is a number next to an ASCII letter, digit or `_`,
 one that is part of a decimal (a digit on the other side of the point), or one
 that a hyphen joins to further letters or digits (a UUID, a serial number).
 Chinese text and punctuation around it, other numbers after a space and an
-escape before it (see above) do not hide it. About one in ten other numbers of such a shape has a right check digit.
+escape or a `%` before it (see above) do not hide it. About one in ten other numbers of such a shape has a right check digit.
 
 These published test numbers of payment providers pass, written together or
 grouped. Only the whole number counts, and no configuration changes the list:
@@ -417,11 +425,15 @@ written; all other card numbers become the same one: that two places held the
 same card, or two different ones, is not kept.
 
 Escapes before a value are read by the code the rules use (see Escapes before a
-number), with two differences: `fake --text` passes over every code of a
-terminal, not only colours, and of the percent escapes only `%2H`, `%3A` to
-`%3F`, `%40`, `%5B` and `%5D`. The two characters of another percent escape
-(`%0A` or `%09`, say) are read as part of the word behind them, so a phone or
-card number right after one is not always replaced as such:
+number), with three differences: `fake --text` passes over every code of a
+terminal, not only colours; of the percent escapes it takes only `%2H`, `%3A`
+to `%3F`, `%40`, `%5B` and `%5D`; and it reads a line once, with those as
+separators. So where a card number stands right after a `%` and its first two
+digits are one of these escapes (it starts with 22 to 27 or with 40), only the
+rest of it is replaced, as a number of its own, and the two digits stay. The two
+characters of another percent escape (`%0A` or `%09`, say) are read as part of
+the word behind them, so a phone or card number right after one is not always
+replaced as such:
 
 - Written together, it is replaced with these two characters as one hexadecimal
   string or integer: `%0A` and a mobile number become `%0000000000001`.

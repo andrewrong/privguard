@@ -2,6 +2,7 @@ package fake_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/andrewrong/privguard/fake"
@@ -68,4 +69,38 @@ func TestTextNumbersAfterOtherPercentEscapes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The output of Text passed before the scanner read a number after an escape in
+// two ways, so no red was possible.
+func TestTextAfterPercentSignPassesCheck(t *testing.T) {
+	t.Parallel()
+	numbers := []string{
+		j("139", "0000", "0000"), j("139", " 0000", " 0000"), j("+", "86139", "0000", "0000"),
+		madeCard("4", 16), madeCard("51", 16), madeCard("2221", 16), madeCard("37", 15), madeCard("62", 19),
+		publicCard, "3530111333300000", "990000001",
+	}
+	befores := []string{"%", `\n`, `\x36`, "\x1b[31m"}
+	for i := range 256 {
+		befores = append(befores, fmt.Sprintf("%%%02X", i))
+	}
+	var refused int
+	for _, before := range befores {
+		for _, number := range numbers {
+			in := "a=" + before + number + " end"
+			got, err := fake.Text([]byte(in), fake.Options{Seed: 1})
+			if refusal := (*fake.Refusal)(nil); errors.As(err, &refusal) {
+				refused++
+				t.Logf("refused %q: %v", in, err)
+				continue
+			}
+			if err != nil {
+				t.Fatalf("Text of %q: %v", in, err)
+			}
+			if err := fake.CheckText(got, fake.Options{}); err != nil {
+				t.Errorf("CheckText of %q from %q: %v", got, in, err)
+			}
+		}
+	}
+	t.Log("refused", refused)
 }

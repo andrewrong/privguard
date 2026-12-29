@@ -89,9 +89,14 @@ type rule struct {
 	secret bool // true: the inline marker cannot exempt it
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
-	// read blanks what is no part of a match, keeping offsets; re, keep and
-	// span see the line so. nil: as it is.
+	// read blanks what may be no part of a match, keeping offsets. The line is
+	// then judged twice, as read gives it and as it is, and a match of either
+	// reading counts. re, keep and span see the reading. nil: as it is only.
 	read func(line string) string
+	// published reports a match of m that is a value anyone may write. Where
+	// there are two readings, a match of one that ends where such a value of
+	// the other does is that value read another way, and does not count.
+	published func(seen string, m []int) (s, e int, ok bool)
 	// except is built once for a line with a kept candidate and drops the
 	// spans it reports; nil drops none.
 	except func(line string) func(s, e int) bool
@@ -338,15 +343,49 @@ func (sc *Scanner) matches(path, line string, scanning bool) []hit {
 	return hs
 }
 
-// hits are one rule's matches in line.
+// hits are one rule's matches in line. Matches of two readings may overlap;
+// mergeHits makes one of them.
 func (r rule) hits(line string, scanning bool) []hit {
 	if !r.may(line) {
 		return nil
 	}
-	seen := line
-	if r.read != nil {
-		seen = r.read(line)
+	if r.read == nil {
+		return r.hitsIn(line, line, scanning)
 	}
+	seen := r.read(line)
+	if seen == line {
+		return r.hitsIn(line, line, scanning)
+	}
+	return append(without(r.hitsIn(line, line, scanning), r.publishedIn(seen)),
+		without(r.hitsIn(line, seen, scanning), r.publishedIn(line))...)
+}
+
+// publishedIn are the published values of the reading seen: where each ends,
+// with where it starts.
+func (r rule) publishedIn(seen string) map[int]int {
+	out := map[int]int{}
+	if r.published == nil {
+		return out
+	}
+	for _, m := range r.re.FindAllStringSubmatchIndex(seen, -1) {
+		if s, e, ok := r.published(seen, m); ok {
+			out[e] = s
+		}
+	}
+	return out
+}
+
+// without drops the hits that are a published value of the other reading with
+// more or less in front of it.
+func without(hs []hit, published map[int]int) []hit {
+	return slices.DeleteFunc(hs, func(h hit) bool {
+		s, ok := published[h.e]
+		return ok && s != h.s
+	})
+}
+
+// hitsIn are the matches in seen, a reading of line.
+func (r rule) hitsIn(line, seen string, scanning bool) []hit {
 	text := seen
 	if scanning && r.mask != nil {
 		text = r.mask(seen)

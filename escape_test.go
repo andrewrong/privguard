@@ -1,6 +1,7 @@
 package privguard
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -122,6 +123,76 @@ func TestPublishedValuesPassAfterEscape(t *testing.T) {
 			line := "msg=" + before + number + " end"
 			if got := redacted(t, line); got != line {
 				t.Errorf("%s: masked as %q", escape, got)
+			}
+		}
+	}
+}
+
+// covers: A4
+func TestPhoneRefusedAfterPercentSign(t *testing.T) {
+	m := mobile()
+	for name, before := range map[string]string{
+		"bare": "%", "like": "name LIKE '%", "after a space escape": "%20", "after a newline escape": "%0A",
+		"two signs": "%%",
+	} {
+		for form, number := range map[string]string{"together": m, "grouped": mobile(" "), "country code": "86" + m} {
+			line := "msg=" + before + number + " end"
+			if n := phoneHits(t, line); n != 1 {
+				t.Errorf("%s, %s: %d findings, want 1", name, form, n)
+			}
+			if got := redacted(t, line); got != "msg="+before+"[redacted:phone] end" {
+				t.Errorf("%s, %s: masked as %q", name, form, got)
+			}
+		}
+	}
+}
+
+// covers: A5
+func TestCardNumberRefusedAfterPercentSign(t *testing.T) {
+	numbers := map[string]string{
+		"visa": madeUpCard("4", 16), "unionpay": madeUpCard("62", 19), "amex": madeUpCard("37", 15),
+		"grouped": grouped(madeUpCard("51", 16), " ", 4, 4, 4),
+	}
+	for name, before := range map[string]string{
+		"bare": "%", "like": "name LIKE '%", "after a space escape": "%20", "after a newline escape": "%0A",
+	} {
+		for form, number := range numbers {
+			line := "msg=" + before + number + " end"
+			if got := cardLines(t, line); len(got) != 1 {
+				t.Errorf("%s, %s: %d findings, want 1", name, form, len(got))
+			}
+			if got := redacted(t, line); got != "msg="+before+"[redacted:card-number] end" {
+				t.Errorf("%s, %s: masked as %q", name, form, got)
+			}
+		}
+	}
+}
+
+// covers: A6
+func TestPublishedValuesPassAfterPercentSign(t *testing.T) {
+	fake := "138" + "0000" + "0000"
+	numbers := []string{
+		fake, "86" + fake, "0086" + fake, "+86 138 " + "0000 " + "0000", "138 " + "0000 " + "0000",
+		"4111111111111111", "4012888888881881", "4242424242424242", "4000056655665556",
+		"5555555555554444", "2223003122003222", "5200828282828210", "5105105105105100",
+		"378282246310005", "371449635398431", "6011111111111117", "6011000990139424", "6011981111111113",
+		"36227206271667", "3566002020360505", "3530111333300000",
+		"6200000000000005", "6200000000000047", "6205500000000000004",
+		"4242 4242 4242 4242", "3782 822463 10005", "3622 720627 1667",
+	}
+	befores := []string{"%", `\n`, `\x36`, `\u0034`, "\x1b[31m"}
+	for i := range 256 {
+		befores = append(befores, fmt.Sprintf("%%%02X", i))
+	}
+	sc, err := New(Config{NoMarkers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, before := range befores {
+		for _, number := range numbers {
+			line := "msg=" + before + number + " end"
+			if got := sc.Redact(line); got != line {
+				t.Errorf("%q before a published value: masked as %q", before, got)
 			}
 		}
 	}
