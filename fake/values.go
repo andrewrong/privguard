@@ -30,10 +30,14 @@ const (
 	host      // a domain or host name in a text
 	uuid
 	hexadecimal
+	cardNumber // a bank card number in a text
 )
 
 // fakePhone is the one fake number docs/design.md allows.
 const fakePhone = "138" + "0000" + "0000"
+
+// fakeCard is the published test number that stands for every card number.
+const fakeCard = "4111111111111111"
 
 // firstID starts the numeric IDs. All have nine digits, whatever the real one
 // has, and no other fake number looks like one.

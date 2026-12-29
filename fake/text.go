@@ -14,12 +14,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/card"
 )
 
 // Text returns the plain text input with a fake in the place of each value it
 // recognises by its shape: dates and times, IP addresses, email addresses,
-// URLs, domains, phone numbers, UUIDs, hexadecimal strings and numbers of more
-// than three significant digits. Every other byte stays as it is.
+// URLs, domains, phone numbers, bank card numbers, UUIDs, hexadecimal strings
+// and numbers of more than three significant digits. Every other byte stays as
+// it is. Every card number becomes the same published test number.
 //
 // It does not recognise names of persons, companies or projects, nor any other
 // word: a result is not fit to be published because it went through Text. Put
@@ -256,6 +258,8 @@ func (c class) kind() string {
 		return "uuid"
 	case hexadecimal:
 		return "hex"
+	case cardNumber:
+		return "card-number" // as the card rule names it
 	}
 	return "number"
 }
@@ -279,6 +283,8 @@ func (s span) looksFake(text string) bool {
 		return uuidFakeRE.MatchString(text)
 	case hexadecimal:
 		return hexFakeRE.MatchString(text)
+	case cardNumber:
+		return card.Published(text)
 	}
 	return fakeID(text)
 }
@@ -313,6 +319,11 @@ func (f textFaker) fake(s span, text string) string {
 		return s.fixed
 	case phone:
 		return fakePhone
+	case cardNumber:
+		if card.Published(text) {
+			return text
+		}
+		return fakeCard
 	case integer:
 		return strconv.Itoa(firstID + f.index(original{class: integer, number: numberIn(text)}))
 	case decimal:

@@ -346,12 +346,17 @@ fit to be published: put such words in a words list, or read the result.
 | Email address, URL | `user<n>@example.com`, `https://example.com/<n>`; a URL goes whole. |
 | Domain | `host<n>.example.com`. A dotted name is one when it ends in a common top-level domain or has a port behind it, and is no place in a source file (`main.go:12`). |
 | Phone number | The fake number above. |
+| Bank card number, as the `card-number` rule reads it (same code) | `4111111111111111`, written together, whatever the scheme, length and grouping. A published test number of the rule's list stays as written. |
 | UUID | `00000000-0000-0000-0000-` and a serial of 12 digits. |
 | Hexadecimal string of 8 or more characters with both digits and letters, or after `0x` | Zeros and a serial, as long as the real one; from the thousandth on the serial has an `a` before it (`000a1000`). After 99999 they are used again. |
 | Integer of more than 3 significant digits | Counted up from 990000001. A `+` before it goes too: with it the fake would read as a phone number. |
 | Decimal of more than 3 significant digits | One of 3. |
 
-Equal values have equal fakes, however a number is written or a host name is
+A card number is looked for before the dates and numbers, so its groups are not
+read one by one. All card numbers become the same one: that two places held the
+same card, or two different ones, is not kept.
+
+Equal values have equal fakes (card numbers aside, see above), however a number is written or a host name is
 capitalised; the seed, the kind and the order of appearance decide. A number may
 have thousands separators, a currency, a sign or a unit (`81234.5USD`, `4096B`).
 
@@ -1115,6 +1120,10 @@ Neither exempts a real value of the vault.
 - `fake --text` refuses a line where a short number with a plus sign stands
   directly before a long one: with the fake of nine digits the two read as a
   phone number.
+- `fake --text` may refuse a line where a kept number such as `620000` stands,
+  after one space or hyphen, before a phone number or a long hexadecimal string:
+  with the fake the two can read as a card number. A numeric ID of nine digits
+  fits no grouping of a card.
 - `review` does not verify a fake data file whose manifest leaves out a kept name
   because it looks like data, unless the values under it have the form of fakes.
 - `review` was not tried with a real model. What a model finds, or misses, is no

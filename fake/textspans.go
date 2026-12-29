@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/privguard/internal/card"
 	"github.com/andrewrong/privguard/internal/lookalike"
 )
 
@@ -47,6 +48,7 @@ var recognisers = []recogniser{
 	{re: dottedNameRE, need: ".", whole: true, judge: hostSpan},
 	{re: uuidRE, need: "-", judge: uuidSpan},
 	{re: ipv6InTextRE, need: ":", whole: true, judge: ipv6Span},
+	{re: card.Starts, need: digits, judge: cardSpan}, // before its groups are read as dates or numbers
 	{re: namedDateRE, need: digits, judge: namedDateSpan},
 	{re: lateYearRE, need: ":", judge: lateYearSpan}, // before what it follows is taken
 	{re: monthDayRE, need: ":", judge: namedDateSpan},
@@ -255,6 +257,12 @@ func hostSpan(w window, m []int) (span, bool) {
 	}
 	return s, lettersRE.MatchString(top) && !strings.Contains(name, "_") && !lookalike.SourceFile(name) &&
 		portRE.MatchString(w.text[s.end:min(len(w.text), s.end+7)])
+}
+
+// cardSpan takes a card number whole, as the card rule of the scanner reads it.
+func cardSpan(w window, m []int) (span, bool) {
+	end, _, ok := card.Read(w.text, m[0])
+	return span{start: m[0], end: end, class: cardNumber}, ok && end <= w.to
 }
 
 var uuidRE = regexp.MustCompile(`[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}`)
