@@ -33,6 +33,7 @@ func kindHints() map[string]string {
 		"host-port":       "a host name followed by a port. Use a placeholder name or build the address at run time in the test." + allowNote,
 		"chat-id":         "a chat id shape (a minus sign, 100, then nine or more digits). Use a short fake id or inject the id at run time." + allowNote,
 		"phone":           "a phone number (a mainland China mobile number, or an international number starting with a plus sign). Use the documented fake number 138 0000 0000." + allowNote,
+		cardKind:          "a bank card number (the first digits, the length and the check digit of a card scheme). Use one of the published test card numbers listed in docs/design.md, or a placeholder that is not a number." + allowNote,
 		"owner-literal":   "a value from the owner's private terms list (a user, host or account name). Replace it with a neutral placeholder." + allowNote,
 		realKind:          "a value of the owner's real data: its fingerprint is stored in the config directory. Replace it with a made-up value; a number that is the same by chance has to be changed too. No marker can exempt it.",
 		"project-pattern": "a project-declared private shape (business account or similar). Replace it with a neutral placeholder." + allowNote,
