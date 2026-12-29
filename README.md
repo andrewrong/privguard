@@ -6,6 +6,21 @@ privguard 自己向外发送只有三处：`review` 把没有命中规则的新�
 
 密钥检查的限制：只有格式明确的密钥（已知令牌、私钥、URL 里的账号密码、写死的密码）会拦下。“关键字后面跟一串随机字符”这类 generic-api-key 命中只是提示：`scan` 丢弃它，`check-text` 不查它。不要把通过当成“没有任何密钥”。
 
+手机号（`phone`）：中国大陆手机号（带不带国家码、连写或 3-4-4 分组都认）和 `+` 开头的国际号码会被拦下。文档约定的假号码 138 0000 0000 放行。
+
+公开财务数据里有些金额恰好像手机号，所以有一个窄例外。以下条件全部满足才放行，判断不清一律照拦：
+
+- 连写的 11 位数，没有国家码、分隔符和正负号。
+- 这一行单独看只由 JSON 记号组成（字符串、数字、`true`、`false`、`null`、括号、逗号、冒号、空白）；可以是文档的一部分，不要求括号配对。
+- 它是同一行里带引号的键的完整值：数字、只含这个数字的字符串，或本行开头并结束、元素全是数字（可带引号）的数组里的一个元素。键前面是 `{`、`,` 或行首。
+- 键名含金额类词：revenue、revenues、equity、plant、amount、amounts、amt、asset、assets、liability、liabilities、cash、capex、income、profit、cost、costs、debt、debts、balance，或包含 金额、营收、收入、资产、负债、利润、成本、余额。英文按下划线、连字符、空格和驼峰拆词后整词比较，不分大小写。
+- 键名不含联系或身份类词（即使同时有金额类词也拦）：phone、phones、phonenumber、phoneno、tel、tels、telno、telephone、mobile、mobiles、mobileno、cell、cellphone、fax、sms、whatsapp、wechat、msisdn、contact、contacts、call、calls、hotline、user、users、userid、uid、customer、customers、owner、owners、person、persons、id、ids、number、numbers、no，或包含 电话、手机、联系、号码、热线、传真、微信、客户。这里英文还按任何非字母字符拆词，相邻的词拼起来也比较，所以 `WhatsAppAmount`、`weChat_income`、`whats_app_cost` 都拦。末词表示账号或单号（id、account、acct、order、no、number、ref）的键也拦。
+- 键名里没有反斜杠转义。
+
+每处号码单独判断，同一行的其他号码照拦。CSV、代码（赋值、不带引号的键、把对象包在调用里）、正文、XML、转义过的 JSON、键在别的行、跨行数组、嵌套对象里最近的键不是金额词，都照拦。`fake` 有自己的识别，仍会替换这些数字。
+
+取舍：金额字段里真写了手机号会漏掉，`review` 也不再扣下这样的行；多行代码字面量里形如 JSON 的一行（`"cash": …,`）同样放行。
+
 银行卡号（`card-number`）：开头、长度和 Luhn 校验位都符合卡组织规则的数字会被拦下。放行标记与邮箱、手机号的规则相同。
 
 - 认：银联 62 开头 16 到 19 位；Visa 4 开头 16 位；Mastercard 51-55、2221-2720 开头 16 位；Amex 34、37 开头 15 位；JCB 3528-3589 开头 16 位；Diners 300-305、36、38、39 开头 14 位；Discover 6011、644-649、65 开头 16 位。

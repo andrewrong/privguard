@@ -13,6 +13,10 @@ import (
 
 const phoneKind = "phone"
 
+// mobileLen is the length of a mobile number written together, without the
+// country code.
+const mobileLen = 11
+
 // mobileCore matches the eleven digits of a mainland mobile number.
 const mobileCore = `1[3-9]\d[ -]?\d{4}[ -]?\d{4}`
 
@@ -28,7 +32,7 @@ const fakePhone = "138" + "0000" + "0000"
 
 func phoneRules() []rule {
 	return []rule{
-		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone},
+		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, except: amountValues},
 		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164},
 	}
 }

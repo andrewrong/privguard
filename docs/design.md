@@ -144,6 +144,48 @@ written together or in 3-4-4 groups) and E.164 numbers. A number inside a
 longer word or dotted number is not one. Exactly one fake number is allowed:
 138 0000 0000.
 
+One narrow exception, for public financial data: eleven digits that are the
+value of a JSON amount field are not a phone number. All of these must hold,
+and a line that leaves any of it unclear is refused:
+
+- The number is eleven digits written together, without country code,
+  separator or sign.
+- The line, on its own, holds only JSON tokens (strings, numbers, `true`,
+  `false`, `null`, brackets, commas, colons and white space). It may be a part
+  of a document; it need not be balanced.
+- The number is the whole value of a quoted key on that line: a number, a
+  string holding only the number, or such an element of an array that opens and
+  closes on that line and holds only numbers (quoted or not). The key follows
+  `{`, `,` or the start of the line.
+- The key has an amount word: revenue, revenues, equity, plant, amount,
+  amounts, amt, asset, assets, liability, liabilities, cash, capex, income,
+  profit, cost, costs, debt, debts, balance, or holds 金额, 营收, 收入, 资产,
+  负债, 利润, 成本, 余额. An English word counts only as a whole word of the key,
+  split at underscores, hyphens, spaces and changes of case, ignoring case.
+- The key has no contact or identity word, which wins over an amount word:
+  phone, phones, phonenumber, phoneno, tel, tels, telno, telephone, mobile,
+  mobiles, mobileno, cell, cellphone, fax, sms, whatsapp, wechat, msisdn,
+  contact, contacts, call, calls, hotline, user, users, userid, uid, customer,
+  customers, owner, owners, person, persons, id, ids, number, numbers, no, or
+  holds 电话, 手机, 联系, 号码, 热线, 传真, 微信, 客户. Here the key is split at
+  every character that is no letter too, and neighbouring words are also
+  compared written together, so `WhatsAppAmount`, `weChat_income` and
+  `whats_app_cost` are refused. Nor does its last word say that it
+  holds an account or order number (id, account, acct, order, no, number, ref).
+- The key has no backslash escape.
+
+The exception is judged for each number: another number on the same line is
+still found. The rule sees no file name, so it is the same everywhere. CSV,
+code (`x := …`, unquoted keys, a call around the object), prose, XML, escaped
+JSON, a key on an earlier line, an array over several lines and a nested object
+whose nearest key is no amount are all refused. The `fake` package has its own
+recognition and still replaces such numbers.
+
+What this costs: a real mobile number written into an amount field passes, and
+`review`, which withholds the lines the rules match, no longer withholds such a
+line. A line of a multi-line code literal that reads as JSON (`"cash": …,`)
+passes too.
+
 Bank card numbers (`card-number`): the first digits and the length of a card
 scheme, and a right Luhn check digit. It is exempted like the other P2 rules.
 
