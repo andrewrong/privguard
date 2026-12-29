@@ -5,34 +5,26 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-
-	"github.com/andrewrong/privguard/internal/fieldname"
+	"unicode/utf8"
 )
 
 // Public financial data holds amounts of eleven digits that start like a
 // mobile number. The phone rule lets such a number through only where the line
 // itself shows that it is the value of a JSON amount field.
 
-// moneyWords and moneyChinese are the words of a key that make it an
-// amount; the Chinese ones count anywhere in the key.
+// moneyWords and moneyChinese are the words of a key that make it an amount;
+// qualifierWords and qualifierChinese may stand beside them. A key may hold no
+// word outside these lists: what is not known may name a person or a way to
+// reach one, so no word that can is to be added.
 var (
 	moneyWords = []string{"revenue", "revenues", "equity", "plant", "amount", "amounts", "amt", "asset", "assets",
 		"liability", "liabilities", "cash", "capex", "income", "profit", "cost", "costs", "debt", "debts", "balance"}
 	moneyChinese = []string{"金额", "营收", "收入", "资产", "负债", "利润", "成本", "余额"}
-)
 
-// contactWords are the words of a key that say its value may reach or identify
-// a person: they win over an amount word.
-var (
-	contactWords = []string{"phone", "phones", "phonenumber", "phoneno", "tel", "tels", "telno", "telephone",
-		"mobile", "mobiles", "mobileno", "cell", "cellphone", "fax", "sms", "whatsapp", "wechat", "msisdn",
-		"contact", "contacts", "call", "calls", "hotline", "user", "users", "userid", "uid", "customer",
-		"customers", "owner", "owners", "person", "persons", "id", "ids", "number", "numbers", "no"}
-	contactChinese = []string{"电话", "手机", "联系", "号码", "热线", "传真", "微信", "客户"}
+	qualifierWords = []string{"gross", "net", "total", "analyst", "operating", "current", "annual", "quarterly",
+		"stockholders", "shareholders", "consolidated", "estimated", "reported", "equivalents", "ppe"}
+	qualifierChinese = []string{"总", "净", "合计", "总计", "营业", "年度", "季度", "预计", "元", "万元", "亿元", "百万元"}
 )
-
-// maxContactWord is the length of the longest of contactWords.
-const maxContactWord = len("phonenumber")
 
 var jsonTokenRE = regexp.MustCompile(`^(?:[ \t\r]+|"(?:[^"\\]|\\.)*"|` + jsonNumber + `|[{}\[\],:]|true|false|null)`)
 
@@ -74,7 +66,7 @@ func amountValues(line string) func(s, e int) bool {
 		return toks[i].text
 	}
 	for i := 0; i+2 < len(toks); i++ {
-		if i > 0 && at(i-1) != "{" && at(i-1) != "," || !strings.HasPrefix(at(i), `"`) || at(i+1) != ":" || !amountKey(strings.Trim(at(i), `"`)) || contactKey(strings.Trim(at(i), `"`)) {
+		if i > 0 && at(i-1) != "{" && at(i-1) != "," || !strings.HasPrefix(at(i), `"`) || at(i+1) != ":" || !amountKey(strings.Trim(at(i), `"`)) {
 			continue
 		}
 		first, last := i+2, i+2
@@ -109,40 +101,73 @@ func isJSONNumber(t string) bool {
 	return digitStringRE.MatchString(`"` + strings.Trim(t, `"`) + `"`)
 }
 
-// amountKey compares whole words. A key with an escape is not read.
+// amountKey reports that every word of the key is known and one of them is an
+// amount word.
 func amountKey(key string) bool {
-	return !strings.Contains(key, `\`) &&
-		(slices.ContainsFunc(moneyChinese, func(w string) bool { return strings.Contains(key, w) }) ||
-			slices.ContainsFunc(strings.Fields(key), func(part string) bool {
-				return slices.ContainsFunc(words(part), func(w string) bool { return slices.Contains(moneyWords, strings.ToLower(w)) })
-			}))
-}
-
-// contactKey splits the key at everything that is no letter, not only where
-// words does, so that "amount.phone" and "tel2" are seen.
-func contactKey(key string) bool {
-	var ws []string
-	for _, part := range strings.FieldsFunc(key, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		ws = append(ws, words(part)...)
-	}
-	return fieldname.IsID(key) || hasContactWord(ws) ||
-		slices.ContainsFunc(contactChinese, func(w string) bool { return strings.Contains(key, w) })
-}
-
-// hasContactWord reports whether a word of ws, or several neighbours written
-// together, is a contact word: "WhatsApp" is split into "Whats" and "App".
-func hasContactWord(ws []string) bool {
-	for i := range ws {
-		joined := ""
-		for _, w := range ws[i:] {
-			joined += strings.ToLower(w)
-			if slices.Contains(contactWords, joined) {
-				return true
+	amount := false
+	for _, part := range strings.FieldsFunc(key, isKeySeparator) {
+		for _, run := range scriptRuns(part) {
+			if first, _ := utf8.DecodeRuneInString(run); unicode.Is(unicode.Han, first) {
+				known, money := chineseWords(run)
+				if !known {
+					return false
+				}
+				amount = amount || money
+				continue
 			}
-			if len(joined) >= maxContactWord {
-				break
+			for _, w := range words(run) {
+				switch w = strings.ToLower(w); {
+				case slices.Contains(moneyWords, w):
+					amount = true
+				case !slices.Contains(qualifierWords, w):
+					return false
+				}
 			}
 		}
 	}
-	return false
+	return amount
+}
+
+// isKeySeparator: words splits at underscores, hyphens and changes of case.
+func isKeySeparator(r rune) bool { return strings.ContainsRune(" ()（）", r) }
+
+// scriptRuns cuts s where Chinese meets anything else.
+func scriptRuns(s string) []string {
+	var out []string
+	start, han := 0, false
+	for i, r := range s {
+		if h := unicode.Is(unicode.Han, r); i > 0 && h != han {
+			out, start = append(out, s[start:i]), i
+			han = h
+		} else if i == 0 {
+			han = h
+		}
+	}
+	return append(out, s[start:])
+}
+
+// chineseWords reports whether run is made of listed words only, and whether
+// one of them is an amount word.
+func chineseWords(run string) (known, money bool) {
+	// read[i] and paid[i]: run[:i] is made of words, without or with an
+	// amount word.
+	read, paid := make([]bool, len(run)+1), make([]bool, len(run)+1)
+	read[0] = true
+	for i := range run {
+		if !read[i] && !paid[i] {
+			continue
+		}
+		for _, w := range moneyChinese {
+			if strings.HasPrefix(run[i:], w) {
+				paid[i+len(w)] = true
+			}
+		}
+		for _, w := range qualifierChinese {
+			if strings.HasPrefix(run[i:], w) {
+				read[i+len(w)] = read[i+len(w)] || read[i]
+				paid[i+len(w)] = paid[i+len(w)] || paid[i]
+			}
+		}
+	}
+	return read[len(run)] || paid[len(run)], paid[len(run)]
 }

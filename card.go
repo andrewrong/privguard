@@ -12,7 +12,7 @@ import (
 const cardKind = "card-number"
 
 func cardRule() rule {
-	return rule{rule: RuleIdentity, kind: cardKind, re: card.Starts, pre: hasPhoneDigits, span: cardSpan, read: escape.BeforeNumber}
+	return rule{rule: RuleIdentity, kind: cardKind, re: card.Starts, pre: hasPhoneDigits, span: cardSpan, read: escape.BeforeNumber, published: publishedCard}
 }
 
 // cardSpan is the card number that starts at the digits of m, if one does and
@@ -20,4 +20,10 @@ func cardRule() rule {
 func cardSpan(line string, m []int) (int, int, bool) {
 	end, test, ok := card.Read(line, m[0])
 	return m[0], end, ok && !test
+}
+
+// publishedCard is the published test number that starts at the digits of m.
+func publishedCard(line string, m []int) (int, int, bool) {
+	end, test, _ := card.Read(line, m[0])
+	return m[0], end, test
 }

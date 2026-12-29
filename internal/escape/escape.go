@@ -25,8 +25,8 @@ var (
 	inText = regexp.MustCompile(colour + `[A-Za-z]|` + char + `|%(?:2[0-9A-Fa-f]|3[A-Fa-f]|40|5[BbDd])`)
 )
 
-// BeforeNumber is line with every escape blanked, as the phone and card rules
-// read it. Offsets stay.
+// BeforeNumber is line with every escape blanked: the one of the two readings
+// of the phone and card rules that is not the line itself. Offsets stay.
 func BeforeNumber(line string) string { return blankAll(beforeNumber, line) }
 
 // InText is line with every escape blanked, as the faker of plain text reads

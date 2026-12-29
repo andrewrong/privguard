@@ -11,7 +11,8 @@ import (
 // country code, written together or in 3-4-4 groups with spaces or dashes; and
 // international numbers in E.164 form, which start with "+". A number that is
 // part of a longer word or dotted number (hash, id, timestamp, version) is not
-// one. An escape before a number is no part of a word (internal/escape).
+// one. A line with escapes is read twice, with each escape as a separator
+// (internal/escape) and as written.
 
 const phoneKind = "phone"
 
@@ -34,8 +35,8 @@ const fakePhone = "138" + "0000" + "0000"
 
 func phoneRules() []rule {
 	return []rule{
-		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, read: escape.BeforeNumber, except: amountValues},
-		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, read: escape.BeforeNumber},
+		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, read: escape.BeforeNumber, published: publishedPhone, except: amountValues},
+		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, read: escape.BeforeNumber, published: publishedPhone},
 	}
 }
 
@@ -83,6 +84,11 @@ func isFakePhone(digits string) bool {
 
 func keepPhone(line string, s, e int) bool {
 	return standsAlone(line, s, e) && !isFakePhone(digitsOf(line[s:e]))
+}
+
+// publishedPhone is the fake number as a match of a phone rule.
+func publishedPhone(line string, m []int) (int, int, bool) {
+	return m[0], m[1], standsAlone(line, m[0], m[1]) && isFakePhone(digitsOf(line[m[0]:m[1]]))
 }
 
 // keepE164 also bounds the digit count: 8 to 15 written together, 10 to 15 in
