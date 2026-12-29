@@ -1,0 +1,128 @@
+package privguard
+
+import (
+	"testing"
+)
+
+// escapes are the ways a log or a JSON text writes what stands before a number
+// without separating it by a byte of its own.
+func escapes() map[string]string {
+	const esc = "\x1b"
+	return map[string]string{
+		"newline":          `\n`,
+		"tab":              `\t`,
+		"return":           `\r`,
+		"hexadecimal":      `\x3d`,
+		"unicode":          `\u003d`,
+		"percent space":    `%20`,
+		"percent equals":   `%3D`,
+		"percent newline":  `%0A`,
+		"colour":           esc + `[31m`,
+		"colour reset":     esc + `[m`,
+		"colour as x1b":    `\x1b[1;32m`,
+		"colour as u001b":  `\u001b[0m`,
+		"colour as octal":  `\033[31m`,
+		"several":          `\r\n\t`,
+		"mixed":            `%20\n` + esc + `[1m`,
+		"json two slashes": `\\n`,
+	}
+}
+
+// redacted is line as the scanner masks it.
+func redacted(t *testing.T, line string) string {
+	t.Helper()
+	sc, err := New(Config{NoMarkers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sc.Redact(line)
+}
+
+// covers: A1
+func TestPhoneRefusedAfterEscape(t *testing.T) {
+	plus := "+"
+	numbers := map[string]string{
+		"bare":         mobile(),
+		"grouped":      mobile(" "),
+		"country code": "86" + mobile(),
+		"0086":         "0086" + mobile(),
+		"plus86":       plus + "86 " + mobile("-"),
+		"e164":         plus + "12025" + "550143",
+	}
+	for escape, before := range escapes() {
+		for form, number := range numbers {
+			line := "a\nmsg=" + before + number + " end"
+			if n := phoneHits(t, line); n != 1 {
+				t.Errorf("%s, %s: %d findings, want 1", escape, form, n)
+			}
+			want := "msg=" + before + "[redacted:phone] end"
+			if got := redacted(t, "msg="+before+number+" end"); got != want {
+				t.Errorf("%s, %s: masked as %q, want %q", escape, form, got, want)
+			}
+		}
+	}
+}
+
+// covers: A2
+func TestCardNumberRefusedAfterEscape(t *testing.T) {
+	numbers := map[string]string{
+		"together":      madeUpCard("4", 16),
+		"unionpay":      madeUpCard("62", 19),
+		"grouped":       grouped(madeUpCard("51", 16), " ", 4, 4, 4),
+		"hyphened":      grouped(madeUpCard("4", 16), "-", 4, 4, 4),
+		"amex together": madeUpCard("37", 15),
+	}
+	for escape, before := range escapes() {
+		for form, number := range numbers {
+			line := "a\nmsg=" + before + number + " end"
+			if got := cardLines(t, line); len(got) != 1 || got[0] != 2 {
+				t.Errorf("%s, %s: found on lines %v, want 2", escape, form, got)
+			}
+			want := "msg=" + before + "[redacted:card-number] end"
+			if got := redacted(t, "msg="+before+number+" end"); got != want {
+				t.Errorf("%s, %s: masked as %q, want %q", escape, form, got, want)
+			}
+		}
+	}
+}
+
+func TestEscapeBoundaryNeedsWholeEscape(t *testing.T) {
+	for name, before := range map[string]string{
+		"letter":               "n",
+		"word":                 "item",
+		"digit":                "9",
+		"other backslash":      `\q`,
+		"windows path":         `\bin`,
+		"capital":              `\N`,
+		"percent, no hex":      `%G`,
+		"percent, one hex":     `%Ag`,
+		"short unicode":        `\u00g`,
+		"short hexadecimal":    `\xg`,
+		"colour, no escape":    `[31m`,
+		"colour, no final":     "\x1b[31",
+		"not a colour code":    "\x1b[2K",
+		"escape, then letters": `\nid`,
+	} {
+		for _, number := range []string{mobile(), "86" + mobile(), madeUpCard("4", 16)} {
+			line := "msg=" + before + number + " end"
+			if got := redacted(t, line); got != line {
+				t.Errorf("%s: masked as %q", name, got)
+			}
+		}
+	}
+}
+
+func TestPublishedValuesPassAfterEscape(t *testing.T) {
+	fake := "138" + "0000" + "0000"
+	for escape, before := range escapes() {
+		for _, number := range []string{
+			fake, "86" + fake, "+86 138 " + "0000 " + "0000",
+			"4111111111111111", "4242 4242 4242 4242", "378282246310005", "6200000000000005",
+		} {
+			line := "msg=" + before + number + " end"
+			if got := redacted(t, line); got != line {
+				t.Errorf("%s: masked as %q", escape, got)
+			}
+		}
+	}
+}

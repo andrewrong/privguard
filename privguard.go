@@ -89,6 +89,9 @@ type rule struct {
 	secret bool // true: the inline marker cannot exempt it
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
+	// read blanks what is no part of a match, keeping offsets; re, keep and
+	// span see the line so. nil: as it is.
+	read func(line string) string
 	// except is built once for a line with a kept candidate and drops the
 	// spans it reports; nil drops none.
 	except func(line string) func(s, e int) bool
@@ -340,15 +343,19 @@ func (r rule) hits(line string, scanning bool) []hit {
 	if !r.may(line) {
 		return nil
 	}
-	text := line
+	seen := line
+	if r.read != nil {
+		seen = r.read(line)
+	}
+	text := seen
 	if scanning && r.mask != nil {
-		text = r.mask(line)
+		text = r.mask(seen)
 	}
 	var out []hit
 	var excepted func(s, e int) bool
 	for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
-		s, e, ok := r.matched(line, m)
-		if ok && (r.keep == nil || r.keep(line, s, e)) {
+		s, e, ok := r.matched(seen, m)
+		if ok && (r.keep == nil || r.keep(seen, s, e)) {
 			if r.except != nil {
 				if excepted == nil {
 					excepted = r.except(line)

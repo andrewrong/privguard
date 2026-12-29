@@ -3,13 +3,15 @@ package privguard
 import (
 	"regexp"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/escape"
 )
 
 // The phone rule (P2): mainland China mobile numbers, with or without the
 // country code, written together or in 3-4-4 groups with spaces or dashes; and
 // international numbers in E.164 form, which start with "+". A number that is
 // part of a longer word or dotted number (hash, id, timestamp, version) is not
-// one.
+// one. An escape before a number is no part of a word (internal/escape).
 
 const phoneKind = "phone"
 
@@ -32,8 +34,8 @@ const fakePhone = "138" + "0000" + "0000"
 
 func phoneRules() []rule {
 	return []rule{
-		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, except: amountValues},
-		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164},
+		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, read: escape.BeforeNumber, except: amountValues},
+		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, read: escape.BeforeNumber},
 	}
 }
 

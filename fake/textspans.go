@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/privguard/internal/card"
+	"github.com/andrewrong/privguard/internal/escape"
 	"github.com/andrewrong/privguard/internal/lookalike"
 )
 
@@ -64,11 +65,6 @@ var recognisers = []recogniser{
 	{re: numberInTextRE, need: digits, whole: true, judge: numberSpan},
 }
 
-// escapeRE is a colour code of a terminal or an escape of one character, as a
-// program writes them into a line: no part of the word that follows.
-var escapeRE = regexp.MustCompile(`(?:\x1b|\\u001[bB]|\\x1[bB]|\\033)\[[0-9;]*[A-Za-z]` +
-	`|\\(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[nrt])|%(?:2[0-9A-Fa-f]|3[A-Fa-f]|40|5[BbDd])`)
-
 // productRE is a version of two parts in the User-Agent of a browser, which
 // would read as a decimal, and the date Firefox sends as its version.
 var productRE = regexp.MustCompile(`\b(?:(?:AppleWebKit|Safari|Firefox|Version)/\d{1,3}\.\d{1,3}\b|Gecko/20100101\b)`)
@@ -76,16 +72,12 @@ var productRE = regexp.MustCompile(`\b(?:(?:AppleWebKit|Safari|Firefox|Version)/
 // readable is line with every escape and version of a browser blanked by bytes
 // no value holds. Offsets stay.
 func readable(line string) string {
-	if strings.ContainsAny(line, "\x1b\\%") {
-		line = escapeRE.ReplaceAllStringFunc(line, blank)
-	}
+	line = escape.InText(line)
 	if strings.Contains(line, "/") {
-		line = productRE.ReplaceAllStringFunc(line, blank)
+		line = productRE.ReplaceAllStringFunc(line, escape.Blank)
 	}
 	return lookalike.MaskBrowserVersions(line)
 }
-
-func blank(s string) string { return strings.Repeat("\x01", len(s)) }
 
 // spansOf returns the values in line, in their order.
 func spansOf(line string) []span {

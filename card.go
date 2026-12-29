@@ -1,6 +1,9 @@
 package privguard
 
-import "github.com/andrewrong/privguard/internal/card"
+import (
+	"github.com/andrewrong/privguard/internal/card"
+	"github.com/andrewrong/privguard/internal/escape"
+)
 
 // The card rule (P2): a number with the first digits, the length and the Luhn
 // check digit of a card scheme, standing alone. Few false reports matter more
@@ -9,7 +12,7 @@ import "github.com/andrewrong/privguard/internal/card"
 const cardKind = "card-number"
 
 func cardRule() rule {
-	return rule{rule: RuleIdentity, kind: cardKind, re: card.Starts, pre: hasPhoneDigits, span: cardSpan}
+	return rule{rule: RuleIdentity, kind: cardKind, re: card.Starts, pre: hasPhoneDigits, span: cardSpan, read: escape.BeforeNumber}
 }
 
 // cardSpan is the card number that starts at the digits of m, if one does and

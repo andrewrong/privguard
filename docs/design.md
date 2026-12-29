@@ -144,6 +144,23 @@ written together or in 3-4-4 groups) and E.164 numbers. A number inside a
 longer word or dotted number is not one. Exactly one fake number is allowed:
 138 0000 0000.
 
+Escapes before a number: logs and JSON texts write a line break, a tab or `=`
+as an escape, whose last character is a letter or a digit. For the `phone` and
+`card-number` rules a whole escape right before a number (or several in a row)
+is no part of a word, and its digits are no part of the number:
+
+- a backslash and `n`, `r` or `t`; `\xHH`; `\uHHHH` (`H` a hexadecimal digit);
+- `%HH`;
+- a colour code of a terminal, ending in `m`: after the escape byte and `[`, or
+  written out as `\x1b[…m`, `\u001b[…m` or `\033[…m`.
+
+The fake number and the published test card numbers still pass after one. A
+backslash or `%` that starts no whole escape separates nothing beyond what it
+did before. Whatever reads as an escape is taken for one: the two characters
+after a `%` belong to it even where the writer meant a percent sign before a
+number, and such a number is not found. An escape in place of a space between
+the groups of a number is not recognised.
+
 One narrow exception, for public financial data: eleven digits that are the
 value of a JSON amount field are not a phone number. All of these must hold,
 and a line that leaves any of it unclear is refused:
@@ -206,8 +223,8 @@ often be taken for them), domestic numbers that do not start with 62 and ranges
 the schemes add later. Nor is a number next to an ASCII letter, digit or `_`,
 one that is part of a decimal (a digit on the other side of the point), or one
 that a hyphen joins to further letters or digits (a UUID, a serial number).
-Chinese text and punctuation around it, and other numbers after a space, do not
-hide it. About one in ten other numbers of such a shape has a right check digit.
+Chinese text and punctuation around it, other numbers after a space and an
+escape before it (see above) do not hide it. About one in ten other numbers of such a shape has a right check digit.
 
 These published test numbers of payment providers pass, written together or
 grouped. Only the whole number counts, and no configuration changes the list:
@@ -395,8 +412,25 @@ fit to be published: put such words in a words list, or read the result.
 | Decimal of more than 3 significant digits | One of 3. |
 
 A card number is looked for before the dates and numbers, so its groups are not
-read one by one. All card numbers become the same one: that two places held the
+read one by one. The published test numbers of the `card-number` rule stay as
+written; all other card numbers become the same one: that two places held the
 same card, or two different ones, is not kept.
+
+Escapes before a value are read by the code the rules use (see Escapes before a
+number), with two differences: `fake --text` passes over every code of a
+terminal, not only colours, and of the percent escapes only `%2H`, `%3A` to
+`%3F`, `%40`, `%5B` and `%5D`. The two characters of another percent escape
+(`%0A` or `%09`, say) are read as part of the word behind them, so a phone or
+card number right after one is not always replaced as such:
+
+- Written together, it is replaced with these two characters as one hexadecimal
+  string or integer: `%0A` and a mobile number become `%0000000000001`.
+- In groups, each group may be replaced as a number of its own, and others may
+  stay as written, the first above all: `%0A139 990000001 990000002`.
+- With `+86` it is replaced by the fake phone number all the same.
+- When the result still matches a rule, the text is refused: so it is with
+  another international number that starts with `+`, and with a mobile number
+  whose groups all stay because they have few significant digits.
 
 Equal values have equal fakes (card numbers aside, see above), however a number is written or a host name is
 capitalised; the seed, the kind and the order of appearance decide. A number may

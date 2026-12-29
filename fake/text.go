@@ -21,7 +21,8 @@ import (
 // recognises by its shape: dates and times, IP addresses, email addresses,
 // URLs, domains, phone numbers, bank card numbers, UUIDs, hexadecimal strings
 // and numbers of more than three significant digits. Every other byte stays as
-// it is. Every card number becomes the same published test number.
+// it is. A published test card number stays as written; every other card number
+// becomes the same published test number.
 //
 // It does not recognise names of persons, companies or projects, nor any other
 // word: a result is not fit to be published because it went through Text. Put
