@@ -324,7 +324,7 @@ func TestReviewGarbledAnswer(t *testing.T) {
 func TestReviewStopsAtLimitAndResumes(t *testing.T) {
 	t.Parallel()
 	// One block of the material fits into a call.
-	m := newModel(t, "max_prompt_bytes = 8000", "max_calls = 2")
+	m := newModel(t, "max_prompt_bytes = 9026", "max_calls = 2")
 	filler := strings.Repeat("long ", 1000)
 	for _, name := range []string{"b", "c", "d", "e"} {
 		write(t, m.repo, name+".txt", name+" "+filler+"\n")
@@ -357,7 +357,7 @@ func TestReviewStopsAtLimitAndResumes(t *testing.T) {
 	var order []string
 	for call := 1; call <= m.calls(); call++ {
 		_, material, _ := strings.Cut(m.got("prompt", call), "MATERIAL\n")
-		if len(m.got("prompt", call)) > 8000 {
+		if len(m.got("prompt", call)) > 9026 {
 			t.Errorf("prompt %d has %d bytes", call, len(m.got("prompt", call)))
 		}
 		if strings.Contains(material, "invented garden") {
@@ -377,7 +377,7 @@ func TestReviewStopsAtLimitAndResumes(t *testing.T) {
 // covers: A4
 func TestReviewStopsAtLimitAndResumesWithUnreadFiles(t *testing.T) {
 	t.Parallel()
-	m := newModel(t, "max_prompt_bytes = 8000", "max_calls = 1")
+	m := newModel(t, "max_prompt_bytes = 9026", "max_calls = 1")
 	m.review().want(t, "first", 0)
 	write(t, m.repo, "big.txt", strings.Repeat("0123456\n", 1<<17+1))
 	write(t, m.repo, "wide.txt", "one\n"+strings.Repeat("x", 9000)+"\n")

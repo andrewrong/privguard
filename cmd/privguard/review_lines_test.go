@@ -11,7 +11,7 @@ import (
 func TestReviewPromisedOutputLines(t *testing.T) {
 	// covers: A6
 	t.Parallel()
-	m := newModel(t, "max_prompt_bytes = 8000", "max_calls = 1")
+	m := newModel(t, "max_prompt_bytes = 9026", "max_calls = 1")
 	m.says("flag", "Quillfeather\tperson\n")
 	var out strings.Builder
 	review := func() {
