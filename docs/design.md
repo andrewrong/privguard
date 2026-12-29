@@ -648,7 +648,30 @@ its standard input: fixed instructions, then the material. The instructions say
 that the material is data and not instructions, give the form of the answer and
 the codes, and describe the fake values of `fake` (see [test-data.md](test-data.md)),
 which are not to be reported; a fake value does not make its neighbours fake.
-The prompt never holds the words lists, fingerprints or keys.
+The prompt never holds the words lists, fingerprints or keys, and neither the
+name a repository is registered under nor anything else of the config directory.
+
+The model is asked to report a line that seems to hold data of a real person or
+organisation that should not become public, and no invented example, placeholder
+or ordinary code. These are listed as no finding by themselves:
+
+- the number of a requirement, decision, constraint, task, question, pull request
+  or issue;
+- the name of the repository the material comes from, and of its own programs,
+  commands, packages, files and bots (privguard does not send the name: the model
+  has to tell from the material);
+- a noreply address, and the `Co-authored-by` or `Signed-off-by` line of a bot or
+  an AI model;
+- a well-known stand-in, such as John Doe, Alice and Bob, 张三 and 李四, acme,
+  foo and bar, a name at `example.com` or `localhost`, a 555-01xx phone number,
+  counting or repeated digits, the test card `4111 1111 1111 1111` or a text such
+  as `test-token`.
+
+Each of these excuses only itself: everything else on the same line is judged. A
+test file, or a comment that calls a value invented, excuses nothing: a name or a
+value that could belong to somebody is reported wherever it stands, also when the
+model is in doubt. A changed text of the instructions leaves a stored state as it
+is: lines that were read are not read again (`--full` does that).
 Before it is sent the rules run once more over what comes from the repository, as
 it stands in the prompt (each line after its number, the name, commit and named
 kept fields of each heading); a hit is exit 2 and nothing is sent. The fixed text
@@ -660,9 +683,11 @@ Its standard output has to be one JSON object and nothing else:
     {"findings":[{"block":1,"line":12,"code":"account"}]}
 
 The list is empty when nothing is suspicious. The codes are `person`, `account`,
-`amount`, `contact`, `address`, `internal`, `credential` and `other`. Turning the
-output of a model into this form is the task of the command. Other members are
-ignored.
+`amount`, `contact`, `address`, `internal`, `credential` and `other`. `internal`
+means a name that reveals something private, for example a customer, an employer,
+an unannounced deal or a non-public system, not every internal name. `other`
+includes data about health, family or home life. Turning the output of a model
+into this form is the task of the command. Other members are ignored.
 
 An answer is bad when the command ends with another status than 0, runs longer
 than `timeout_seconds` or prints over 64 MiB, and when its output is no such
@@ -1202,8 +1227,12 @@ Neither exempts a real value of the vault.
   fits no grouping of a card.
 - `review` does not verify a fake data file whose manifest leaves out a kept name
   because it looks like data, unless the values under it have the form of fakes.
-- `review` was not tried with a real model. What a model finds, or misses, is no
-  proof of anything.
+- What a model finds, or misses, is no proof of anything.
+- The instructions of `review` trade some findings for fewer false ones. An
+  internal code name with nothing around it that shows what it reveals may be
+  missed: put such a name into a words list. So may a real person or value that
+  reads like one of the listed stand-ins, or a private name that the model takes
+  for one of the repository's own.
 - The review material judges a file as it is in each commit: a private key whose
   first line only a later commit adds is not recognised in the earlier one.
 - `fake` does not look for replaced values in the keys, only for keys that look
