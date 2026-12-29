@@ -93,7 +93,7 @@ directory you give it and the `core.hooksPath` that was set before.
 | Rule | Content |
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
-| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, the words lists, real values of the vault. |
+| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, bank card numbers, the words lists, real values of the vault. |
 | P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
 
@@ -143,6 +143,39 @@ Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
 longer word or dotted number is not one. Exactly one fake number is allowed:
 138 0000 0000.
+
+Bank card numbers (`card-number`): the first digits and the length of a card
+scheme, and a right Luhn check digit. It is exempted like the other P2 rules.
+
+| Scheme | First digits | Digits | Groups besides written together |
+| --- | --- | --- | --- |
+| UnionPay | 62 | 16 to 19 | 4-4-4-4; for 17 to 19 also 4-4-4-4 and the other 1 to 3, or 6 and the rest |
+| Visa | 4 | 16 | 4-4-4-4 |
+| Mastercard | 51-55, 2221-2720 | 16 | 4-4-4-4 |
+| American Express | 34, 37 | 15 | 4-6-5 |
+| JCB | 3528-3589 | 16 | 4-4-4-4 |
+| Diners Club | 300-305, 36, 38, 39 | 14 | 4-6-4 |
+| Discover | 6011, 644-649, 65 | 16 | 4-4-4-4 |
+
+The groups of a number are joined by single spaces or single hyphens, the same
+throughout, on one line. Not recognised: any other grouping or separator, a
+number over two lines, Visa numbers of 13 or 19 digits (rare, and long IDs would
+often be taken for them), domestic numbers that do not start with 62 and ranges
+the schemes add later. Nor is a number next to an ASCII letter, digit or `_`,
+one that is part of a decimal (a digit on the other side of the point), or one
+that a hyphen joins to further letters or digits (a UUID, a serial number).
+Chinese text and punctuation around it, and other numbers after a space, do not
+hide it. About one in ten other numbers of such a shape has a right check digit.
+
+These published test numbers of payment providers pass, written together or
+grouped. Only the whole number counts, and no configuration changes the list:
+
+    4111111111111111 4012888888881881 4242424242424242 4000056655665556
+    5555555555554444 2223003122003222 5200828282828210 5105105105105100
+    378282246310005 371449635398431
+    6011111111111117 6011000990139424 6011981111111113
+    36227206271667 3566002020360505 3530111333300000
+    6200000000000005 6200000000000047 6205500000000000004
 
 Words lists: a word matches as a whole word, ignoring case. A numeric word (at
 least four digits) also matches however it is written: thousands separators,
