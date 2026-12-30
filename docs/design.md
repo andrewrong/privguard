@@ -2,7 +2,8 @@
 
 privguard stops private data before it leaves the machine. It is a Go library
 (the root package) and a command (`cmd/privguard`). The vendored gitleaks rules
-and their loader are in `internal/gitleaks`; the `fake` command is in
+and their loader are in `internal/gitleaks`, which parses them once per process,
+at the first use, for all checkers to share; the `fake` command is in
 `fake` (the public package other Go programs import to make the same data and
 to check it), the
 file written beside its output in `internal/manifest`; the fingerprints of real
@@ -1010,7 +1011,9 @@ as the installed hook runs it, starts git 12 times, and each further commit of
 one file adds 3. An answer about where a repository is lasts for one run only,
 and a failed query is asked again. `scan` and `doctor` ask once in the same way;
 `scan` also lists the files of a commit once when it needs the same listing
-again.
+again. So the starts of git by `doctor` grow in step with the repositories, not
+with their number times that of the `[[repo]]`s, unless a path fails: that one
+is asked again for each repository that is tried.
 
 ### What they do not cover
 

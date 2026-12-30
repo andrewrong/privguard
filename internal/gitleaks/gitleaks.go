@@ -193,8 +193,23 @@ func Digest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Load parses the embedded rules.
+// parsed parses the embedded rules on the first call; every call gives that
+// answer, the error included. Nothing changes the set it returns.
+var parsed = sync.OnceValues(parse)
+
+// Load is the embedded rules, parsed once per process. The sets share their
+// rules and are safe for concurrent use.
 func Load() (*Set, error) {
+	shared, err := parsed()
+	if err != nil {
+		return nil, err
+	}
+	// A copy: what a caller assigns to its set reaches no other one.
+	set := *shared
+	return &set, nil
+}
+
+func parse() (*Set, error) {
 	var f tomlFile
 	if _, err := toml.Decode(gitleaksTOML, &f); err != nil {
 		return nil, fmt.Errorf("privguard: embedded rules: %w", err)
