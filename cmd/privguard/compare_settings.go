@@ -62,6 +62,9 @@ func loosened(before, now ruleSettings) []string {
 	if before.strict() && !now.strict() {
 		out = append(out, "registered as private, was judged as public")
 	}
+	if before.RequireTerms && !now.RequireTerms {
+		out = append(out, "[[repo]] require_terms is turned off")
+	}
 	say(missing(now.Types, before.Types), "[[repo]] types has %d new entry(s)")
 	say(missing(now.approved(), before.approved()), "[[repo]] approved_image has %d new or changed entry(s)")
 	say(missing(slices.Collect(maps.Keys(before.vaults)), slices.Collect(maps.Keys(now.vaults))), "%d [[vault]] fewer")

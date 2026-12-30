@@ -62,6 +62,11 @@ func (r repoConfig) check() error {
 	if !filepath.IsAbs(r.Path) && !strings.HasPrefix(r.Path, "~/") {
 		return errors.New("repo.path is not an absolute path")
 	}
+	// Case ignored: some file systems hold both names for one file.
+	if r.RequireTerms && strings.EqualFold(r.Name, "global") {
+		return errors.New("repo.require_terms cannot be used with the name \"global\": " +
+			"its words list would be words/global.txt, the global one; change repo.name")
+	}
 	for i, a := range r.Approved {
 		switch {
 		case a.Path == "":
@@ -166,9 +171,10 @@ type location struct{ dir, gitDir string }
 // differs within a run only by GIT_DIR, which location holds.
 type commonDirOf location
 
-// withLocations makes commonDir under the context ask git once for a location.
+// withLocations makes commonDir and entryRepo under the context ask git once
+// for a location.
 func withLocations(ctx context.Context) context.Context {
-	return memo.With[commonDirOf](ctx)
+	return memo.With[atTopOf](memo.With[commonDirOf](ctx))
 }
 
 // commonDir identifies a repository, the same from any of its worktrees.
@@ -210,7 +216,7 @@ func (a app) resolve(ctx context.Context, home string, at location) (settings, e
 	here, hereErr := commonDir(ctx, at)
 	found := 0
 	for _, r := range cfg.Repos {
-		if there, err := commonDir(ctx, location{dir: r.Path}); hereErr == nil && err == nil && there == here {
+		if there, err := entryRepo(ctx, r); hereErr == nil && err == nil && there == here {
 			s.repoConfig, found = r, found+1
 		}
 	}

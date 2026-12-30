@@ -143,13 +143,19 @@ With `require_terms = true`, `scan`, `check-text`, `check-push`, `review`,
 `review dismiss` and `fake --text` end with 2 when `words/<repo name>.txt` is
 missing, cannot be read or has no word. They also end with 2 in a repository that
 no `[[repo]]` names when such an entry has a `repo.path` that leads to no git
-repository and the repository has its name: that of its main directory, or the
-last part of the address of a remote without `.git`, case ignored. An earlier
+repository of its own and the repository has its name: that of its main
+directory, or the last part of the address of a remote, as written or as git
+rewrites it with `insteadOf`, without a closing `/.git` or `.git`, case ignored.
+`require_terms` on an entry named `global` (case ignored) is refused: its words
+list would be the global one. An earlier
 privguard refuses the whole file for this key: upgrade every machine before using
 it.
 
 A `repo.path` may name a subdirectory of the repository; the entry applies to the
-whole repository all the same.
+whole repository all the same. Not so with `require_terms = true`: then the path
+has to be the main directory of a repository or of a linked work tree, or a bare
+repository (symbolic links are resolved first), and another one leads to no
+repository.
 
 A `repo.path` that is absolute but leads nowhere is accepted, since a disk may not
 be mounted: the entry then applies to no repository, and `doctor` says so as a

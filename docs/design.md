@@ -1091,7 +1091,8 @@ the rest is masked, and a name with control characters is quoted.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
   them name is a problem. A `[[repo]]` whose `path` leads to no git repository
   that can be read is a hint too, with its name and not its path; with
-  `require_terms` it is a problem.
+  `require_terms` it is a problem, and so is one that lies inside a repository
+  instead of being it.
 - **Own words list of each `[[repo]]`**, under `config directory`: with
   `require_terms`, one that is missing, cannot be read or has no word is a
   problem; without it, a missing one is a hint.
@@ -1271,7 +1272,8 @@ with fewer words (global and the repository's apart, only the number; words are
 equal when they match the same text, so case does not count and a look-alike
 letter does), a repository now private that was judged as public, a new entry of
 `types`, a new or changed `approved_image`, a repository no longer registered
-whose project words list is not loaded any more, and:
+whose project words list is not loaded any more, `require_terms` that was true
+and is not, and:
 
 - a `[[vault]]` less; fingerprints that a `[[vault]]` of the same name lacks; or
   another vault key, with which no old fingerprint matches (only numbers are
@@ -1382,12 +1384,22 @@ repository no `[[repo]]` names is public.
 `words/<name>.txt`, public or private. When the file is missing, cannot be read
 or holds only empty lines and comments, `scan`, `check-push`, `check-text`,
 `review`, `review dismiss` and `fake --text` end with 2 and name the entry and
-which of these it is; `review` starts no model command.
+which of these it is; `review` starts no model command. An entry named `global`
+(case ignored) cannot say it, since its words list is the global one: the config
+is refused, exit 2.
 
-Such an entry whose `path` leads to no git repository would no longer apply. So
+The `path` of such an entry has to be a repository itself: the main directory of
+one, that of a linked work tree, or a bare repository, after symbolic links are
+resolved. A path that only lies inside a repository, as where the registered one
+was moved away from a directory of another, leads to none: the entry does not
+apply to the outer repository, and is treated as below. Without `require_terms`
+such a path names the repository around it.
+
+Such an entry whose `path` leads to no repository of its own would no longer apply. So
 in a repository that no `[[repo]]` names, its name is compared, case ignored,
-with that of the main directory and with the last part, without `.git`, of each
-address of each remote. When one is equal, the repository is taken for the moved
+with that of the main directory and with the last part, without a closing
+`/.git` or `.git` in any case, of each address of each remote, both as it is
+written and as `insteadOf` and `pushInsteadOf` of git rewrite it. When one is equal, the repository is taken for the moved
 one and the same commands end with 2, asking for the `path` to be changed.
 Otherwise it is judged as ever, with a warning on standard error; outside of a
 repository there is only the warning. A repository that has its own `[[repo]]`

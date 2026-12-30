@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -50,12 +51,16 @@ func (e examination) words(entries []repoConfig) []remark {
 	return []remark{{level: problem, text: "every push is refused: " + said}}
 }
 
-// registrations says of each [[repo]] what is wrong with its path, when absent
-// holds it, and with its own words list.
-func (e examination) registrations(s *section, repos []repoConfig, absent map[string]bool, mask func(string) string) {
-	for _, r := range repos {
+// registrations says of each [[repo]] what is wrong with its path, when dead
+// holds why at its place, and with its own words list.
+func (e examination) registrations(s *section, repos []repoConfig, dead []error, mask func(string) string) {
+	for i, r := range repos {
 		name := mask(r.Name)
-		if absent[r.Path] {
+		switch {
+		case errors.Is(dead[i], errNotTop):
+			s.add(problem, "the repo.path of [[repo]] %q is inside a git repository, not at its top, so the entry applies to none; "+
+				"it says require_terms, so change the path if the repository has moved", name)
+		case dead[i] != nil:
 			// Else a hint: a disk may not be mounted, and nothing is pushed
 			// from what is not there. The path is not printed.
 			l, more := hint, ""
