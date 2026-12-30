@@ -25,7 +25,8 @@ that are pushed to (see Visibility on GitHub).
 
 Besides these, in a repository that is a partial clone (made with `--filter`),
 git may on its own fetch missing content from the remote of that repository.
-`doctor` prevents such a fetch; the other commands do not.
+`doctor` and `compare` between two config directories prevent such a fetch; the
+other commands do not.
 
 ## Commands
 
@@ -43,6 +44,8 @@ git may on its own fetch missing content from the remote of that repository.
 | `privguard install --dir <hooks> [--home d]` | Nothing: it writes git hooks that run `check-push` for every repository (see Installed hooks). |
 | `privguard doctor [--home d]` | Nothing: it reports which repositories of this machine have their pushes checked, and what would be refused (see Doctor). |
 | `privguard selftest [--unsampled]` | Nothing of the user's: the program takes the exam built into it (see Selftest). |
+| `privguard compare --old-home d [--home d] [--old-allow f] [--allow f] <dir>...` | Whether a change of the config directory or of the allow entries lets more pass (see Compare). |
+| `privguard compare --old-program p [--home d] <dir>...` | Whether this program's `scan` reports less than an earlier one's. |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -76,7 +79,7 @@ version, are refused as described for each file.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean. |
-| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. For `selftest`: a case or the gitleaks rules differ. |
+| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. For `selftest`: a case or the gitleaks rules differ. For `compare`: something is weaker. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON or, for a plain text, not UTF-8). Nothing may be published. For `vault refresh`: nothing is stored. |
 | 3 | `review` only: the model command cannot be started, or the model does not answer well even about the built-in material. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
@@ -1188,6 +1191,54 @@ changed; what a change of the ledger does is seen in review. When the program is
 meant to judge an input differently, that is a change of the exam that the review
 has to agree to. In the case files a value a rule matches is written in
 fragments, joined when the exam runs.
+
+## Compare
+
+`compare` judges each repository twice and lists what is refused less the second
+time. It only reads: nothing is written to a repository or a config directory, no
+model and no command of a `[[vault]]` runs. Both uses cannot be mixed.
+
+**Two config directories** (`--old-home`, `--home`). Each is loaded whole:
+`config.toml`, the global words list, that of the repository and the
+fingerprints. HEAD and the tips of the branches and tags are read once, and both
+sides judge those commits. The material is that of `scan`, and every match is
+counted before equal lines of a report become one, so one hit of two on a line
+that is gone is reported. Each match is refused, allowed, only reminded of or
+not there. A public or unregistered repository is judged as strictly as by
+`scan`. For a private one inline markers and allow entries count as for
+`check-push`, and a new file type is only reminded of.
+
+The allow entries are by default those a remote has: `.privguard/allow.yaml` of
+the commits that a remote-tracking ref reaches and the other commits of HEAD
+build on (of HEAD itself when a remote has it), put together. Without a
+remote-tracking ref there is none, which standard error says. `--old-allow` or
+`--allow` makes that side use the file alone, to try a new one before a push;
+with them exactly one directory is given. A file that is missing or no
+allow.yaml is exit 2.
+
+Also reported, since content may come that they would let pass: a words list
+with fewer words (global and the repository's apart, only the number), a
+repository now private that was judged as public, a new entry of `types`, a new
+or changed `approved_image`, a `[[vault]]` less, and a repository no longer
+registered whose project words list is not loaded any more.
+
+**Two programs** (`--old-program`). The old program is started without a shell as
+`scan --home <home> <dir>`, and the lines of findings it prints are looked for
+among those of this program's `scan`. Such a `scan` prints equal hits of a line
+once, so a smaller number of them does not show, and neither do allow entries or
+what only a push is checked for. In a partial clone `scan` may fetch.
+
+A weaker place is a line with the repository (its number among the arguments and
+the name of its directory), the file, the line, the commit for the history, the
+kind, and whether it is now allowed, only reminded of or not found. Matched text,
+words and values of the config are not printed; names are masked with the
+built-in rules and every words list and vault of both sides. What is stricter is
+only counted. The same input gives the same output.
+
+Exit 0: nothing is weaker. Exit 1: something is. Exit 2: a repository or a side
+could not be checked (configuration, a vault never refreshed, no git repository,
+an old program that ends with another code than 0 or 1 or prints a line that is
+not recognised). It goes before 1; what was found is printed all the same.
 
 ## Config directory
 

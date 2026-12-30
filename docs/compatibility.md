@@ -35,6 +35,7 @@ exit codes and keys, the defaults and ranges of the numbers, the lists under
 | `install` | none | `--dir`, `--home` | 0, 2 |
 | `doctor` | none | `--home` | 0, 1, 2, 4 |
 | `selftest` | none | `--unsampled` | 0, 1, 2 |
+| `compare` | one or more directories | `--old-home`, `--home`, `--old-allow`, `--allow`, `--old-program` | 0, 1, 2 |
 
 - `--home <dir>` is the config directory. Without it the variable
   `PRIVGUARD_HOME` names it. `fake` takes the flag only with `--text` and is the
@@ -51,6 +52,11 @@ exit codes and keys, the defaults and ranges of the numbers, the lists under
   with it.
 - `--unsampled` also lists, one on each line, the gitleaks rules the exam of
   `selftest` has no sample for.
+- `--old-home <dir>` is the config directory before a change, `--home` the one
+  after it. `--old-allow <file>` and `--allow <file>` stand for the allow entries
+  of one side and go with exactly one directory.
+- `--old-program <path>` is an earlier privguard whose `scan` is compared with
+  that of this one. It does not go with `--old-home`, `--old-allow` or `--allow`.
 - `--full` starts over with the whole tree at HEAD.
 - `--dir <dir>` is where `install` writes the hooks; it is required.
 
@@ -63,7 +69,7 @@ names, if it is set. No other command reads that variable.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean, or done. For `doctor`: no problem and nothing unknown; there may be hints. |
-| 1 | Something was found. For `fake`: the result would hold real data, and there is no output. For `fake --check`: a file does not match its manifest, or one of the two is missing or cannot be used. For `doctor`: a problem. For `selftest`: a case of the exam, or the gitleaks rules, differ. |
+| 1 | Something was found. For `fake`: the result would hold real data, and there is no output. For `fake --check`: a file does not match its manifest, or one of the two is missing or cannot be used. For `doctor`: a problem. For `selftest`: a case of the exam, or the gitleaks rules, differ. For `compare`: something is refused less than before, or a setting was loosened. |
 | 2 | It could not be done: usage, configuration, git, a file that cannot be read. Nothing was judged clean. |
 | 3 | `review`: the model command cannot be started or does not answer well. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
@@ -91,7 +97,8 @@ to. A private repository is reviewed only when its `[[repo]]` says
 
 Besides these, in a repository that is a partial clone (made with `--filter`),
 git may on its own fetch missing content from the remote of that repository.
-`doctor` prevents such a fetch; the other commands do not.
+`doctor` and `compare` between two config directories prevent such a fetch; the
+other commands do not.
 
 ## config.toml
 
@@ -309,6 +316,13 @@ repository. A later 1.x may change or remove them:
 - `AddedTextsWithContext`
 - `TreeTexts`
 - `Scanner.Withheld`
+- `PinnedRefs`
+- `PinRefs`
+- `PublicationCheck.Judge`
+- `Verdict`, `Refused`, `Allowed`, `Reminded`
+- `Judged`
+- `Leniency`
+- `RemoteAllowReasons`
 
 ## Not promised
 

@@ -33,7 +33,9 @@ func TestPublicAPIOnlyGrows(t *testing.T) {
 		unstable []string
 	}{
 		{dir: ".", list: "docs/api/privguard.txt",
-			unstable: []string{"AddedTextsWithContext", "TreeTexts", "Scanner.Withheld"}},
+			unstable: []string{"AddedTextsWithContext", "TreeTexts", "Scanner.Withheld",
+				"PinnedRefs", "PinRefs", "PublicationCheck.Judge",
+				"Verdict", "Refused", "Allowed", "Reminded", "Judged", "Leniency", "RemoteAllowReasons"}},
 		{dir: "fake", list: "docs/api/fake.txt", unstable: []string{"Forms"}},
 	} {
 		listed, err := os.ReadFile(filepath.FromSlash(c.list))
