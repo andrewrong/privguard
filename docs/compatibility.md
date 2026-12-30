@@ -124,6 +124,7 @@ the tables `[review]` and `[doctor]` may be left out.
 | `repo.visibility` | text | required | `public` or `private` |
 | `repo.types` | list of texts | none | file types such as `.csv`, or whole file names, that the repository may add; forbidden kinds stay forbidden; see below |
 | `repo.review` | boolean | not set: a private repository is not reviewed, a public one may be | `true` or `false` |
+| `repo.require_terms` | boolean | `false` | `true` or `false`: with `true`, the checks of the repository end with 2 unless its own words list has a word; see below |
 | `repo.approved_image.path` | text | required | the path of the image in the repository, not empty |
 | `repo.approved_image.sha256` | text | required | the SHA-256 of the image, 64 lower-case hexadecimal digits |
 | `vault.name` | text | required | as `repo.name`; no two are the same, case ignored |
@@ -137,6 +138,15 @@ the tables `[review]` and `[doctor]` may be left out.
 | `review.context_lines` | integer | 3 | 0 to 20 |
 | `doctor.roots` | list of texts | none: only `doctor` needs it, and ends with 2 | absolute paths |
 | `doctor.exclude` | list of texts | none | absolute paths |
+
+With `require_terms = true`, `scan`, `check-text`, `check-push`, `review`,
+`review dismiss` and `fake --text` end with 2 when `words/<repo name>.txt` is
+missing, cannot be read or has no word. They also end with 2 in a repository that
+no `[[repo]]` names when such an entry has a `repo.path` that leads to no git
+repository and the repository has its name: that of its main directory, or the
+last part of the address of a remote without `.git`, case ignored. An earlier
+privguard refuses the whole file for this key: upgrade every machine before using
+it.
 
 A `repo.path` may name a subdirectory of the repository; the entry applies to the
 whole repository all the same.

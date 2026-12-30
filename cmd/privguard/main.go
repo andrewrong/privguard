@@ -234,7 +234,7 @@ func (a app) checkPush(ctx context.Context, home string) ([]privguard.Finding, e
 // push of it cannot be judged, and is refused for that.
 func (a app) pushCheck(ctx context.Context, home string, at location) (privguard.PushCheck, error) {
 	var none privguard.PushCheck
-	s, err := resolve(ctx, home, at)
+	s, err := a.resolve(ctx, home, at)
 	if err != nil {
 		return none, err
 	}
@@ -267,7 +267,7 @@ func (a app) checkText(ctx context.Context, home string) ([]privguard.Finding, e
 
 // textScanner has the words and the vaults of home that apply to a text.
 func (a app) textScanner(ctx context.Context, home string) (*privguard.Scanner, error) {
-	s, err := resolve(ctx, home, location{dir: a.dir})
+	s, err := a.resolve(ctx, home, location{dir: a.dir})
 	if err != nil {
 		return nil, err
 	}
@@ -285,10 +285,11 @@ func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, e
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(a.dir, dir)
 	}
-	s, err := resolve(ctx, home, location{dir: dir})
+	s, err := a.resolve(ctx, home, location{dir: dir})
 	if err != nil {
 		return nil, err
 	}
+	fmt.Fprintf(a.stderr, "privguard scan: words loaded: %d global%s\n", s.global, s.projectCount(home))
 	if len(s.words) == 0 {
 		return nil, errors.New("the words lists are missing or empty; a first publication is not judged without them")
 	}

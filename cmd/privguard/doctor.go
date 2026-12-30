@@ -45,11 +45,13 @@ func (a app) doctor(ctx context.Context, args []string) int {
 		*home = a.getenv(homeEnv)
 	}
 	r, err := a.examine(ctx, *home)
+	if r != nil {
+		r.print(a.stdout)
+	}
 	if err != nil {
 		fmt.Fprintf(a.stderr, "privguard doctor: not checked: %v\n", err)
 		return exitError
 	}
-	r.print(a.stdout)
 	return r.code()
 }
 
@@ -60,6 +62,8 @@ type examination struct {
 	registered map[string][]repoConfig // by the common directory
 }
 
+// Without roots it looks for no repository: what it can tell without them comes
+// with the error.
 func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 	if home == "" {
 		return nil, errors.New("no config directory: pass --home or set " + homeEnv)
@@ -69,16 +73,13 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(cfg.Doctor.Roots) == 0 {
-		return nil, errors.New("config.toml names no roots in [doctor]: the directories to look for repositories in")
-	}
 	e := examination{app: a, home: home, registered: map[string][]repoConfig{}}
-	var absent []repoConfig
+	absent := map[string]bool{} // by the path
 	for _, r := range cfg.Repos {
 		if common, err := commonDir(ctx, location{dir: r.Path}); err == nil {
 			e.registered[common] = append(e.registered[common], r)
 		} else {
-			absent = append(absent, r)
+			absent[r.Path] = true
 		}
 	}
 	vaults, usable := e.vaults(cfg.Vaults)
@@ -87,6 +88,15 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		return nil, err
 	}
 	out := &diagnosis{mask: mask}
+	if len(cfg.Doctor.Roots) == 0 {
+		out.sections = append(out.sections, e.global(ctx))
+		vaults = section{title: vaults.title} // only the entries are looked at
+		e.registrations(&vaults, cfg.Repos, absent, mask)
+		if len(vaults.remarks) > 0 {
+			out.sections = append(out.sections, vaults)
+		}
+		return out, errors.New("config.toml names no roots in [doctor]: the directories to look for repositories in")
+	}
 	found := find(cfg.Doctor)
 	out.excluded, out.skipped = found.countExcluded, found.countSkipped
 	repos := repositories(ctx, found.places)
@@ -98,11 +108,7 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		out.sections = append(out.sections, e.global(ctx))
 	}
 	out.sections = append(out.sections, found.unread...)
-	// A hint: a disk may not be mounted, and nothing is pushed from what is not
-	// there. The path is not printed.
-	for _, r := range absent {
-		vaults.add(hint, "the repo.path of [[repo]] %q leads to no git repository that can be read, so the entry applies to none", mask(r.Name))
-	}
+	e.registrations(&vaults, cfg.Repos, absent, mask)
 	if len(vaults.remarks) > 0 {
 		out.sections = append(out.sections, vaults)
 	}

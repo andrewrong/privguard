@@ -13,6 +13,7 @@ func TestDoctorExitCodes(t *testing.T) {
 	c := newCheckup(t)
 	c.enable()
 	dir := c.project("work")
+	write(t, c.home, "words/demo.txt", "") // else a hint
 	registration := entry("demo", dir, "private")
 	c.config(registration)
 	r := c.doctor()

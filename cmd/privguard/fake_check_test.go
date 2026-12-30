@@ -60,7 +60,8 @@ func TestChecksRemindOfChangedFakeFile(t *testing.T) {
 	scan := func() result { return invoke(t, repo, "", nil, "scan", "--home", home, repo) }
 	push()
 	for name, got := range map[string]result{"push": checkPush(t, repo, home), "scan": scan()} {
-		if got != (result{}) {
+		quiet := got.err == "" || name == "scan" && onlyCounts(got.err)
+		if got.code != 0 || got.out != "" || !quiet {
 			t.Errorf("%s of matching files: %+v", name, got)
 		}
 	}

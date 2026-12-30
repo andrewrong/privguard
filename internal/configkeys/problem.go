@@ -13,7 +13,7 @@ import (
 // known are the keys of config.toml.
 var known = []string{
 	"version",
-	"repo", "repo.name", "repo.path", "repo.visibility", "repo.types", "repo.review",
+	"repo", "repo.name", "repo.path", "repo.visibility", "repo.types", "repo.review", "repo.require_terms",
 	"repo.approved_image", "repo.approved_image.path", "repo.approved_image.sha256",
 	"vault", "vault.name", "vault.command", "vault.timeout_seconds", "vault.max_age_days",
 	"review", "review.command", "review.timeout_seconds", "review.max_prompt_bytes",
