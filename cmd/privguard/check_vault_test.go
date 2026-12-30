@@ -70,6 +70,7 @@ func short(t *testing.T, repo, rev string) string { return git(t, repo, "rev-par
 
 // covers: A1
 func TestCheckPushBlocksVaultValue(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := vaultHome(t, "version = 1\n")
 	checkPush(t, repo, home).want(t, "clean", 0)
@@ -84,6 +85,7 @@ func TestCheckPushBlocksVaultValue(t *testing.T) {
 
 // covers: A1
 func TestCheckPushBlocksVaultValueOutsideLines(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(repo string)
 		ref    string
@@ -116,6 +118,7 @@ func TestCheckPushBlocksVaultValueOutsideLines(t *testing.T) {
 
 // The reminder of precise amounts names files, so it masks values in them.
 func TestCheckPushMasksVaultValueInReminder(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	commit(t, repo, "testdata/"+accountBare+".txt", amountLine("amount", precise))
 	got := checkPush(t, repo, vaultHome(t, "version = 1\n"))
@@ -130,6 +133,7 @@ func scanRepo(t *testing.T, repo, home string) result {
 
 // covers: A2
 func TestScanFindsVaultValue(t *testing.T) {
+	t.Parallel()
 	home := vaultHome(t, "version = 1\n")
 	for name, c := range map[string]struct {
 		change func(repo string)
@@ -161,6 +165,7 @@ func TestScanFindsVaultValue(t *testing.T) {
 
 // covers: A3
 func TestCheckTextFindsVaultValue(t *testing.T) {
+	t.Parallel()
 	home := vaultHome(t, "version = 1\n")
 	check := func(text string) result {
 		return invoke(t, t.TempDir(), text, nil, "check-text", "--home", home)
@@ -173,6 +178,7 @@ func TestCheckTextFindsVaultValue(t *testing.T) {
 
 // covers: A4
 func TestMarkersCannotAllowVaultValue(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	commit(t, repo, ".privguard/allow.yaml", "reasons:\n  - id: sample\n    why: test\n")
 	remote := t.TempDir()
@@ -202,6 +208,7 @@ func TestMarkersCannotAllowVaultValue(t *testing.T) {
 
 // covers: A5
 func TestMissingVaultFile(t *testing.T) {
+	t.Parallel()
 	const refreshFirst = "privguard vault refresh fresh"
 	fresh := vaultBlock(`name = "fresh"`, `command = ["source"]`)
 	repo := newRepo(t)
@@ -234,6 +241,7 @@ func TestMissingVaultFile(t *testing.T) {
 
 // A damaged vault is never a warning; without [[vault]] nothing reads it.
 func TestDamagedVaultStopsEveryCheck(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	private := registered(repo, "private", "")
 	for name, damage := range map[string]func(home string){
@@ -260,6 +268,7 @@ func TestDamagedVaultStopsEveryCheck(t *testing.T) {
 
 // covers: A6
 func TestStaleVaultOnlyWarns(t *testing.T) {
+	t.Parallel()
 	const day = 24 * time.Hour
 	const warning = "privguard: warning: vault \"" + vaultName + "\" was last refreshed "
 	repo := newRepo(t)
@@ -335,6 +344,7 @@ func TestChecksNeverRunVaultCommand(t *testing.T) {
 
 // Binary files and files over 1 MiB are refused as such and not read.
 func TestVaultIsNotLookedUpInUnreadFiles(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := vaultHome(t, "version = 1\n")
 	write(t, repo, "big.txt", totalAgain+"\n"+strings.Repeat("x\n", privguard.MaxFileBytes/2))

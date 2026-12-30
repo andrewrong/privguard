@@ -11,6 +11,7 @@ import (
 // TestRepositorySelfScan: every file of this public repository, and every file
 // name, passes the rules with no allow marker honoured and no path exemption.
 func TestRepositorySelfScan(t *testing.T) {
+	t.Parallel()
 	sc, err := New(Config{NoMarkers: true})
 	if err != nil {
 		t.Fatal(err)

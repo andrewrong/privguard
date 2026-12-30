@@ -29,6 +29,7 @@ func assertHit(t *testing.T, kind string, lines ...string) {
 }
 
 func TestPrivguardReservedHostsAreNotHits(t *testing.T) {
+	t.Parallel()
 	assertClean(t,
 		"curl localhost:8080/health",
 		"open http://app.localhost:3000/",
@@ -57,6 +58,7 @@ func TestPrivguardReservedHostsAreNotHits(t *testing.T) {
 }
 
 func TestPrivguardEnvTemplatesAllowedOthersForbidden(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{".env.example", ".env.sample", ".env.template", "svc/.env.example", "app.env.example", "web.env.sample"} {
 		if fs := Scan(name, []byte("API_URL=http://localhost:3000\nTOKEN=changeme\n")); len(fs) != 0 {
 			t.Errorf("%s: template must be allowed, got %v", name, fs)
@@ -75,6 +77,7 @@ func TestPrivguardEnvTemplatesAllowedOthersForbidden(t *testing.T) {
 }
 
 func TestPrivguardSmallAssetsAllowed(t *testing.T) {
+	t.Parallel()
 	bin := func(n int) []byte { return append([]byte("\x89PNG\x00"), bytes.Repeat([]byte{0x01}, n-5)...) }
 	allowed := []struct {
 		name string
@@ -129,6 +132,7 @@ func TestPrivguardSmallAssetsAllowed(t *testing.T) {
 }
 
 func TestPrivguardUrlCredentialsOfFakeHostsAreNotHits(t *testing.T) {
+	t.Parallel()
 	pw := j("s3cr3t", "value")
 	clean := []string{
 		"postgres://app:" + pw + "@localhost:5432/db",
@@ -152,6 +156,7 @@ func TestPrivguardUrlCredentialsOfFakeHostsAreNotHits(t *testing.T) {
 }
 
 func TestPrivguardGitleaksAllowMarker(t *testing.T) {
+	t.Parallel()
 	assertClean(t,
 		"token = \""+ghToken()+"\" // gitleaks:allow",
 		"key: "+ghToken()+" # gitleaks:allow",
@@ -181,6 +186,7 @@ func TestPrivguardGitleaksAllowMarker(t *testing.T) {
 }
 
 func TestPrivguardPemWithoutKeyMaterialIsNotAHit(t *testing.T) {
+	t.Parallel()
 	begin := j("-----BEG", "IN PRIV", "ATE KEY-----")
 	end := j("-----E", "ND PRIV", "ATE KEY-----")
 	body := strings.Repeat("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", 3)
@@ -199,6 +205,7 @@ func TestPrivguardPemWithoutKeyMaterialIsNotAHit(t *testing.T) {
 }
 
 func TestPrivguardRelaxedRulesThroughPushGate(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("fixtures", noreplyAddr, map[string]string{
 		"web/.env.example":   "API=http://localhost:3000\nDB=postgres://app:" + j("pw", "pw") + "@db:5432/x\n",

@@ -8,6 +8,7 @@ import (
 
 // covers: A2
 func TestSelftestReportsMismatch(t *testing.T) {
+	t.Parallel()
 	files, err := smallExams(repoCases)
 	if err != nil {
 		t.Fatal(err)

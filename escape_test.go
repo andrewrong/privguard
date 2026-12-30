@@ -41,6 +41,7 @@ func redacted(t *testing.T, line string) string {
 
 // covers: A1
 func TestPhoneRefusedAfterEscape(t *testing.T) {
+	t.Parallel()
 	plus := "+"
 	numbers := map[string]string{
 		"bare":         mobile(),
@@ -66,6 +67,7 @@ func TestPhoneRefusedAfterEscape(t *testing.T) {
 
 // covers: A2
 func TestCardNumberRefusedAfterEscape(t *testing.T) {
+	t.Parallel()
 	numbers := map[string]string{
 		"together":      madeUpCard("4", 16),
 		"unionpay":      madeUpCard("62", 19),
@@ -88,6 +90,7 @@ func TestCardNumberRefusedAfterEscape(t *testing.T) {
 }
 
 func TestEscapeBoundaryNeedsWholeEscape(t *testing.T) {
+	t.Parallel()
 	for name, before := range map[string]string{
 		"letter":               "n",
 		"word":                 "item",
@@ -114,6 +117,7 @@ func TestEscapeBoundaryNeedsWholeEscape(t *testing.T) {
 }
 
 func TestPublishedValuesPassAfterEscape(t *testing.T) {
+	t.Parallel()
 	fake := "138" + "0000" + "0000"
 	for escape, before := range escapes() {
 		for _, number := range []string{
@@ -130,6 +134,7 @@ func TestPublishedValuesPassAfterEscape(t *testing.T) {
 
 // covers: A4
 func TestPhoneRefusedAfterPercentSign(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for name, before := range map[string]string{
 		"bare": "%", "like": "name LIKE '%", "after a space escape": "%20", "after a newline escape": "%0A",
@@ -149,6 +154,7 @@ func TestPhoneRefusedAfterPercentSign(t *testing.T) {
 
 // covers: A5
 func TestCardNumberRefusedAfterPercentSign(t *testing.T) {
+	t.Parallel()
 	numbers := map[string]string{
 		"visa": madeUpCard("4", 16), "unionpay": madeUpCard("62", 19), "amex": madeUpCard("37", 15),
 		"grouped": grouped(madeUpCard("51", 16), " ", 4, 4, 4),
@@ -170,6 +176,7 @@ func TestCardNumberRefusedAfterPercentSign(t *testing.T) {
 
 // covers: A6
 func TestPublishedValuesPassAfterPercentSign(t *testing.T) {
+	t.Parallel()
 	fake := "138" + "0000" + "0000"
 	numbers := []string{
 		fake, "86" + fake, "0086" + fake, "+86 138 " + "0000 " + "0000", "138 " + "0000 " + "0000",

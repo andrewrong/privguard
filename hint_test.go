@@ -8,6 +8,7 @@ import (
 // The refusal an author sees says what each rule matches and how to fix
 // it, and still holds no matched text.
 func TestPrivguardRefusalExplainsRules(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("fixture", noreplyAddr, map[string]string{"fixtures/note.txt": "mail " + email() + "\n"})
 	ref := refusal(t, r.check(""))
@@ -30,6 +31,7 @@ func TestPrivguardRefusalExplainsRules(t *testing.T) {
 // the inline marker (it cannot exempt them), except the password rule, which
 // judges by shape and so honours it.
 func TestPrivguardEveryKindHasAHint(t *testing.T) {
+	t.Parallel()
 	kinds := map[string]string{}
 	for _, r := range builtinRules() {
 		kinds[r.kind] = r.rule
@@ -62,6 +64,7 @@ func TestPrivguardEveryKindHasAHint(t *testing.T) {
 }
 
 func TestPrivguardRepeatsByFileAndKind(t *testing.T) {
+	t.Parallel()
 	first := "step refused by privguard: x\nfixtures/a.json@1234abcd:3: email [P2]\nb.go@1234abcd:9: email [P2]"
 	second := "step refused by privguard: x\nfixtures/a.json@99ffee00:7: email [P2]\nc.go@99ffee00:1: email [P2]\n- email [P2] matches text"
 	reps := Repeats([]string{first}, second)

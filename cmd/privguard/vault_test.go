@@ -43,7 +43,7 @@ func TestMain(m *testing.M) {
 	}
 	mode := os.Getenv(sourceMode)
 	if mode == "" {
-		os.Exit(m.Run())
+		os.Exit(repos.Run(m))
 	}
 	playSource(mode)
 }

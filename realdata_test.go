@@ -51,6 +51,7 @@ func mustLoad(tb testing.TB, home string) *Vault {
 // covers: A8
 func TestVaultLookupIsCached(t *testing.T) {
 	// Two values in several writings, one of them stored, in two vaults.
+	t.Parallel()
 	known := mustLoad(t, vaultDir(t, []string{"8642135.7"}, "first", "second"))
 	sc := mustScanner(t, Config{Vault: known})
 	text := strings.Repeat("a 8642135.7\nb $8642135.70\nc 7531864.2\nd (7531864.20)\nno value\n", 20)
@@ -79,6 +80,7 @@ func (w wordFinder) FindValues(line string) [][2]int {
 }
 
 func TestRedactMasksVaultValue(t *testing.T) {
+	t.Parallel()
 	known := mustLoad(t, vaultDir(t, []string{"8642135.7", "FAKE-700123"}, "example"))
 	for _, c := range []struct {
 		name   string
@@ -101,6 +103,7 @@ func TestRedactMasksVaultValue(t *testing.T) {
 }
 
 func TestLoadVaultRefusesBadConfig(t *testing.T) {
+	t.Parallel()
 	if _, err := LoadVault(""); err == nil {
 		t.Error("no home is accepted")
 	}

@@ -20,6 +20,7 @@ func privateHome(t *testing.T, repo string) string {
 
 // covers: A1
 func TestCheckPushRemindsPreciseAmount(t *testing.T) {
+	t.Parallel()
 	for _, visibility := range []string{"public", "private"} {
 		repo := newRepo(t)
 		commit(t, repo, "testdata/a.json", "{\n"+amountLine(`"amount"`, precise)+"}\n")
@@ -36,6 +37,7 @@ func TestCheckPushRemindsPreciseAmount(t *testing.T) {
 
 // covers: A3
 func TestComputedMarkerSilencesReminder(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	commit(t, repo, "testdata/a.txt", "cost: "+precise+" // privguard:computed\n"+amountLine("cost", precise))
 	got := checkPush(t, repo, privateHome(t, repo))
@@ -47,6 +49,7 @@ func TestComputedMarkerSilencesReminder(t *testing.T) {
 
 // covers: A6
 func TestReminderHidesValuesAndIsCapped(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	// Two commits add the same places: each is listed once.
 	commit(t, repo, "testdata/a.txt", strings.Repeat(amountLine("qty", precise), 23))
@@ -66,6 +69,7 @@ func TestReminderHidesValuesAndIsCapped(t *testing.T) {
 
 // covers: A2
 func TestScanRemindsPreciseAmount(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := privateHome(t, repo)
 	// Only HEAD counts: the first file is gone before the scan.
@@ -94,6 +98,7 @@ func TestScanRemindsPreciseAmount(t *testing.T) {
 
 // The marker is for the reminder only: it lets no rule pass, on push or scan.
 func TestComputedMarkerDoesNotAllowFindings(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := privateHome(t, repo)
 	commit(t, repo, "testdata/a.txt", "amount: "+precise+" "+email+" privguard:computed\n")

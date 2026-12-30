@@ -11,6 +11,7 @@ import (
 //
 // covers: A1
 func TestExamCatchesSkippedInputsInTaggerNames(t *testing.T) {
+	t.Parallel()
 	const input = `- id: q
   op: push
   words: [["zq", "alias"]]

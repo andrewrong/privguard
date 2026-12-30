@@ -15,6 +15,7 @@ func runFake(t *testing.T, doc string, args ...string) result {
 
 func TestFakeOutputPassesCheckText(t *testing.T) {
 	// covers: A8
+	t.Parallel()
 	home := newHome(t, "version = 1\n", word+"\n")
 	phone, made := "139"+"00000000", "zq"+"-made-up-7"
 	link := strings.Join([]string{"https:", "//bob:", made, "@", "zqmail.zz/a"}, "")
@@ -40,6 +41,7 @@ func TestFakeOutputPassesCheckText(t *testing.T) {
 
 func TestFakeKeepField(t *testing.T) {
 	// covers: A5
+	t.Parallel()
 	doc := `{"kind":{"code":"zq\u002d7","n":1.50,"deep":[{"at":"2031-07-19"},null]},"rows":[{"kind":"Quuxville","who":"Zorptown"}],"Kind":"Plover"}`
 	got := runFake(t, doc, "--keep", "kind", "--keep=n")
 	got.want(t, "keep", 0, `"code": "zq\u002d7"`, `"n": 1.50`, `"at": "2031-07-19"`, `"kind": "Quuxville"`, `"who": "FAKE-TEXT-`, `"Kind": "FAKE-TEXT-`)
@@ -50,6 +52,7 @@ func TestFakeKeepField(t *testing.T) {
 
 func TestFakeKeepUnknownField(t *testing.T) {
 	// covers: A5
+	t.Parallel()
 	doc := `{"kind":"kindred","list":[{"n":1}]}`
 	for _, name := range []string{"Kind", "kindred", "0", "", word} {
 		got := runFake(t, doc, "--keep", "n", "--keep", name)
@@ -62,6 +65,7 @@ func TestFakeKeepUnknownField(t *testing.T) {
 
 func TestFakeSelfCheckCatchesLeak(t *testing.T) {
 	// covers: A6
+	t.Parallel()
 	phone := "139" + "00000000"
 	for _, c := range []struct{ name, doc, value string }{
 		{"text in text", `{"who":{"name":"Zorptown"},"note":["visit Zorptown soon"]}`, "Zorptown"},
@@ -98,6 +102,7 @@ func TestFakeSelfCheckCatchesLeak(t *testing.T) {
 
 // TestFakeSelfCheckAccepts holds what looks like a leak and is none.
 func TestFakeSelfCheckAccepts(t *testing.T) {
+	t.Parallel()
 	for name, doc := range map[string]string{
 		"short text":             `{"a":"Zorpt","note":"visit Zorptown"}`,
 		"short number":           `{"a":471,"b":47100,"c":0.0471,"note":"471 of 47100 and 0.0471"}`,
@@ -113,6 +118,7 @@ func TestFakeSelfCheckAccepts(t *testing.T) {
 
 func TestFakeRefusesDataLikeKey(t *testing.T) {
 	// covers: A7
+	t.Parallel()
 	for name, key := range map[string]string{
 		"digits":     "order 81234567",
 		"four":       "y2031",
@@ -143,6 +149,7 @@ func TestFakeRefusesDataLikeKey(t *testing.T) {
 }
 
 func TestFakeArguments(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, dir, "in.json", `{"a":"Zorptown","b":"Quuxville"}`)
 	first := invoke(t, dir, "", nil, "fake", "--seed", "5", "--keep", "a", "in.json")
@@ -169,6 +176,7 @@ func TestFakeArguments(t *testing.T) {
 }
 
 func TestFakeInputErrors(t *testing.T) {
+	t.Parallel()
 	for name, doc := range map[string]string{
 		"empty":            "",
 		"cut short":        `{"a":"Zorptown`,

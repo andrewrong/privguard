@@ -6,6 +6,7 @@ import "testing"
 // must pass every input its regexp matches, or the scan would miss findings.
 // The prefilter must also reject plain prose, which is where the speedup is.
 func TestPrivguardPrefilterKeepsEveryMatch(t *testing.T) {
+	t.Parallel()
 	samples := map[string][]string{
 		"private-key":     {pem()},
 		"url-credentials": {j("git clone https", "://bob:hunter2", "@host.invalid/x")},

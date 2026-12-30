@@ -4,6 +4,7 @@ import "testing"
 
 // covers: A6
 func TestPhoneAmountExceptionIsPerHit(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for name, line := range map[string]string{
 		"other string": `{"revenue": ` + m + `, "note": "call ` + m + `"}`,
@@ -18,6 +19,7 @@ func TestPhoneAmountExceptionIsPerHit(t *testing.T) {
 
 // covers: A1
 func TestPhoneAllowsAmountFieldInJSON(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	q := `"` + m + `"`
 	for name, line := range map[string]string{
@@ -43,6 +45,7 @@ func TestPhoneAllowsAmountFieldInJSON(t *testing.T) {
 
 // covers: A2
 func TestPhoneContactKeyWinsOverAmountKey(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for _, key := range []string{
 		"phone_amount", "telAmount", "TELEPHONE-COST", "mobile amount", "cellCash", "fax_cost", "smsRevenue",
@@ -63,6 +66,7 @@ func TestPhoneContactKeyWinsOverAmountKey(t *testing.T) {
 
 // covers: A3
 func TestPhoneUnknownKeyRefused(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for _, key := range []string{
 		"value", "total", "data", "shares", "qty", "costume", "cashier", "incomeless", "plantation", "debtor",
@@ -87,6 +91,7 @@ func TestPhoneUnknownKeyRefused(t *testing.T) {
 
 // covers: A4
 func TestPhoneRefusedOutsideAmountField(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for name, line := range map[string]string{
 		"array opened":     `"revenue": [` + m + `,`,
@@ -127,6 +132,7 @@ func TestPhoneRefusedOutsideAmountField(t *testing.T) {
 
 // Existing behaviour that the exception must keep.
 func TestPhoneFormattedNumberRefusedInAmountField(t *testing.T) {
+	t.Parallel()
 	plus := "+"
 	for name, v := range map[string]string{
 		"spaces":      `"` + mobile(" ") + `"`,
@@ -146,6 +152,7 @@ func TestPhoneFormattedNumberRefusedInAmountField(t *testing.T) {
 
 // covers: A1
 func TestPhoneAmountKeyNeedsEveryWordKnown(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for _, key := range []string{
 		"manager_amount", "collectorCash", "recipient income", "shop-revenue", "revenueZq",
@@ -162,6 +169,7 @@ func TestPhoneAmountKeyNeedsEveryWordKnown(t *testing.T) {
 
 // covers: A2
 func TestPhoneAmountKeyWithQualifiersPasses(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for _, key := range []string{
 		"revenue", "equity", "gross_plant", "analyst_revenue", "net income", "totalAssets", "OPERATING-CASH",
@@ -178,6 +186,7 @@ func TestPhoneAmountKeyWithQualifiersPasses(t *testing.T) {
 
 // The behaviour before this test: no key without an amount word ever passed.
 func TestPhoneQualifierAloneRefused(t *testing.T) {
+	t.Parallel()
 	m := mobile()
 	for _, key := range []string{
 		"total", "gross_net", "analyst", "shareholders", "annualReported", "营业", "合计", "元", "年度预计", "total合计",

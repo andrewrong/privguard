@@ -9,6 +9,7 @@ import (
 
 // NoMarkers (public repositories) ignores both inline allow markers.
 func TestNoMarkersIgnoresInlineMarkers(t *testing.T) {
+	t.Parallel()
 	cfg := Config{AllowReasons: []string{"rule-definition"}}
 	for _, line := range []string{
 		homePath() + " # privguard:allow rule-definition",
@@ -36,6 +37,7 @@ func TestNoMarkersIgnoresInlineMarkers(t *testing.T) {
 // A scan of a repository honours no inline marker: not in the tree at HEAD and
 // not in a commit whose line a later commit removed.
 func TestScanIgnoresInlineMarkers(t *testing.T) {
+	t.Parallel()
 	marked := "key = \"" + ghToken() + "\" // " + j("gitleaks:", "allow") + "\n"
 	r := newGateRepo(t, map[string]string{"a.txt": marked})
 	ctx := context.Background()
@@ -58,6 +60,7 @@ func TestScanIgnoresInlineMarkers(t *testing.T) {
 
 // What a scan prints never repeats a private word that is part of a file name.
 func TestScanMasksPrivateWordsInFileNames(t *testing.T) {
+	t.Parallel()
 	term := "zq" + "alias"
 	r := newGateRepo(t, map[string]string{
 		term + "/notes.txt": "at " + homePath() + "\n",

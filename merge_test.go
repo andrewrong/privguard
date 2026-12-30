@@ -35,7 +35,7 @@ func conflictedMerge(t *testing.T) *gateRepo {
 	r.git("checkout", "-q", "main")
 	r.commit("main", noreplyAddr, map[string]string{"a.txt": "main\n"})
 	cmd := exec.Command("git", "merge", "--no-commit", "side")
-	cmd.Dir, cmd.Env = r.dir, append(ScrubbedGitEnv(), testIdentity...)
+	cmd.Dir, cmd.Env = r.dir, append(repos.Env(ScrubbedGitEnv()), testIdentity...)
 	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "CONFLICT") {
 		t.Fatalf("expected a merge conflict (%v):\n%s", err, out)
 	}
@@ -49,6 +49,7 @@ func (r *gateRepo) finishMerge() {
 }
 
 func TestPushGateScansMergeConflictResolution(t *testing.T) {
+	t.Parallel()
 	r := conflictedMerge(t)
 	r.write("a.txt", "main\nside\nwrite to "+testEmail()+"\n")
 	r.write("new.env.local", "x\n")
@@ -63,6 +64,7 @@ func TestPushGateScansMergeConflictResolution(t *testing.T) {
 }
 
 func TestPushGateMergeDoesNotRepeatParentContent(t *testing.T) {
+	t.Parallel()
 	r := conflictedMerge(t)
 	r.write("a.txt", "main\nside\n")
 	r.finishMerge()
@@ -83,6 +85,7 @@ func TestPushGateMergeDoesNotRepeatParentContent(t *testing.T) {
 }
 
 func TestPushGateScansFileNamesWithoutRepeatingThem(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "one\n"})
 	r.commit("add", noreplyAddr, map[string]string{"to-" + testEmail() + ".txt": "at " + homePath() + "\n"})
 	got := describe(refusal(t, r.check("")))
@@ -95,6 +98,7 @@ func TestPushGateScansFileNamesWithoutRepeatingThem(t *testing.T) {
 }
 
 func TestPushGateScansFilesMarkedNoDiff(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "one\n"})
 	r.commit("hide", noreplyAddr, map[string]string{".gitattributes": "a.txt -diff\n", "a.txt": testEmail() + "\n"})
 	if got := describe(refusal(t, r.check(""))); !strings.Contains(got, ":1: email") {
@@ -103,6 +107,7 @@ func TestPushGateScansFilesMarkedNoDiff(t *testing.T) {
 }
 
 func TestPushGateSkipsSubmoduleLinksAndSeesTypeChanges(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "one\n"})
 	r.git("update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",sub")
 	r.git("commit", "-q", "-m", "link")

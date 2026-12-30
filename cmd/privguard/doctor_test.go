@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 // checkup is a machine whose config directory names src as the root to scan.
@@ -52,11 +54,13 @@ func entry(name, dir, visibility string) string {
 func (c *checkup) project(name string) string {
 	c.t.Helper()
 	dir, remote := filepath.Join(c.src, name), filepath.Join(c.base, "remotes", name+".git")
-	c.git(c.base, "init", "-q", "-b", "main", dir)
-	c.git(c.base, "init", "-q", "--bare", remote)
-	c.git(dir, "remote", "add", "origin", remote)
-	c.commit(dir, "a.txt", "one\n")
-	c.git(dir, "push", "-q", "--no-verify", "origin", "main")
+	repos.Copy(c.t, "pushed", func(dirs map[string]string) {
+		git(c.t, dirs["work"], "init", "-q", "-b", "main")
+		git(c.t, dirs["remote"], "init", "-q", "--bare")
+		git(c.t, dirs["work"], "remote", "add", "origin", dirs["remote"])
+		commit(c.t, dirs["work"], "a.txt", "one\n")
+		git(c.t, dirs["work"], "push", "-q", "--no-verify", "origin", "main")
+	}, testrepo.Part{Name: "work", To: dir}, testrepo.Part{Name: "remote", To: remote})
 	return dir
 }
 

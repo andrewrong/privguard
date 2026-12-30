@@ -2,12 +2,12 @@ package privguard
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"testing"
 )
 
 func TestPrivguardCommitMetadata(t *testing.T) {
+	t.Parallel()
 	good := Commit{ID: "c1", AuthorName: "bot", AuthorEmail: "bot@users.noreply.example",
 		CommitterName: "bot", CommitterEmail: "12345+bot@users.noreply.github.com",
 		Message: "Add the thing\n\nBody text."}
@@ -53,15 +53,14 @@ func TestPrivguardCommitMetadata(t *testing.T) {
 
 func gitIn(t *testing.T, dir string, env []string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(ScrubbedGitEnv(), env...)
+	cmd := repos.Command(dir, append(ScrubbedGitEnv(), env...), args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 }
 
 func TestPrivguardCommitMetadataRange(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	gitIn(t, dir, nil, "init", "-q", "-b", "main")
 	commit := func(msg, author, committer string) {

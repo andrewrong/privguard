@@ -55,6 +55,7 @@ func has(fs []Finding, kind string) bool {
 }
 
 func TestPrivguardTextRules(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, line, kind string
 	}{
@@ -96,6 +97,7 @@ func TestPrivguardTextRules(t *testing.T) {
 }
 
 func TestPrivguardFindingsDoNotCarryMatch(t *testing.T) {
+	t.Parallel()
 	fs := Scan("a.md", []byte("x\n"+ghToken()+"\n"))
 	if len(fs) != 1 || fs[0].Line != 2 || fs[0].File != "a.md" || fs[0].Rule != RuleSecrets {
 		t.Fatalf("findings: %+v", fs)
@@ -106,6 +108,7 @@ func TestPrivguardFindingsDoNotCarryMatch(t *testing.T) {
 }
 
 func TestPrivguardNoDirExemption(t *testing.T) {
+	t.Parallel()
 	content := []byte("path " + homePath() + "\n")
 	for _, name := range []string{"README.md", "docs/design/x.md", "docs/a/b/c.md", "testdata/fixture.txt",
 		".privguard/allow.yaml", "internal/widget/widget.go", "docs/design/widget.yaml", `docs\win.md`} {
@@ -139,6 +142,7 @@ func TestPrivguardNoDirExemption(t *testing.T) {
 }
 
 func TestPrivguardNoPathExemption(t *testing.T) {
+	t.Parallel()
 	other := j("gh", "p_", "Q3wE7rT1yU5iO9pA", "2sD6fG0hJ4kL8zXc", "V1bN")
 	cfg := Config{Fingerprints: []string{"github-pat:" + Fingerprint(ghToken())}}
 	sc, err := New(cfg)
@@ -167,6 +171,7 @@ func TestPrivguardNoPathExemption(t *testing.T) {
 }
 
 func TestPrivguardBinaryRejected(t *testing.T) {
+	t.Parallel()
 	big := bytes.Repeat([]byte("a"), MaxFileBytes+1)
 	cases := []struct {
 		name    string
@@ -210,6 +215,7 @@ func TestPrivguardBinaryRejected(t *testing.T) {
 }
 
 func TestPrivguardRedact(t *testing.T) {
+	t.Parallel()
 	in := strings.Join([]string{
 		"run in " + homePath() + " as " + email(),
 		"token " + ghToken() + " at " + ip() + ":99",
@@ -240,6 +246,7 @@ func TestPrivguardRedact(t *testing.T) {
 }
 
 func TestPrivguardOwnerConfig(t *testing.T) {
+	t.Parallel()
 	sc, err := New(Config{Literals: []string{"zed42", " "}, ExtraPatterns: []string{`\bACC-\d{6}\b`}})
 	if err != nil {
 		t.Fatal(err)
@@ -261,6 +268,7 @@ func TestPrivguardOwnerConfig(t *testing.T) {
 }
 
 func TestParseAllowReasons(t *testing.T) {
+	t.Parallel()
 	ids, err := ParseAllowReasons([]byte("reasons:\n  - id: a\n    why: because\n  - id: b\n    why: also\n"))
 	if err != nil || len(ids) != 2 || ids[0] != "a" || ids[1] != "b" {
 		t.Fatalf("ids=%v err=%v", ids, err)
@@ -272,6 +280,7 @@ func TestParseAllowReasons(t *testing.T) {
 
 // React sources (.tsx) are first-class project files.
 func TestPrivguardAllowsWebSourceFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"web/src/App.tsx", "web/src/main.tsx"} {
 		if fs := Scan(name, []byte("export {}\n")); len(fs) != 0 {
 			t.Errorf("%s refused: %v", name, kinds(fs))
@@ -283,6 +292,7 @@ func TestPrivguardAllowsWebSourceFiles(t *testing.T) {
 // host:port; real hosts still are, including ones that end in a ccTLD that is
 // not a source extension.
 func TestPrivguardFileLineRefsAreNotHostPort(t *testing.T) {
+	t.Parallel()
 	exts := []string{"tsx", "jsx", "mjs", "cjs", "vue", "svelte", "scss", "less", "py", "rs", "kt", "swift",
 		"java", "c", "h", "cpp", "hpp", "cs", "php", "rb", "sh", "sql", "yaml", "yml", "toml", "json", "md",
 		"html", "css", "go", "ts", "js", "proto", "lua", "dart", "scala", "ex", "exs", "pl"}

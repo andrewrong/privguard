@@ -30,6 +30,7 @@ func phoneHits(t *testing.T, line string) int {
 }
 
 func TestPhoneNumbersAreFound(t *testing.T) {
+	t.Parallel()
 	plus := "+"
 	for name, line := range map[string]string{
 		"bare":             mobile(),
@@ -58,6 +59,7 @@ func TestPhoneNumbersAreFound(t *testing.T) {
 }
 
 func TestPhoneRuleSkipsOtherNumbers(t *testing.T) {
+	t.Parallel()
 	m, plus := mobile(), "+"
 	for name, line := range map[string]string{
 		"longer before":  "9" + m,
@@ -87,6 +89,7 @@ func TestPhoneRuleSkipsOtherNumbers(t *testing.T) {
 }
 
 func TestPhoneFindingHasHintAndRedacts(t *testing.T) {
+	t.Parallel()
 	if Hint("phone") == "" {
 		t.Error("no hint for phone")
 	}
@@ -97,6 +100,7 @@ func TestPhoneFindingHasHintAndRedacts(t *testing.T) {
 
 // "icon" + "@2x.png" is a file name, not an address; a numeric mail domain is one.
 func TestEmailRuleSkipsScaledAssetNames(t *testing.T) {
+	t.Parallel()
 	sc, err := New(Config{NoMarkers: true})
 	if err != nil {
 		t.Fatal(err)
