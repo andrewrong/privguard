@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -149,9 +150,14 @@ func TestDoctorNotFoundMeaning(t *testing.T) {
 	r.wantLine(t, "root 1: stray", "hint:", "demo-owner/stray", "outsiders cannot see it, or it does not exist")
 }
 
-func TestDoctorGitHubUnknown(t *testing.T) {
-	// covers: A3
-	t.Parallel()
+// unclear is an answer that does not say whether outsiders see a repository.
+type unclear struct {
+	answer answer
+	reason string
+	late   bool // the limit of the request is over before it is made
+}
+
+func unclearAnswers() map[string]unclear {
 	refused := func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused to " + word) }
 	// late answers in time only a request whose limit is not over.
 	late := func(req *http.Request) (*http.Response, error) {
@@ -160,11 +166,7 @@ func TestDoctorGitHubUnknown(t *testing.T) {
 		}
 		return status(200, `{"private":false}`)(req)
 	}
-	for name, tc := range map[string]struct {
-		answer answer
-		reason string
-		late   bool
-	}{
+	return map[string]unclear{
 		"network failure":            {answer: refused, reason: "the request failed"},
 		"timeout":                    {answer: late, reason: "the request failed or timed out", late: true},
 		"server error":               {answer: status(500, ""), reason: "status 500"},
@@ -176,64 +178,148 @@ func TestDoctorGitHubUnknown(t *testing.T) {
 		"private, yet shown":         {answer: status(200, `{"private":true}`), reason: "cannot be read"},
 		"more than one JSON value":   {answer: status(200, `{"private":false}<html>`), reason: "cannot be read"},
 		"private is not true or not": {answer: status(200, `{"private":"no"}`), reason: "cannot be read"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			c := newCheckup(t)
-			c.enable()
-			if tc.late {
-				c.timeout = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
-					return context.WithDeadline(ctx, refreshedAt) // long past
-				}
-			}
-			c.onGitHub("notes", "private")
-			c.onGitHub("stray", "")
-			c.github.answer("demo-owner/notes", tc.answer)
-			c.github.answer("demo-owner/stray", tc.answer)
-
-			r := c.doctor()
-			r.want(t, name, 4, "0 problems, 1 unknown")
-			r.wantLine(t, "root 1: notes", "unknown:", "demo-owner/notes", "not checked", tc.reason)
-			r.wantLine(t, "root 1: stray", "hint:", "demo-owner/stray", "not checked", tc.reason)
-			if strings.Contains(r.out+r.err, word) {
-				t.Errorf("the error of the transport is printed:\n%s%s", r.out, r.err)
-			}
-		})
 	}
 }
 
-func TestDoctorStopsAtRateLimit(t *testing.T) {
-	// covers: A4
-	t.Parallel()
-	for name, limited := range map[string]answer{
+// longPast is a limit of a request that is over before it is made.
+func longPast(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, refreshedAt)
+}
+
+func limitedAnswers() map[string]answer {
+	return map[string]answer{
 		"403, nothing left": status(403, "", "X-Ratelimit-Remaining", "0"),
 		"429, nothing left": status(429, "", "X-Ratelimit-Remaining", "0"),
 		"403, retry after":  status(403, "", "Retry-After", "60", "X-Ratelimit-Remaining", "9"),
 		"429, retry after":  status(429, "", "Retry-After", "60"),
-	} {
+	}
+}
+
+// told is a repository demo-owner/name, registered with visibility unless that
+// is empty.
+type told struct{ name, visibility string }
+
+// conclude asks h about the repositories, in their order, and judges and prints
+// what it says as doctor does, without a repository on disk.
+func conclude(h *hub, timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), repos ...told) result {
+	var printed, errs strings.Builder
+	e := examination{app: app{transport: h, withTimeout: timeout, stderr: &errs}}
+	var names []string
+	for _, r := range repos {
+		names = append(names, "demo-owner/"+r.name)
+	}
+	found := e.ask(context.Background(), names)
+	d := &diagnosis{mask: func(s string) string { return s }} // nothing is hidden from the test
+	for i, r := range repos {
+		var entries []repoConfig
+		if r.visibility != "" {
+			entries = []repoConfig{{Visibility: r.visibility}}
+		}
+		s := section{title: "root 1: " + r.name}
+		s.judge(names[i], entries, found[key(names[i])])
+		d.sections = append(d.sections, s)
+	}
+	d.print(&printed)
+	return result{d.code(), printed.String(), errs.String()}
+}
+
+// wantUnclear is what is said when both repositories got the answer tc.
+func wantUnclear(t *testing.T, r result, name string, tc unclear) {
+	t.Helper()
+	r.want(t, name, 4, "0 problems, 1 unknown")
+	r.wantLine(t, "root 1: notes", "unknown:", "demo-owner/notes", "not checked", tc.reason)
+	r.wantLine(t, "root 1: stray", "hint:", "demo-owner/stray", "not checked", tc.reason)
+	if strings.Contains(r.out+r.err, word) {
+		t.Errorf("the error of the transport is printed:\n%s%s", r.out, r.err)
+	}
+}
+
+func TestVisibilityAnswerCases(t *testing.T) {
+	// covers: A1
+	t.Parallel()
+	for name, tc := range unclearAnswers() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			c := newCheckup(t)
-			c.enable()
-			c.onGitHub("a", "private")
-			c.onGitHub("b", "private")
-			c.onGitHub("c", "private")
-			c.onGitHub("d", "")
-			// The last request that was allowed is answered like any other.
-			c.github.answer("demo-owner/a", status(200, `{"private":false}`, "X-Ratelimit-Remaining", "0"))
-			c.github.answer("demo-owner/b", limited)
-
-			r := c.doctor()
-			r.want(t, name, 1, "1 problem, 2 unknown")
-			if got := c.github.asked(); !slices.Equal(got, []string{"/repos/demo-owner/a", "/repos/demo-owner/b"}) {
-				t.Errorf("asked %q", got)
+			h := newHub(t)
+			h.answer("demo-owner/notes", tc.answer)
+			h.answer("demo-owner/stray", tc.answer)
+			timeout := noDeadline
+			if tc.late {
+				timeout = longPast
 			}
-			r.wantLine(t, "root 1: a", "problem:", "outsiders can see it")
-			r.wantLine(t, "root 1: b", "unknown:", "demo-owner/b", "not checked", "rate limit")
-			r.wantLine(t, "root 1: c", "unknown:", "demo-owner/c", "not checked", "rate limit")
-			r.wantLine(t, "root 1: d", "hint:", "demo-owner/d", "not checked", "rate limit")
+			r := conclude(h, timeout, told{"notes", private}, told{"stray", ""})
+			wantUnclear(t, r, name, tc)
 		})
 	}
+}
+
+// limitAfterOne makes h answer a, and limit the rate at b. The last request that
+// was allowed is answered like any other.
+func limitAfterOne(h *hub, limited answer) {
+	h.answer("demo-owner/a", status(200, `{"private":false}`, "X-Ratelimit-Remaining", "0"))
+	h.answer("demo-owner/b", limited)
+}
+
+// wantLimited is what is said of a, b, c and d after limitAfterOne.
+func wantLimited(t *testing.T, h *hub, r result, name string) {
+	t.Helper()
+	r.want(t, name, 1, "1 problem, 2 unknown")
+	if got := h.asked(); !slices.Equal(got, []string{"/repos/demo-owner/a", "/repos/demo-owner/b"}) {
+		t.Errorf("asked %q", got)
+	}
+	r.wantLine(t, "root 1: a", "problem:", "outsiders can see it")
+	r.wantLine(t, "root 1: b", "unknown:", "demo-owner/b", "not checked", "rate limit")
+	r.wantLine(t, "root 1: c", "unknown:", "demo-owner/c", "not checked", "rate limit")
+	r.wantLine(t, "root 1: d", "hint:", "demo-owner/d", "not checked", "rate limit")
+}
+
+func TestRateLimitStopsAskingCases(t *testing.T) {
+	// covers: A2
+	t.Parallel()
+	for name, limited := range limitedAnswers() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHub(t)
+			limitAfterOne(h, limited)
+			r := conclude(h, noDeadline, told{"a", private}, told{"b", private}, told{"c", private}, told{"d", ""})
+			wantLimited(t, h, r, name)
+		})
+	}
+}
+
+// One run of the command for each kind of case, to show that what GitHub says
+// reaches the conclusion and the exit status.
+func TestDoctorGitHubEndToEnd(t *testing.T) {
+	// covers: A4
+	t.Parallel()
+	t.Run("unclear answer", func(t *testing.T) {
+		t.Parallel()
+		const name = "network failure"
+		tc := unclearAnswers()[name]
+		c := newCheckup(t)
+		c.enable()
+		c.onGitHub("notes", "private")
+		c.onGitHub("stray", "")
+		c.github.answer("demo-owner/notes", tc.answer)
+		c.github.answer("demo-owner/stray", tc.answer)
+		wantUnclear(t, c.doctor(), name, tc)
+	})
+	t.Run("rate limit", func(t *testing.T) {
+		t.Parallel()
+		const name = "403, nothing left"
+		c := newCheckup(t)
+		c.enable()
+		c.onGitHub("a", "private")
+		c.onGitHub("b", "private")
+		c.onGitHub("c", "private")
+		c.onGitHub("d", "")
+		limitAfterOne(c.github, limitedAnswers()[name])
+		wantLimited(t, c.github, c.doctor(), name)
+	})
+	t.Run("no credentials", func(t *testing.T) {
+		t.Parallel()
+		sendsNoCredentials(t)
+	})
 }
 
 func TestDoctorQueryOrder(t *testing.T) {
@@ -290,9 +376,10 @@ func (c *checkup) pushingTo(name, visibility string, addresses ...string) {
 	}
 }
 
-func TestDoctorSendsNoCredentials(t *testing.T) {
-	// covers: A6
-	t.Parallel()
+// sendsNoCredentials runs doctor where credentials are at hand in many places,
+// and looks at what it sends and at what the git it starts is given.
+func sendsNoCredentials(t *testing.T) {
+	t.Helper()
 	c := newCheckup(t)
 	c.enable()
 	secret, user := "zq"+"secret0000", "zq"+"person"
@@ -335,7 +422,16 @@ func TestDoctorSendsNoCredentials(t *testing.T) {
 	}
 	c.pushingTo("odd-stray", "", odd[0])
 
+	// Every git started from here on writes down which of these it was given.
+	trace := filepath.Join(c.base, "trace")
+	c.git(c.base, "config", "--global", "trace2.envVars", "GIT_TERMINAL_PROMPT,GITHUB_TOKEN,GH_TOKEN,GIT_ASKPASS,PRIVGUARD_TOKEN")
+	c.git(c.base, "config", "--global", "trace2.eventTarget", trace)
+
 	r := c.doctor()
+	// The first is set by doctor itself: it shows that the trace is written.
+	if got := readFile(t, trace); !strings.Contains(got, "GIT_TERMINAL_PROMPT") || strings.Contains(got, secret) {
+		t.Errorf("git was given:\n%s", got)
+	}
 	r.want(t, "all forms", 4, "0 problems, 7 unknown")
 	want := make([]string, len(names))
 	for i, name := range names {

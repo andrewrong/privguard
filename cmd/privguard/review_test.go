@@ -276,40 +276,22 @@ func TestReviewModelFailure(t *testing.T) {
 	}
 }
 
-// covers: A3
-func TestReviewGarbledAnswer(t *testing.T) {
+// One run of the command for a garbled answer, to show that it reaches the
+// position and the exit status. The other forms are given to the function that
+// reads the answer, in internal/review.
+func TestReviewGarbledEndToEnd(t *testing.T) {
+	// covers: A4
 	t.Parallel()
 	m := newModel(t)
 	m.review().want(t, "first", 0)
 	done := m.head()
 	commit(t, m.repo, "b.txt", "two\n") // block 1 is the message, block 2 the file
-	entry := func(place, code string) string { return `{"findings":[{` + place + `,"code":"` + code + `"}]}` }
-	for name, answer := range map[string]string{
-		"no output":      " ",
-		"prose":          "Nothing to report.",
-		"code fence":     "```json\n{\"findings\":[]}\n```",
-		"text after it":  `{"findings":[]} done`,
-		"a list":         `[]`,
-		"null":           `null`,
-		"no findings":    `{"result":[]}`,
-		"findings null":  `{"findings":null}`,
-		"findings twice": `{"findings":[{"block":2,"line":1,"code":"other"}],"findings":[]}`,
-		"other case":     `{"Findings":[]}`,
-		"wrong type":     `{"findings":[{"block":"2","line":1,"code":"other"}]}`,
-		"empty entry":    `{"findings":[{}]}`,
-		"no code":        `{"findings":[{"block":2,"line":1}]}`,
-		"unknown code":   entry(`"block":2,"line":1`, "zqsecret"),
-		"unknown block":  entry(`"block":3,"line":1`, "other"),
-		"block zero":     entry(`"block":0,"line":1`, "other"),
-		"unknown line":   entry(`"block":2,"line":2`, "other"),
-		"line zero":      entry(`"block":2,"line":0`, "other"),
-	} {
-		m.says("answer", answer)
-		got := m.review()
-		m.failed(name, got, done, "not finished")
-		if strings.Contains(got.out, "b.txt") || strings.Contains(got.out+got.err, "zqsecret") {
-			t.Errorf("%s: the bad answer is used:\n%s%s", name, got.out, got.err)
-		}
+	const name = "unknown code"
+	m.says("answer", `{"findings":[{"block":2,"line":1,"code":"zqsecret"}]}`)
+	got := m.review()
+	m.failed(name, got, done, "not finished")
+	if strings.Contains(got.out, "b.txt") || strings.Contains(got.out+got.err, "zqsecret") {
+		t.Errorf("%s: the bad answer is used:\n%s%s", name, got.out, got.err)
 	}
 	// What is valid in a bad answer is kept, the position stays all the same.
 	m.says("answer", `{"findings":[{"block":2,"line":1,"code":"other"},{"block":2,"line":9,"code":"other"}]}`)
