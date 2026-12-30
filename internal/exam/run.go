@@ -40,19 +40,28 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 		return report, fmt.Errorf("the temporary directory cannot be written: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(root) }()
+	template := filepath.Join(root, "template")
+	if err := makeTemplate(ctx, template); err != nil {
+		return report, err
+	}
 	for i, c := range s.Cases {
-		got, err := c.hits(ctx, filepath.Join(root, fmt.Sprint(i)))
+		got, err := c.hits(ctx, template, filepath.Join(root, fmt.Sprint(i)))
 		if err != nil {
 			return report, fmt.Errorf("exam %s: %s", c.ID, privguard.Redact(err.Error()))
 		}
 		report.Problems = append(report.Problems, c.differences(got)...)
+	}
+	// What was cut short may have looked like a difference.
+	if err := ctx.Err(); err != nil {
+		return report, err
 	}
 	gl, err := gitleaks.Load()
 	if err != nil {
 		return report, err
 	}
 	report.Problems = append(report.Problems, s.Pin.differences(gl.AllIDs())...)
-	sampled := s.sampled()
+	report.Problems = append(report.Problems, s.Names.differences()...)
+	sampled := s.sampled(gl)
 	for _, id := range gl.AllIDs() {
 		if sampled[id] {
 			report.Sampled = append(report.Sampled, id)
@@ -65,23 +74,8 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
-// sampled are the gitleaks rules some case must be hit by. The advisory rule
-// reports under a kind of its own.
-func (s Set) sampled() map[string]bool {
-	out := map[string]bool{}
-	for _, c := range s.Cases {
-		for _, h := range c.Want {
-			out[h.Kind] = true
-			if h.Kind == "generic-secret" {
-				out["generic-api-key"] = true
-			}
-		}
-	}
-	return out
-}
-
 // hits takes one case in the directory dir, which it may create.
-func (c Case) hits(ctx context.Context, dir string) ([]Hit, error) {
+func (c Case) hits(ctx context.Context, template, dir string) ([]Hit, error) {
 	var known privguard.ValueFinder
 	if len(c.Vault) > 0 {
 		v, err := c.loadVault(dir + "-home")
@@ -94,9 +88,9 @@ func (c Case) hits(ctx context.Context, dir string) ([]Hit, error) {
 	case opText:
 		return c.text(known)
 	case opScan:
-		return c.scan(ctx, dir, known)
+		return c.scan(ctx, template, dir, known)
 	}
-	return c.push(ctx, dir, known)
+	return c.push(ctx, template, dir, known)
 }
 
 // loadVault stores the values of the case in a config directory of its own and

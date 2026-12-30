@@ -9,7 +9,8 @@ file written beside its output in `internal/manifest`; the fingerprints of real
 values are in `internal/vault`: `vault refresh` fills it and every check reads
 it. `internal/hooks` holds the scripts of `install` and recognises them for
 `doctor`. `internal/exam` holds the exam of
-`selftest`. `internal/review` lets a language model read committed
+`selftest`, `internal/reserved` the names that are reserved, so that an address
+or a host of one passes. `internal/review` lets a language model read committed
 text, for the command `review`.
 
 What of this stays the same in every 1.x, and what may change, is in
@@ -1172,17 +1173,35 @@ expected: rule, kind, file, line, how often, and whether it refuses or is only a
 reminder. The list is compared as a whole: one hit more or less fails. A case
 that expects none is one that must pass. A case goes through the text rules, the
 check of `scan` or that of `check-push`; a repository is made for it in the
-system's temporary directory and removed afterwards. No git configuration, hook
-or template of the user applies, and no repository of the user is touched. The
-two reminders about test data (precise amounts, stale fake data) are no hits.
+system's temporary directory, a copy of one empty repository filled by
+`git fast-import` and without a working tree, and removed afterwards, also when
+the run is interrupted or terminated. No git configuration, hook or template of
+the user applies, and no repository of the user is touched. The two reminders
+about test data (precise amounts, stale fake data) are no hits.
+
+The exam calls the root package, not the commands. So it does not reach how
+`cmd/privguard` reads the configuration and hands it to the checks; ordinary
+tests hold that part. A text case meant for `check-text` uses only what the
+command sets (words list, fingerprints, no markers); a case with a setting only
+the root package has says so in a comment.
+
+A push and a scan are asked about every input they judge by itself: file
+content, commit message, author, committer and tagger name, tag message and,
+for a push, ref names; inline markers in a public repository; identities that
+only resemble a noreply address or are of an example domain; and content that is
+only advised about, which a push reminds of and a scan does not report.
 
 Every kind the program's own rules report, those in names of files and refs and
 in commit identities included, has a case that must hit and one that must pass.
+The names that are reserved, so that an address or a host of one passes, are
+pinned as a whole: one more or less in the program fails.
 Of the gitleaks rules only common formats have a sample. All 222 are pinned: the
 exam holds the SHA-256 of the rule file and every id, and a rule that is missing,
 added or changed fails. So a rule without a sample is known not to have been
 removed or edited, not to hit. `pkcs12-file` has no expression and never hits;
-`generic-api-key` only advises (`generic-secret`). The summary says how many
+`generic-api-key` only advises (`generic-secret`). A rule has a sample when a
+case expects a hit of its kind and the rule itself matches the input: a hit of a
+rule of privguard under the same name does not count. The summary says how many
 rules have a sample and how many have none; `--unsampled` lists the latter.
 
 Exit 0: every case is as expected. Exit 1: something differs; each difference is

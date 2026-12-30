@@ -2,16 +2,21 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"slices"
+	"syscall"
 
 	"github.com/andrewrong/privguard/internal/exam"
 )
 
 // selftest takes the exam built into the program. It reads no config, uses no
-// network and calls no model.
+// network and calls no model. An interrupt or a termination ends the run, which
+// still removes what it wrote.
 func (a app) selftest(ctx context.Context, args []string) int {
 	flags := flag.NewFlagSet("selftest", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -24,10 +29,15 @@ func (a app) selftest(ctx context.Context, args []string) int {
 	if files == nil {
 		files = exam.Files()
 	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	set, err := exam.Load(files)
 	var report exam.Report
 	if err == nil {
 		report, err = set.Run(ctx)
+	}
+	if ctx.Err() != nil {
+		err = errors.New("interrupted") // what failed then failed for that
 	}
 	if err != nil {
 		fmt.Fprintf(a.stderr, "privguard selftest: not run: %v\n", err)

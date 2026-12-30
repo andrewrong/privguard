@@ -17,11 +17,13 @@
   op: text
   lines: ["user@example.com and bot@users.noreply.example"]
 # A marker with a registered reason counts in a private repository only.
+# Root package only: check-text never sets this.
 - id: email-pass-marker
   op: text
   private: true
   reasons: [sample]
   lines: [["qa", "@", "zqmail.zz privguard", ":allow sample"]]
+# Root package only: check-text never sets this.
 - id: email-hit-marker-in-public
   op: text
   reasons: [sample]
@@ -91,13 +93,31 @@
   op: text
   vault: [["7310", "4829", "15"]]
   lines: ["account 731048291"]
+# Root package only: check-text never sets this.
 - id: project-pattern-hit
   op: text
   patterns: ["ACC-[0-9]{6}"]
   lines: ["ticket ACC-000123"]
   want:
     - {rule: P2, kind: project-pattern, file: stdin, line: 1}
+# Root package only: check-text never sets this.
 - id: project-pattern-pass
   op: text
   patterns: ["ACC-[0-9]{6}"]
   lines: ["ticket ACC-12"]
+# Addresses that only resemble a noreply or a reserved one.
+- id: email-hit-lookalikes
+  op: text
+  lines:
+    - ["zqnoreplyzq", "@", "zqmail.zz", " x-noreply", "@", "zqmail.zz", " noreply-x", "@", "zqmail.zz", " x.noreply", "@", "zqmail.zz", " noreply+x", "@", "zqmail.zz", " x-no-reply", "@", "zqmail.zz", " no-reply-x", "@", "zqmail.zz", " x-donotreply", "@", "zqmail.zz", " donotreply-x", "@", "zqmail.zz", " bot", "@", "zqmail.zz", " x-bot", "@", "zqmail.zz", " bot-x", "@", "zqmail.zz", " zqbotzq", "@", "zqmail.zz"]
+    - ["zq", "@", "noreply-zq.zz", " zq", "@", "zq-noreply.zz", " zq", "@", "zqnoreplyzq.zz", " zq", "@", "no-reply.zqmail.zz", " zq", "@", "donotreply.zqmail.zz", " zq", "@", "bot.zqmail.zz", " zq", "@", "zqbot.zz", " zq", "@", "example.zz", " zq", "@", "zqexample.zz", " zq", "@", "example.com.zz", " zq", "@", "test.zz", " zq", "@", "invalid.zz", " zq", "@", "localhost.zz"]
+  want:
+    - {rule: P2, kind: email, file: stdin, line: 1, count: 13}
+    - {rule: P2, kind: email, file: stdin, line: 2, count: 13}
+# Every reserved name and every noreply form passes in content.
+- id: email-pass-reserved
+  op: text
+  lines:
+    - "a@example.com b@example.net c@example.org d@sub.example.com"
+    - "e@zq.example f@zq.test g@zq.invalid h@zq.localhost i@host.docker.internal"
+    - ["noreply", "@", "zqmail.zz no-reply", "@", "zqmail.zz donotreply", "@", "zqmail.zz j", "@", "users.noreply.zqmail.zz"]
