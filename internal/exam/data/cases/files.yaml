@@ -1,0 +1,91 @@
+# File rules, as a push meets them.
+- id: forbidden-file-hit
+  op: push
+  commits:
+    - files: [{path: .env, lines: ["A=1"]}]
+  want:
+    - {rule: P3, kind: forbidden-file, file: .env}
+- id: forbidden-file-pass
+  op: push
+  commits:
+    - files: [{path: .env.example, lines: ["A=1"]}]
+- id: forbidden-file-hit-screenshot
+  op: push
+  approved: [other.png]
+  commits:
+    - files: [{path: screenshot.png, lines: ["<image>"]}]
+  want:
+    - {rule: P3, kind: forbidden-file, file: screenshot.png}
+- id: forbidden-file-pass-approved
+  op: push
+  approved: [screenshot.png]
+  commits:
+    - files: [{path: screenshot.png, lines: ["<image>"]}]
+- id: too-large-hit
+  op: push
+  commits:
+    - files: [{path: big.txt, size: 1048577}]
+  want:
+    - {rule: P3, kind: too-large, file: big.txt}
+- id: too-large-pass
+  op: push
+  commits:
+    - files: [{path: big.txt, size: 1048576}]
+- id: binary-hit
+  op: push
+  commits:
+    - files: [{path: blob.txt, lines: ["data"], binary: true}]
+  want:
+    - {rule: P3, kind: binary, file: blob.txt}
+- id: binary-pass
+  op: push
+  commits:
+    - files: [{path: blob.txt, lines: ["data"]}]
+
+# New file types. What the remote has decides which types are new.
+- id: file-type-not-allowed-hit
+  op: push
+  base:
+    - files: [{path: a.txt, lines: ["one"]}]
+  commits:
+    - files: [{path: data.csv, lines: ["a,b"]}]
+  want:
+    - {rule: P3, kind: file-type-not-allowed, file: data.csv}
+- id: file-type-not-allowed-hit-private
+  op: push
+  private: true
+  base:
+    - files: [{path: a.txt, lines: ["one"]}]
+  commits:
+    - files: [{path: data.csv, lines: ["a,b"]}]
+  want:
+    - {rule: P3, kind: file-type-not-allowed, file: data.csv, warn: true}
+- id: file-type-not-allowed-pass
+  op: push
+  base:
+    - files: [{path: old.csv, lines: ["a,b"]}]
+  commits:
+    - files: [{path: data.csv, lines: ["a,b"]}]
+- id: file-type-not-allowed-pass-allowed-type
+  op: push
+  types: [".csv"]
+  base:
+    - files: [{path: a.txt, lines: ["one"]}]
+  commits:
+    - files: [{path: data.csv, lines: ["a,b"]}]
+# A first push to an empty remote is the baseline of the types; the content is
+# read all the same.
+- id: file-type-not-allowed-pass-first-push
+  op: push
+  commits:
+    - files: [{path: data.csv, lines: ["a,b"]}]
+- id: email-hit-first-push
+  op: push
+  commits:
+    - files: [{path: data.csv, lines: ["a,b", ["qa", "@", "zqmail.zz,1"]]}]
+  want:
+    - {rule: P2, kind: email, file: data.csv, line: 2}
+- id: file-type-not-allowed-pass-scan
+  op: scan
+  commits:
+    - files: [{path: data.csv, lines: ["a,b"]}]

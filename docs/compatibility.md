@@ -34,6 +34,7 @@ exit codes and keys, the defaults and ranges of the numbers, the lists under
 | `review` `dismiss` | one or more IDs | `--home` | 0, 2 |
 | `install` | none | `--dir`, `--home` | 0, 2 |
 | `doctor` | none | `--home` | 0, 1, 2, 4 |
+| `selftest` | none | `--unsampled` | 0, 1, 2 |
 
 - `--home <dir>` is the config directory. Without it the variable
   `PRIVGUARD_HOME` names it. `fake` takes the flag only with `--text` and is the
@@ -48,6 +49,8 @@ exit codes and keys, the defaults and ranges of the numbers, the lists under
   `--check`.
 - `--check` compares data files with their manifests. Of the other flags none goes
   with it.
+- `--unsampled` also lists, one on each line, the gitleaks rules the exam of
+  `selftest` has no sample for.
 - `--full` starts over with the whole tree at HEAD.
 - `--dir <dir>` is where `install` writes the hooks; it is required.
 
@@ -60,7 +63,7 @@ names, if it is set. No other command reads that variable.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean, or done. For `doctor`: no problem and nothing unknown; there may be hints. |
-| 1 | Something was found. For `fake`: the result would hold real data, and there is no output. For `fake --check`: a file does not match its manifest, or one of the two is missing or cannot be used. For `doctor`: a problem. |
+| 1 | Something was found. For `fake`: the result would hold real data, and there is no output. For `fake --check`: a file does not match its manifest, or one of the two is missing or cannot be used. For `doctor`: a problem. For `selftest`: a case of the exam, or the gitleaks rules, differ. |
 | 2 | It could not be done: usage, configuration, git, a file that cannot be read. Nothing was judged clean. |
 | 3 | `review`: the model command cannot be started or does not answer well. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
@@ -327,6 +330,8 @@ repository. A later 1.x may change or remove them:
   counting as fake for `fake.Check` and `fake.CheckText`, but built-in rules
   that are added later may refuse something in it.
 - **The lowest Go version** that builds privguard: a minor version may raise it.
+- **The exam of `selftest`**: which cases it holds, their number and the gitleaks
+  rules with a sample.
 - **`fake.Forms`**, which serves the prompt of `review`.
 - **Everything under `internal`**, and the Go code of `cmd/privguard`.
 - **The scripts `install` writes**: run it again after an upgrade.

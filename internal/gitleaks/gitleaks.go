@@ -6,7 +6,9 @@
 package gitleaks
 
 import (
+	"crypto/sha256"
 	_ "embed" // the vendored default rule set
+	"encoding/hex"
 	"fmt"
 	"math"
 	"regexp"
@@ -185,6 +187,12 @@ type Set struct {
 	global   allow
 }
 
+// Digest is the SHA-256 of the embedded rule file, in hexadecimal.
+func Digest() string {
+	sum := sha256.Sum256([]byte(gitleaksTOML))
+	return hex.EncodeToString(sum[:])
+}
+
 // Load parses the embedded rules.
 func Load() (*Set, error) {
 	var f tomlFile
@@ -214,6 +222,9 @@ func (g *Set) IDs() []string {
 	}
 	return out
 }
+
+// AllIDs are the ids of every rule in the set, the advisory one included.
+func (g *Set) AllIDs() []string { return append(g.IDs(), g.generic.id) }
 
 // Empty reports that the set has no blocking rule.
 func (g *Set) Empty() bool { return len(g.blocking) == 0 }

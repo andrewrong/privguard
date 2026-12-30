@@ -1,0 +1,103 @@
+# Own identity rules.
+- id: abs-path-hit
+  op: text
+  lines: [["see /Us", "ers/zq-nobody/notes"], ["and /ho", "me/zq-nobody/notes"]]
+  want:
+    - {rule: P2, kind: abs-path, file: stdin, line: 1}
+    - {rule: P2, kind: abs-path, file: stdin, line: 2}
+- id: abs-path-pass
+  op: text
+  lines: ["see ./notes/a.txt and https://example.com/home/page"]
+- id: email-hit
+  op: text
+  lines: ["first", ["qa", "@", "zqmail.zz and qb", "@", "zqmail.zz"]]
+  want:
+    - {rule: P2, kind: email, file: stdin, line: 2, count: 2}
+- id: email-pass
+  op: text
+  lines: ["user@example.com and bot@users.noreply.example"]
+# A marker with a registered reason counts in a private repository only.
+- id: email-pass-marker
+  op: text
+  private: true
+  reasons: [sample]
+  lines: [["qa", "@", "zqmail.zz privguard", ":allow sample"]]
+- id: email-hit-marker-in-public
+  op: text
+  reasons: [sample]
+  lines: [["qa", "@", "zqmail.zz privguard", ":allow sample"]]
+  want:
+    - {rule: P2, kind: email, file: stdin, line: 1}
+- id: ipv4-hit
+  op: text
+  lines: [["server 10.0", ".0.1 answers"]]
+  want:
+    - {rule: P2, kind: ipv4, file: stdin, line: 1}
+- id: ipv4-pass
+  op: text
+  lines: ["server 192.0.2.10 and 127.0.0.1"]
+- id: host-port-hit
+  op: text
+  lines: [["connect db.zqhost", ".zz:5432"]]
+  want:
+    - {rule: P2, kind: host-port, file: stdin, line: 1}
+- id: host-port-pass
+  op: text
+  lines: ["connect example.com:443, see main.go:12"]
+- id: chat-id-hit
+  op: text
+  lines: [["chat -100", "0000000001"]]
+  want:
+    - {rule: P2, kind: chat-id, file: stdin, line: 1}
+- id: chat-id-pass
+  op: text
+  lines: [["below -100", "0000000000"]]
+- id: phone-hit
+  op: text
+  lines: [["call 139 ", "0000 ", "0000"]]
+  want:
+    - {rule: P2, kind: phone, file: stdin, line: 1}
+- id: phone-pass
+  op: text
+  lines: ["call 138 0000 0000"]
+- id: phone-pass-amount
+  op: text
+  lines: [["{\"revenue\": 139", "00000000}"]]
+- id: card-number-hit
+  op: text
+  lines: [["card 4000 0000 ", "0000 0002"]]
+  want:
+    - {rule: P2, kind: card-number, file: stdin, line: 1}
+- id: card-number-pass
+  op: text
+  lines: ["card 4111 1111 1111 1111"]
+- id: owner-literal-hit
+  op: text
+  words: [["zq", "alias"]]
+  lines: [["by Zq", "Alias today"]]
+  want:
+    - {rule: P2, kind: owner-literal, file: stdin, line: 1}
+- id: owner-literal-pass
+  op: text
+  words: [["zq", "alias"]]
+  lines: [["by zq", "aliases today"]]
+- id: real-data-hit
+  op: text
+  vault: [["7310", "4829", "15"]]
+  lines: ["total", ["account 7,310,", "482,915"]]
+  want:
+    - {rule: P2, kind: real-data, file: stdin, line: 2}
+- id: real-data-pass
+  op: text
+  vault: [["7310", "4829", "15"]]
+  lines: ["account 731048291"]
+- id: project-pattern-hit
+  op: text
+  patterns: ["ACC-[0-9]{6}"]
+  lines: ["ticket ACC-000123"]
+  want:
+    - {rule: P2, kind: project-pattern, file: stdin, line: 1}
+- id: project-pattern-pass
+  op: text
+  patterns: ["ACC-[0-9]{6}"]
+  lines: ["ticket ACC-12"]

@@ -15,7 +15,9 @@ import (
 // moneyWords and moneyChinese are the words of a key that make it an amount;
 // qualifierWords and qualifierChinese may stand beside them. A key may hold no
 // word outside these lists: what is not known may name a person or a way to
-// reach one, so no word that can is to be added.
+// reach one, so no such word is to be added. analyst, stockholders and
+// shareholders can name people and are listed all the same: as qualifiers they
+// count only beside an amount word.
 var (
 	moneyWords = []string{"revenue", "revenues", "equity", "plant", "amount", "amounts", "amt", "asset", "assets",
 		"liability", "liabilities", "cash", "capex", "income", "profit", "cost", "costs", "debt", "debts", "balance"}

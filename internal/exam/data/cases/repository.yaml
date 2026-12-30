@@ -1,0 +1,104 @@
+# What only a repository has: history, names of files and refs, identities.
+# A scan reads the tree at HEAD and every commit.
+- id: email-hit-scan
+  op: scan
+  commits:
+    - files: [{path: a.txt, lines: [["qa", "@", "zqmail.zz"]]}]
+  want:
+    - {rule: P2, kind: email, file: a.txt, line: 1, count: 2}
+- id: email-hit-scan-history
+  op: scan
+  commits:
+    - files: [{path: a.txt, lines: [["qa", "@", "zqmail.zz"]]}]
+    - files: [{path: a.txt, lines: ["gone"]}]
+  want:
+    - {rule: P2, kind: email, file: a.txt, line: 1}
+- id: email-pass-pushed-before
+  op: push
+  base:
+    - files: [{path: a.txt, lines: [["qa", "@", "zqmail.zz"]]}]
+  commits:
+    - files: [{path: b.txt, lines: ["two"]}]
+- id: email-pass-marker-push
+  op: push
+  private: true
+  base:
+    - files:
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up"]
+  commits:
+    - files: [{path: a.txt, lines: [["qa", "@", "zqmail.zz privguard", ":allow sample"]]}]
+- id: path-hit
+  op: push
+  commits:
+    - files: [{path: ["notes/qa", "@", "zqmail.zz"], lines: ["one"]}]
+  want:
+    - {rule: P2, kind: path-email, file: "notes/[redacted:email]"}
+- id: path-pass
+  op: push
+  commits:
+    - files: [{path: notes/todo.txt, lines: ["one"]}]
+- id: ref-hit
+  op: push
+  ref: ["refs/heads/qa", "@", "zqmail.zz"]
+  commits:
+    - files: [{path: a.txt, lines: ["one"]}]
+  want:
+    - {rule: P2, kind: ref-email, file: "ref refs/heads/[redacted:email]"}
+- id: ref-pass
+  op: push
+  ref: refs/heads/topic
+  commits:
+    - files: [{path: a.txt, lines: ["one"]}]
+- id: name-hit
+  op: push
+  words: [["zq", "alias"]]
+  commits:
+    - author: ["zq", "alias"]
+      files: [{path: a.txt, lines: ["one"]}]
+  want:
+    - {rule: P4, kind: name-owner-literal, file: commit, line: 1}
+- id: name-pass
+  op: push
+  words: [["zq", "alias"]]
+  commits:
+    - author: someone
+      files: [{path: a.txt, lines: ["one"]}]
+- id: author-email-hit
+  op: push
+  commits:
+    - email: ["qa", "@", "zqmail.zz"]
+      files: [{path: a.txt, lines: ["one"]}]
+  want:
+    - {rule: P4, kind: author-email, file: commit}
+- id: author-email-pass
+  op: push
+  commits:
+    - email: zq@users.noreply.example
+      files: [{path: a.txt, lines: ["one"]}]
+- id: committer-email-hit
+  op: push
+  commits:
+    - committer_email: ["qa", "@", "zqmail.zz"]
+      files: [{path: a.txt, lines: ["one"]}]
+  want:
+    - {rule: P4, kind: committer-email, file: commit}
+- id: committer-email-pass
+  op: push
+  commits:
+    - committer_email: zq@users.noreply.example
+      files: [{path: a.txt, lines: ["one"]}]
+- id: tagger-email-hit
+  op: push
+  commits:
+    - files: [{path: a.txt, lines: ["one"]}]
+  tags:
+    - {name: v1, email: ["qa", "@", "zqmail.zz"]}
+  want:
+    - {rule: P4, kind: tagger-email, file: "tag:v1"}
+- id: tagger-email-pass
+  op: push
+  commits:
+    - files: [{path: a.txt, lines: ["one"]}]
+  tags:
+    - {name: v1}
