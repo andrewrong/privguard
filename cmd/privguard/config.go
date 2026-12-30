@@ -43,8 +43,11 @@ type repoConfig struct {
 	Types      []string `toml:"types"`
 	// Review says whether "privguard review" may send content of the repository
 	// to the command of [review]; nil is no answer.
-	Review   *bool `toml:"review"`
-	Approved []struct {
+	Review *bool `toml:"review"`
+	// RequireTerms refuses the checks of the repository without a word in its
+	// own words list.
+	RequireTerms bool `toml:"require_terms"`
+	Approved     []struct {
 		Path   string `toml:"path"`
 		SHA256 string `toml:"sha256"`
 	} `toml:"approved_image"`
@@ -84,7 +87,9 @@ func fileType(t string) bool {
 // settings are what applies to one repository.
 type settings struct {
 	repoConfig
-	words  []string
+	words []string
+	// global is how many of words come from the global list; they come first.
+	global int
 	review reviewConfig
 	// sharedName: another [[repo]] has the same name, case ignored.
 	sharedName bool
@@ -176,8 +181,9 @@ func commonDir(ctx context.Context, at location) (string, error) {
 
 // resolve reads the settings that apply to the repository at. One that no
 // [[repo]] names is treated as public. A public repository needs a words list
-// with a word in it; a private one may have none (the caller warns).
-func resolve(ctx context.Context, home string, at location) (settings, error) {
+// with a word in it; a private one may have none (the caller warns), unless its
+// [[repo]] says require_terms.
+func (a app) resolve(ctx context.Context, home string, at location) (settings, error) {
 	var s settings
 	if home == "" {
 		return s, errors.New("no config directory: pass --home or set " + homeEnv)
@@ -204,12 +210,31 @@ func resolve(ctx context.Context, home string, at location) (settings, error) {
 	if found > 1 {
 		return s, errors.New("config.toml names this repository more than once")
 	}
+	if found == 0 {
+		var repoHere string
+		if hereErr == nil {
+			repoHere = here
+		}
+		if err := a.deadRequired(ctx, cfg.Repos, at, repoHere); err != nil {
+			return s, err
+		}
+	}
+	if err := s.requiredTerms(home); err != nil {
+		return s, err
+	}
 	paths := []string{filepath.Join(home, "words", "global.txt")}
 	if found == 1 {
 		paths = append(paths, filepath.Join(home, "words", s.Name+".txt"))
 	}
-	if s.words, err = privguard.LoadTermsAll(paths...); err != nil {
-		return s, err
+	for i, p := range paths {
+		terms, err := privguard.LoadTerms(p)
+		if err != nil {
+			return s, err
+		}
+		if i == 0 {
+			s.global = len(terms)
+		}
+		s.words = append(s.words, terms...)
 	}
 	if len(s.words) == 0 && s.strict() {
 		return s, errors.New("the words lists are missing or empty (words/global.txt in the config directory); a public or unregistered repository needs them")

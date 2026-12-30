@@ -74,7 +74,7 @@ func TestScanRemindsPreciseAmount(t *testing.T) {
 	git(t, repo, "commit", "-q", "-m", "work")
 	clean := invoke(t, repo, "", nil, "scan", "--home", home, repo)
 	clean.want(t, "history only", 0)
-	if clean.err != "" {
+	if !onlyCounts(clean.err) {
 		t.Errorf("a value of the history is reminded:\n%s", clean.err)
 	}
 	commit(t, repo, "testdata/new.txt", "x\n"+amountLine("amount", precise))

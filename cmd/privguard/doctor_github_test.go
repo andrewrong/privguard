@@ -116,6 +116,7 @@ func TestDoctorPrivateRepositoryIsPublic(t *testing.T) {
 	c := newCheckup(t)
 	c.enable()
 	c.onGitHub("notes", "private")
+	write(t, c.home, "words/notes.txt", "") // else a hint
 	c.github.answer("demo-owner/notes", captured(t, 200))
 
 	r := c.doctor()

@@ -1,0 +1,8 @@
+# require_terms: added after 1.0; an earlier program refuses the file.
+version = 1
+
+[[repo]]
+name = "example"
+path = "/path/to/example"
+visibility = "private"
+require_terms = true

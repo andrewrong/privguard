@@ -50,6 +50,30 @@ func (e examination) words(entries []repoConfig) []remark {
 	return []remark{{level: problem, text: "every push is refused: " + said}}
 }
 
+// registrations says of each [[repo]] what is wrong with its path, when absent
+// holds it, and with its own words list.
+func (e examination) registrations(s *section, repos []repoConfig, absent map[string]bool, mask func(string) string) {
+	for _, r := range repos {
+		name := mask(r.Name)
+		if absent[r.Path] {
+			// Else a hint: a disk may not be mounted, and nothing is pushed
+			// from what is not there. The path is not printed.
+			l, more := hint, ""
+			if r.RequireTerms {
+				l, more = problem, "; it says require_terms, so change the path if the repository has moved"
+			}
+			s.add(l, "the repo.path of [[repo]] %q leads to no git repository that can be read, so the entry applies to none%s", name, more)
+		}
+		own := settings{repoConfig: r}
+		switch err := own.requiredTerms(e.home); {
+		case err != nil:
+			s.add(problem, "every check of it is refused: %s", mask(err.Error()))
+		case !r.RequireTerms && privguard.StateOfTerms(e.wordsFile(r.Name)) == privguard.TermsMissing:
+			s.add(hint, "[[repo]] %q has no words list of its own: words/%s.txt is missing", name, name)
+		}
+	}
+}
+
 // vaults says which [[vault]] need care. It runs none of their commands.
 func (e examination) vaults(sources []vault.Source) (section, []*vault.Vault) {
 	s := section{title: "config directory"}

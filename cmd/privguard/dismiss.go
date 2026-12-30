@@ -32,7 +32,7 @@ func (a app) dismiss(ctx context.Context, args []string) int {
 }
 
 func (a app) runDismiss(ctx context.Context, home string, ids []string) error {
-	s, err := resolve(ctx, home, location{dir: a.dir})
+	s, err := a.resolve(ctx, home, location{dir: a.dir})
 	if err != nil {
 		return err
 	}

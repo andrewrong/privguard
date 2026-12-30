@@ -142,7 +142,7 @@ func (a app) judgeBoth(ctx context.Context, old, now comparison, dir string) (ju
 	var rules [2]ruleSettings
 	private := false
 	for i, c := range []comparison{old, now} {
-		s, err := resolve(ctx, c.home, location{dir: dir})
+		s, err := a.resolve(ctx, c.home, location{dir: dir})
 		if err != nil {
 			return out, err
 		}

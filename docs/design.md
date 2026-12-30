@@ -1067,7 +1067,14 @@ the rest is masked, and a name with control characters is quoted.
   table above): a hint with their names.
 - **Registration.** A repository no `[[repo]]` names is a hint; one that two of
   them name is a problem. A `[[repo]]` whose `path` leads to no git repository
-  that can be read is a hint too, with its name and not its path.
+  that can be read is a hint too, with its name and not its path; with
+  `require_terms` it is a problem.
+- **Own words list of each `[[repo]]`**, under `config directory`: with
+  `require_terms`, one that is missing, cannot be read or has no word is a
+  problem; without it, a missing one is a hint.
+- **No roots.** Without `roots` no repository is looked for. `doctor` still
+  judges the global hooks, as under No repository, and each `[[repo]]` as in the
+  two points above, then says that nothing else was checked and ends with 2.
 - **Identity.** `user.email` as git resolves it, when it is not a noreply
   address: a problem in a registered repository and a hint in another one; an
   unset `user.email` is a hint. No address is printed.
@@ -1300,13 +1307,33 @@ name of another one (case ignored). So is a `[review]` with a number that is not
 positive (`context_lines`: not from 0 to 20); one without a command stops only
 `review`. So is a `[doctor]` with a path that is
 not absolute; one without `roots` stops only `doctor`. A privguard older than
-`[[vault]]`, `[review]` or `[doctor]` refuses the whole file: upgrade first. A
+`[[vault]]`, `[review]`, `[doctor]` or `require_terms` refuses the whole file:
+upgrade every machine first. A
 repository no `[[repo]]` names is public.
 
 | Visibility | Empty or missing words lists | Inline allow markers |
 | --- | --- | --- |
 | public or unregistered | exit 2 | ignored |
 | private | warning | honoured |
+
+`require_terms = true` in a `[[repo]]` (default `false`) asks for a word in
+`words/<name>.txt`, public or private. When the file is missing, cannot be read
+or holds only empty lines and comments, `scan`, `check-push`, `check-text`,
+`review`, `review dismiss` and `fake --text` end with 2 and name the entry and
+which of these it is; `review` starts no model command.
+
+Such an entry whose `path` leads to no git repository would no longer apply. So
+in a repository that no `[[repo]]` names, its name is compared, case ignored,
+with that of the main directory and with the last part, without `.git`, of each
+address of each remote. When one is equal, the repository is taken for the moved
+one and the same commands end with 2, asking for the `path` to be changed.
+Otherwise it is judged as ever, with a warning on standard error; outside of a
+repository there is only the warning. A repository that has its own `[[repo]]`
+is not affected. A moved repository whose directory and remotes all have other
+names is not recognised: only the warning and `doctor` show it.
+
+`scan` says on one line of standard error how many words it loaded, global and of
+the project, or that no project list was there; never a word.
 
 `scan` needs a words list whatever the visibility, and ignores allow markers, as
 `check-text` does.
