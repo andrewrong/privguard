@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == modelArg {
 		playModel(os.Args[2])
 	}
+	if os.Getenv(selftestMode) != "" {
+		playSelftest()
+	}
 	mode := os.Getenv(sourceMode)
 	if mode == "" {
 		os.Exit(m.Run())

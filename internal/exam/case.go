@@ -115,6 +115,7 @@ type File struct {
 // Tag is one annotated tag of the last commit.
 type Tag struct {
 	Name    string `yaml:"name" json:"name"`
+	Tagger  Str    `yaml:"tagger" json:"tagger,omitempty"` // left out: a plain one
 	Email   Str    `yaml:"email" json:"email,omitempty"`
 	Message Str    `yaml:"message" json:"message,omitempty"`
 }
@@ -134,12 +135,17 @@ type Hit struct {
 type Set struct {
 	Cases []Case
 	Pin   Pin
+	Names Names
 }
 
-// Load reads the exam files of fsys: gitleaks.yaml and cases/*.yaml.
+// Load reads the exam files of fsys: gitleaks.yaml, reserved.yaml and
+// cases/*.yaml.
 func Load(fsys fs.FS) (Set, error) {
 	var set Set
 	if err := decode(fsys, "gitleaks.yaml", &set.Pin); err != nil {
+		return set, err
+	}
+	if err := decode(fsys, "reserved.yaml", &set.Names); err != nil {
 		return set, err
 	}
 	names, err := fs.Glob(fsys, "cases/*.yaml")

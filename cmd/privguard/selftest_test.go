@@ -13,7 +13,7 @@ var selftestSummary = regexp.MustCompile(`selftest: (\d+) exams passed; gitleaks
 
 // covers: A1
 func TestSelftestPasses(t *testing.T) {
-	r := invoke(t, t.TempDir(), "", nil, "selftest")
+	r := wholeSelftest(t)
 	r.want(t, "selftest", 0)
 	m := selftestSummary.FindStringSubmatch(r.out)
 	if m == nil {

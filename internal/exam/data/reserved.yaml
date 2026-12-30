@@ -1,0 +1,12 @@
+# The reserved names the exam was made for: an address or a host of one passes.
+hosts:
+  - host.docker.internal
+suffixes:
+  - invalid
+  - example
+  - localhost
+  - test
+domains:
+  - example.net
+  - example.com
+  - example.org

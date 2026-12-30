@@ -62,3 +62,11 @@
     - ["sk-a", "nt-a", "pi03", "-Qm7", "Rk2V", "x9Tb", "4Ln8", "Wc3H", "p6Zd", "1Fs5", "Jg0Y", "v7Ae", "2Ku9", "Bi4M", "o8Nq", "3Pr6", "St1U", "w5Xz", "0Cd7", "Eh2G", "j9Il", "4Oa8", "Ry3Q", "m7Rk", "2Vx9", "Tb4L", "n8AA"]
   want:
     - {rule: P1, kind: anthropic-api-key, file: stdin, line: 2}
+# The gitleaks rule of this name needs a whole block; the header alone is
+# matched by the rule of privguard.
+- id: private-key-hit-whole-block
+  op: text
+  lines:
+    - ["-----BEG", "IN PRIV", "ATE K", "EY-----", "Qm7Rk2Vx9Tb4", "Ln8Wc3Hp6Zd1", "Fs5Jg0Yv7Ae2", "Ku9Bi4Mo8Nq3", "Pr6St1Uw5Xz0", "Cd7Eh2Gj9Il4", "-----END PRIV", "ATE K", "EY-----"]
+  want:
+    - {rule: P1, kind: private-key, file: stdin, line: 1}

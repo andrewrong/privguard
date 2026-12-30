@@ -1,0 +1,121 @@
+# Every input of a push and of a scan that the program judges by itself. One
+# repository holds them all: the whole list of hits is compared, so each input
+# that is skipped is missed.
+# A public repository honours no inline marker, although the reason one names
+# is registered; what is only advised about never refuses, and a scan does not
+# report it. An identity must be a noreply address: one that only looks like
+# one, or one of an example domain, is refused.
+- id: push-places-hit
+  op: push
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  ref: ["refs/heads/zq", "alias/", "7310", "4829", "15", "/qa", "@", "zqmail.zz"]
+  base:
+    - files:
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up"]
+        - path: a.txt
+          lines: [one]
+  commits:
+    - files:
+        - path: a.txt
+          lines:
+            - ["by zq", "alias"]
+            - ["account 7310", "4829", "15"]
+            - ["api_", "key = ", "Zq8vN2", "mK5xR9", "tB3wL7"]
+            - ["qa", "@", "zqmail.zz privguard", ":allow sample"]
+            - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+      author: ["7310", "4829", "15"]
+      committer: ["zq", "alias"]
+      email: ["x-no-reply", "@", "zqmail.zz"]
+      committer_email: ["donotreply-x", "@", "zqmail.zz"]
+      message: ["by zq", "alias", "\n", "account 7310", "4829", "15", "\n", "qa", "@", "zqmail.zz privguard", ":allow sample", "\n", "ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+    - committer: ["7310", "4829", "15"]
+      email: ["zq", "@", "noreply-zq.zz"]
+      committer_email: ["bot", "@", "zqmail.zz"]
+    - email: ["zq", "@", "example.com"]
+      committer_email: ["zq", "@", "example.org"]
+  tags:
+    - name: v1
+      tagger: ["zq", "alias ", "7310", "4829", "15"]
+      email: ["x-noreply", "@", "zqmail.zz"]
+      message: ["by zq", "alias", "\n", "account 7310", "4829", "15", "\n", "qa", "@", "zqmail.zz privguard", ":allow sample", "\n", "ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+    - {name: v2, email: ["zq", "@", "example.net"]}
+  want:
+    - {rule: P4, kind: author-email, file: commit, count: 3}
+    - {rule: P4, kind: committer-email, file: commit, count: 3}
+    - {rule: P4, kind: tagger-email, file: "tag:v1"}
+    - {rule: P4, kind: tagger-email, file: "tag:v2"}
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 1}
+    - {rule: P2, kind: real-data, file: a.txt, line: 2}
+    - {rule: P1, kind: generic-secret, file: a.txt, line: 3, warn: true}
+    - {rule: P2, kind: email, file: a.txt, line: 4}
+    - {rule: P1, kind: github-pat, file: a.txt, line: 5}
+    - {rule: P2, kind: email, file: commit message, line: 3}
+    - {rule: P1, kind: github-pat, file: commit message, line: 4}
+    - {rule: P2, kind: email, file: "tag:v1 message", line: 3}
+    - {rule: P1, kind: github-pat, file: "tag:v1 message", line: 4}
+    - {rule: P2, kind: owner-literal, file: commit message, line: 1}
+    - {rule: P2, kind: real-data, file: commit message, line: 2}
+    - {rule: P4, kind: name-owner-literal, file: commit, line: 1}
+    - {rule: P4, kind: name-real-data, file: commit, line: 1, count: 2}
+    - {rule: P4, kind: name-owner-literal, file: "tag:v1"}
+    - {rule: P4, kind: name-real-data, file: "tag:v1"}
+    - {rule: P2, kind: owner-literal, file: "tag:v1 message", line: 1}
+    - {rule: P2, kind: real-data, file: "tag:v1 message", line: 2}
+    - {rule: P2, kind: ref-owner-literal, file: "ref refs/heads/[redacted:owner-literal]/[redacted:real-data]/[redacted:email]"}
+    - {rule: P2, kind: ref-real-data, file: "ref refs/heads/[redacted:owner-literal]/[redacted:real-data]/[redacted:email]"}
+    - {rule: P2, kind: ref-email, file: "ref refs/heads/[redacted:owner-literal]/[redacted:real-data]/[redacted:email]"}
+- id: scan-places-hit
+  op: scan
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  commits:
+    - files:
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up"]
+        - path: a.txt
+          lines:
+            - ["by zq", "alias"]
+            - ["account 7310", "4829", "15"]
+            - ["api_", "key = ", "Zq8vN2", "mK5xR9", "tB3wL7"]
+            - ["qa", "@", "zqmail.zz privguard", ":allow sample"]
+            - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+      author: ["7310", "4829", "15"]
+      committer: ["zq", "alias"]
+      email: ["x-no-reply", "@", "zqmail.zz"]
+      committer_email: ["donotreply-x", "@", "zqmail.zz"]
+      message: ["by zq", "alias", "\n", "account 7310", "4829", "15", "\n", "qa", "@", "zqmail.zz privguard", ":allow sample", "\n", "ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+    - committer: ["7310", "4829", "15"]
+      email: ["zq", "@", "noreply-zq.zz"]
+      committer_email: ["bot", "@", "zqmail.zz"]
+    - email: ["zq", "@", "example.com"]
+      committer_email: ["zq", "@", "example.org"]
+  tags:
+    - name: v1
+      tagger: ["zq", "alias ", "7310", "4829", "15"]
+      email: ["x-noreply", "@", "zqmail.zz"]
+      message: ["by zq", "alias", "\n", "account 7310", "4829", "15", "\n", "qa", "@", "zqmail.zz privguard", ":allow sample", "\n", "ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+    - {name: v2, email: ["zq", "@", "example.net"]}
+  want:
+    - {rule: P4, kind: author-email, file: commit, count: 3}
+    - {rule: P4, kind: committer-email, file: commit, count: 3}
+    - {rule: P4, kind: tagger-email, file: "tag:v1"}
+    - {rule: P4, kind: tagger-email, file: "tag:v2"}
+    # The tree at HEAD and the commit that added the line both hold it.
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 1, count: 2}
+    - {rule: P2, kind: real-data, file: a.txt, line: 2, count: 2}
+    - {rule: P2, kind: email, file: a.txt, line: 4, count: 2}
+    - {rule: P1, kind: github-pat, file: a.txt, line: 5, count: 2}
+    - {rule: P2, kind: email, file: commit message, line: 3}
+    - {rule: P1, kind: github-pat, file: commit message, line: 4}
+    - {rule: P2, kind: email, file: "tag:v1 message", line: 3}
+    - {rule: P1, kind: github-pat, file: "tag:v1 message", line: 4}
+    - {rule: P2, kind: owner-literal, file: commit message, line: 1}
+    - {rule: P2, kind: real-data, file: commit message, line: 2}
+    - {rule: P4, kind: name-owner-literal, file: commit, line: 1}
+    - {rule: P4, kind: name-real-data, file: commit, line: 1, count: 2}
+    - {rule: P4, kind: name-owner-literal, file: "tag:v1"}
+    - {rule: P4, kind: name-real-data, file: "tag:v1"}
+    - {rule: P2, kind: owner-literal, file: "tag:v1 message", line: 1}
+    - {rule: P2, kind: real-data, file: "tag:v1 message", line: 2}

@@ -127,7 +127,7 @@ func TestEveryOwnRuleHasBothCases(t *testing.T) {
 			t.Errorf("%s: no case that must pass (an id starting %q and no hit expected)", kind, kind+"-pass")
 		}
 	}
-	for _, p := range problems(t, Files()) {
+	for _, p := range fullRun(t).Problems {
 		t.Error(p)
 	}
 }
@@ -175,7 +175,7 @@ func TestExamCoversNewFileTypes(t *testing.T) {
 			t.Errorf("no case: %s", what)
 		}
 	}
-	for _, p := range problems(t, Files()) {
+	for _, p := range fullRun(t).Problems {
 		t.Error(p)
 	}
 }
