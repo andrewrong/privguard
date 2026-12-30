@@ -17,6 +17,7 @@
 //	privguard install --dir dir [--home dir]       git hooks that check every push
 //	privguard doctor [--home dir]                  which repositories are checked,
 //	                                               and who can see them on GitHub
+//	privguard selftest [--unsampled]               the exam built into the program
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
 // 3: the model gave no usable answer; 4: not everything was read. doctor has
@@ -30,6 +31,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,7 +53,8 @@ const usage = `usage:
   privguard review [--home dir] [--full] [dir]
   privguard review dismiss [--home dir] <id>...
   privguard install --dir dir [--home dir]
-  privguard doctor [--home dir]`
+  privguard doctor [--home dir]
+  privguard selftest [--unsampled]`
 
 const (
 	exitClean   = 0
@@ -71,6 +74,8 @@ type app struct {
 	now            func() time.Time
 	// withTimeout limits how long a configured command may run.
 	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	// exams are the exam files of selftest; nil: those built in.
+	exams fs.FS
 	// transport carries the requests of doctor to GitHub.
 	transport http.RoundTripper
 }
@@ -103,6 +108,8 @@ func run(a app, args []string) int {
 		return a.install(ctx, args[1:])
 	case "doctor": // it judges no content
 		return a.doctor(ctx, args[1:])
+	case "selftest": // it reads no config
+		return a.selftest(ctx, args[1:])
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

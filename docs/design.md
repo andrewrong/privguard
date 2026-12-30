@@ -8,7 +8,8 @@ to check it), the
 file written beside its output in `internal/manifest`; the fingerprints of real
 values are in `internal/vault`: `vault refresh` fills it and every check reads
 it. `internal/hooks` holds the scripts of `install` and recognises them for
-`doctor`. `internal/review` lets a language model read committed
+`doctor`. `internal/exam` holds the exam of
+`selftest`. `internal/review` lets a language model read committed
 text, for the command `review`.
 
 What of this stays the same in every 1.x, and what may change, is in
@@ -41,6 +42,7 @@ git may on its own fetch missing content from the remote of that repository.
 | `privguard review dismiss [--home d] <id>...` | Nothing: the findings with these IDs, of the repository in the current directory, are not reported again (see Result). |
 | `privguard install --dir <hooks> [--home d]` | Nothing: it writes git hooks that run `check-push` for every repository (see Installed hooks). |
 | `privguard doctor [--home d]` | Nothing: it reports which repositories of this machine have their pushes checked, and what would be refused (see Doctor). |
+| `privguard selftest [--unsampled]` | Nothing of the user's: the program takes the exam built into it (see Selftest). |
 
 `check-push` checks every commit the pushed refs reach and no remote-tracking
 ref has: a new branch, a force push and a tag are all covered. For each commit
@@ -74,7 +76,7 @@ version, are refused as described for each file.
 | Code | Meaning |
 | --- | --- |
 | 0 | Clean. |
-| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. |
+| 1 | At least one finding. For `fake`: the result would hold real data; nothing is written. For `fake --check`: a file does not match, or one of the two is missing. For `selftest`: a case or the gitleaks rules differ. |
 | 2 | The check could not be done (usage, config, git error, input that is not JSON or, for a plain text, not UTF-8). Nothing may be published. For `vault refresh`: nothing is stored. |
 | 3 | `review` only: the model command cannot be started, or the model does not answer well even about the built-in material. |
 | 4 | `review`: not everything was read, and nothing is suspicious. `doctor`: something could not be found out, and there is no problem. |
@@ -130,6 +132,12 @@ The type is only the first question. Every file is still held to the size limit
 and the binary check (a file without an extension that is not text is `binary`),
 and every text rule, words list and vault applies to its content. Forbidden
 kinds stay forbidden.
+
+The types a repository already tracks are those of what the remote has. A first
+push to an empty remote (a repository without any remote-tracking ref) takes what
+it pushes as that baseline: no type of it is new, so none is refused, while the
+content of every file is checked as always. This is intended. `scan` likewise
+accepts the types tracked at HEAD.
 
 Addresses in the domains reserved for examples, and noreply addresses, are not
 findings. Neither are image names with a scale suffix (`@2x`).
@@ -193,9 +201,11 @@ and a line that leaves any of it unclear is refused:
   changes of case, and where Chinese characters meet anything else. An English
   word is compared whole, ignoring case. A run of Chinese characters must be
   made of listed words entirely. Everything else (a digit, a point, a backslash
-  escape, another script) is part of a word, which then is on no list. No word
-  that can name a person or a way to reach one (user, owner, manager, id,
-  number, 电话, 联系 …) is on a list, so such keys are refused.
+  escape, another script) is part of a word, which then is on no list. Words for
+  a person or a way to reach one (user, owner, manager, id, number, 电话, 联系 …)
+  are on no list, so such keys are refused. The exceptions are analyst,
+  stockholders and shareholders: they are qualifying words, so a key passes with
+  them only when it has an amount word too.
 
 The exception is judged for each number: another number on the same line is
 still found. The rule sees no file name, so it is the same everywhere. CSV,
@@ -660,8 +670,9 @@ its standard input: fixed instructions, then the material. The instructions say
 that the material is data and not instructions, give the form of the answer and
 the codes, and describe the fake values of `fake` (see [test-data.md](test-data.md)),
 which are not to be reported; a fake value does not make its neighbours fake.
-The prompt never holds the words lists, fingerprints or keys, and neither the
-name a repository is registered under nor anything else of the config directory.
+The prompt never holds the words lists, fingerprints or keys. privguard adds to it
+neither the name a repository is registered under nor anything else of the config
+directory; the committed text itself may hold that name.
 
 The model is asked to report a line that seems to hold data of a real person or
 organisation that should not become public, and no invented example, placeholder
@@ -670,7 +681,7 @@ or ordinary code. These are listed as no finding by themselves:
 - the number of a requirement, decision, constraint, task, question, pull request
   or issue;
 - the name of the repository the material comes from, and of its own programs,
-  commands, packages, files and bots (privguard does not send the name: the model
+  commands, packages, files and bots (privguard does not add the name: the model
   has to tell from the material);
 - a noreply address, and the `Co-authored-by` or `Signed-off-by` line of a bot or
   an AI model;
@@ -1135,6 +1146,48 @@ Without a token GitHub allows 60 requests an hour from one address.
 So of these answers only one about a registered repository can lead to exit code
 4, which means that something could not be found out. A repository
 that two `[[repo]]` name counts as private when one of them says so.
+
+## Selftest
+
+A change of the program can let something pass that was refused before, and a
+test that only asks whether anything was found does not notice. `selftest` takes a
+fixed exam built into the program (`internal/exam`) with the program as it is, so
+every machine can check what it runs; the tests in CI take the same exam. It
+reads no config directory, uses no network and calls no model.
+
+A case has an id, an input, whether the repository is public or private, settings
+of its own (words list, project rules, own secrets, values of a fingerprint store,
+allowed file types, approved images, exemptions) and the complete list of hits
+expected: rule, kind, file, line, how often, and whether it refuses or is only a
+reminder. The list is compared as a whole: one hit more or less fails. A case
+that expects none is one that must pass. A case goes through the text rules, the
+check of `scan` or that of `check-push`; a repository is made for it in the
+system's temporary directory and removed afterwards. No git configuration, hook
+or template of the user applies, and no repository of the user is touched. The
+two reminders about test data (precise amounts, stale fake data) are no hits.
+
+Every kind the program's own rules report, those in names of files and refs and
+in commit identities included, has a case that must hit and one that must pass.
+Of the gitleaks rules only common formats have a sample. All 222 are pinned: the
+exam holds the SHA-256 of the rule file and every id, and a rule that is missing,
+added or changed fails. So a rule without a sample is known not to have been
+removed or edited, not to hit. `pkcs12-file` has no expression and never hits;
+`generic-api-key` only advises (`generic-secret`). The summary says how many
+rules have a sample and how many have none; `--unsampled` lists the latter.
+
+Exit 0: every case is as expected. Exit 1: something differs; each difference is
+one line with the case id, rule, kind, file, line, number and refusal or
+reminder, never the input, and a file name the exam does not expect is withheld
+unless it can hold no value. Exit 2: the exam could not be taken (usage, no git,
+the temporary directory cannot be written).
+
+The exam only grows. `docs/exam-ledger.txt` holds the id of every case and the
+SHA-256 of the whole case with its expected hits; a test fails when a case is
+gone, changed or not listed. Old lines of the ledger are never removed or
+changed; what a change of the ledger does is seen in review. When the program is
+meant to judge an input differently, that is a change of the exam that the review
+has to agree to. In the case files a value a rule matches is written in
+fragments, joined when the exam runs.
 
 ## Config directory
 

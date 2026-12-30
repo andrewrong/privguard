@@ -1,0 +1,64 @@
+# The common credential formats: a made-up value of each, written in fragments.
+- id: aws-access-token-hit
+  op: text
+  lines:
+    - "first line"
+    - ["AKIA", "Q3MZ", "7KPT", "X5RW", "2NBD"]
+  want:
+    - {rule: P1, kind: aws-access-token, file: stdin, line: 2}
+- id: github-pat-hit
+  op: text
+  lines:
+    - "first line"
+    - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2"]
+  want:
+    - {rule: P1, kind: github-pat, file: stdin, line: 2}
+- id: gitlab-pat-hit
+  op: text
+  lines:
+    - "first line"
+    - ["glpa", "t-Rk", "2Vx9", "Tb4L", "n8Wc", "3Hp6", "Zd"]
+  want:
+    - {rule: P1, kind: gitlab-pat, file: stdin, line: 2}
+- id: slack-bot-token-hit
+  op: text
+  lines:
+    - "first line"
+    - ["xoxb", "-907", "4318", "2650", "93-9", "5826", "0417", "3906", "-Qm7", "Rk2V", "x9Tb", "4"]
+  want:
+    - {rule: P1, kind: slack-bot-token, file: stdin, line: 2}
+- id: stripe-access-token-hit
+  op: text
+  lines:
+    - "first line"
+    - ["sk_l", "ive_", "2Vx9", "Tb4L", "n8Wc", "3Hp6", "Zd1F", "s5Jg"]
+  want:
+    - {rule: P1, kind: stripe-access-token, file: stdin, line: 2}
+- id: gcp-api-key-hit
+  op: text
+  lines:
+    - "first line"
+    - ["AIza", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae"]
+  want:
+    - {rule: P1, kind: gcp-api-key, file: stdin, line: 2}
+- id: npm-access-token-hit
+  op: text
+  lines:
+    - "first line"
+    - ["npm_", "b4Ln", "8Wc3", "Hp6Z", "d1Fs", "5Jg0", "Yv7A", "e2Ku", "9Bi4", "Mo8N"]
+  want:
+    - {rule: P1, kind: npm-access-token, file: stdin, line: 2}
+- id: openai-api-key-hit
+  op: text
+  lines:
+    - "first line"
+    - ["sk-Q", "m7Rk", "2Vx9", "Tb4L", "n8Wc", "3HpT", "3Blb", "kFJ6", "Zd1F", "s5Jg", "0Yv7", "Ae2K", "u9B"]
+  want:
+    - {rule: P1, kind: openai-api-key, file: stdin, line: 2}
+- id: anthropic-api-key-hit
+  op: text
+  lines:
+    - "first line"
+    - ["sk-a", "nt-a", "pi03", "-Qm7", "Rk2V", "x9Tb", "4Ln8", "Wc3H", "p6Zd", "1Fs5", "Jg0Y", "v7Ae", "2Ku9", "Bi4M", "o8Nq", "3Pr6", "St1U", "w5Xz", "0Cd7", "Eh2G", "j9Il", "4Oa8", "Ry3Q", "m7Rk", "2Vx9", "Tb4L", "n8AA"]
+  want:
+    - {rule: P1, kind: anthropic-api-key, file: stdin, line: 2}

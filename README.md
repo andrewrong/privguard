@@ -25,7 +25,7 @@ privguard 自己向外发送只有三处：`review` 把没有命中规则的新�
 - 键名拆出的每一个词都在下面两类固定清单里，且至少一个是金额类词。出现任何别的词都照拦。
   - 金额类：revenue、revenues、equity、plant、amount、amounts、amt、asset、assets、liability、liabilities、cash、capex、income、profit、cost、costs、debt、debts、balance；金额、营收、收入、资产、负债、利润、成本、余额。
   - 限定类（只有它们不够）：gross、net、total、analyst、operating、current、annual、quarterly、stockholders、shareholders、consolidated、estimated、reported、equivalents、ppe；总、净、合计、总计、营业、年度、季度、预计、元、万元、亿元、百万元。
-- 拆词：下划线、连字符、空格、圆括号（`()（）`）、驼峰，以及汉字与其他字符相接处都断开。英文整词比较，不分大小写；连续的汉字必须能完全由清单里的中文词拼成。其他内容（数字、点、反斜杠转义、别的文字）都算词的一部分，这样的词不在清单里。能指人或联系方式的词（user、owner、manager、id、number、电话、联系等）不在清单里，所以照拦。
+- 拆词：下划线、连字符、空格、圆括号（`()（）`）、驼峰，以及汉字与其他字符相接处都断开。英文整词比较，不分大小写；连续的汉字必须能完全由清单里的中文词拼成。其他内容（数字、点、反斜杠转义、别的文字）都算词的一部分，这样的词不在清单里。指人或联系方式的词（user、owner、manager、id、number、电话、联系等）不在清单里，所以照拦；例外是 analyst、stockholders、shareholders，它们属限定类，必须与金额类词同时出现才放行。
 
 每处号码单独判断，同一行的其他号码照拦。CSV、代码（赋值、不带引号的键、把对象包在调用里）、正文、XML、转义过的 JSON、键在别的行、跨行数组、嵌套对象里最近的键不是金额词，都照拦。`fake` 有自己的识别，仍会替换这些数字。
 
@@ -98,13 +98,16 @@ privguard 自己向外发送只有三处：`review` 把没有命中规则的新�
     privguard review dismiss <编号>    把一处可疑或“没审”记为已处理，以后不再报
     privguard install --dir <目录>     生成全局钩子，让所有仓库推送前都检查
     privguard doctor                   体检：哪些仓库的推送会被检查，哪些会被拦
+    privguard selftest [--unsampled]   用内置考题核对当前程序该拦的还拦不拦
 
 让本机所有仓库的 `git push` 都先检查，见[全局钩子](#全局钩子)。只给一个仓库用时，钩子文件 `.git/hooks/pre-push`（需可执行）：
 
     #!/bin/sh
     exec privguard check-push "$@"
 
-退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型坏了，4 没看完或有没审的段落；`doctor` 的 1 是有问题，4 是没有问题但有事情没能查清。
+退出码：0 干净，1 有命中，2 工具没能完成检查（同样不放行）。`review` 另有 3 模型坏了，4 没看完或有没审的段落；`doctor` 的 1 是有问题，4 是没有问题但有事情没能查清。`selftest` 的 1 是有考题或 gitleaks 规则与记录不符。
+
+`selftest` 不读配置、不联网、不调用模型：用编进程序的固定考题实际跑一遍，逐条核对规则、种类、文件、行号、次数以及拦截还是提醒，多一条少一条都不通过。gitleaks 的 222 条规则只有常用格式有样本，其余只保证没被增删改；`--unsampled` 列出没有样本的规则编号。考题只增不减，见 [docs/design.md](docs/design.md#selftest)。
 
 ### 全局钩子
 
@@ -237,7 +240,7 @@ privguard 自己向外发送只有三处：`review` 把没有命中规则的新�
 提示词要求只报看起来是真实个人或组织、不该公开的数据，不报编造的例子、占位和普通代码。下列内容本身不算发现：
 
 - 需求、决定、约束、任务、问题、PR、issue 的编号；
-- 材料所在仓库的名字，以及它自己的程序、命令、包、文件和机器人的名字（仓库名并不发给模型，靠它从材料里判断）；
+- 材料所在仓库的名字，以及它自己的程序、命令、包、文件和机器人的名字（privguard 不添加仓库名，模型靠材料判断）；
 - noreply 地址，以及机器人或 AI 模型的 `Co-authored-by`、`Signed-off-by` 行；
 - 公认的占位写法，例如 John Doe、Alice 和 Bob、张三和李四、acme、foo 和 bar、`example.com` 或 `localhost` 的名字、555-01xx 电话、连号或重复的数字、测试卡号 `4111 1111 1111 1111`、`test-token` 这类文字。
 
