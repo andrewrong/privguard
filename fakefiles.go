@@ -23,7 +23,11 @@ func (c PublicationCheck) StaleFakes(ctx context.Context, dir string) (string, e
 	if err != nil {
 		return "", err
 	}
-	stale, err := sc.staleFakes(ctx, dir, "HEAD", nil)
+	blobs, err := listBlobs(ctx, dir, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	stale, err := sc.staleFakes(ctx, dir, blobs, nil)
 	if err != nil {
 		return "", err
 	}
@@ -36,6 +40,15 @@ func (c PublicationCheck) StaleFakes(ctx context.Context, dir string) (string, e
 func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) ([]string, error) {
 	var stale []string
 	for _, tip := range tips {
+		// A tip without a fake data file has nothing to remind of, whatever its
+		// commits touch: they are not walked.
+		blobs, err := listBlobs(ctx, dir, tip)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(blobs, isFakeData) {
+			continue
+		}
 		commits, err := listRevisions(ctx, dir, tip, "--not", "--remotes")
 		if err != nil {
 			return nil, err
@@ -56,7 +69,7 @@ func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) (
 		if len(touched) == 0 {
 			continue
 		}
-		found, err := sc.staleFakes(ctx, dir, tip, touched)
+		found, err := sc.staleFakes(ctx, dir, blobs, touched)
 		if err != nil {
 			return nil, err
 		}
@@ -65,13 +78,15 @@ func (sc *Scanner) pushedFakes(ctx context.Context, dir string, tips []string) (
 	return stale, nil
 }
 
-// staleFakes says "name: why" for each fake data file of commit that does not
-// match its manifest; only the names in among, when it is not nil.
-func (sc *Scanner) staleFakes(ctx context.Context, dir, commit string, among map[string]bool) ([]string, error) {
-	blobs, err := listBlobs(ctx, dir, commit)
-	if err != nil {
-		return nil, err
-	}
+func isFakeData(b blobRef) bool {
+	_, ok := manifest.Name(b.name)
+	return ok
+}
+
+// staleFakes says "name: why" for each fake data file of blobs, the files of one
+// commit, that does not match its manifest; only the names in among, when it is
+// not nil.
+func (sc *Scanner) staleFakes(ctx context.Context, dir string, blobs []blobRef, among map[string]bool) ([]string, error) {
 	ids := map[string]string{}
 	for _, b := range blobs {
 		ids[b.name] = b.sha

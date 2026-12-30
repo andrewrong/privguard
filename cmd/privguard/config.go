@@ -14,6 +14,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/andrewrong/privguard"
 	"github.com/andrewrong/privguard/internal/configkeys"
+	"github.com/andrewrong/privguard/internal/memo"
 	"github.com/andrewrong/privguard/internal/newer"
 	"github.com/andrewrong/privguard/internal/vault"
 )
@@ -161,8 +162,21 @@ func unknownKeys(keys []toml.Key) error {
 // relative one starts at dir); without gitDir it is the one around dir.
 type location struct{ dir, gitDir string }
 
+// commonDirOf is the question commonDir answers. The environment of its git
+// differs within a run only by GIT_DIR, which location holds.
+type commonDirOf location
+
+// withLocations makes commonDir under the context ask git once for a location.
+func withLocations(ctx context.Context) context.Context {
+	return memo.With[commonDirOf](ctx)
+}
+
 // commonDir identifies a repository, the same from any of its worktrees.
 func commonDir(ctx context.Context, at location) (string, error) {
+	return memo.Do(ctx, commonDirOf(at), func() (string, error) { return askCommonDir(ctx, at) })
+}
+
+func askCommonDir(ctx context.Context, at location) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--git-common-dir")
 	cmd.Dir, cmd.Env = at.dir, privguard.ScrubbedGitEnv()
 	if at.gitDir != "" {

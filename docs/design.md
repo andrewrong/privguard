@@ -527,7 +527,8 @@ there; exit 2 for a usage error or a file that cannot be read. A manifest with a
 member name in another case or there twice cannot be read.
 
 `check-push` (for the data files whose data or manifest the pushed commits
-touch, as they are at the pushed tip) and `scan` (for all at HEAD) say on
+touch, as they are at the pushed tip; a tip without a fake data file is not
+walked) and `scan` (for all at HEAD) say on
 standard error which `*.fake.json` and `*.fake.jsonl` do not match, have no
 manifest or share one. This is a
 reminder like that of precise amounts: standard output and the exit code are the
@@ -992,6 +993,24 @@ Measured with git 2.50.1 on macOS 15 (arm64): in a new repository, after 40
 commits to warm up, three rounds of 40 times `git commit -q --allow-empty -m work`
 without and 40 times with the setting, one after the other; the time of each 40
 divided by 40.
+
+A push starts git a number of times that grows with its commits and files:
+
+| Starts of git by one `check-push` | How often |
+| --- | --- |
+| where the repository is (`rev-parse --git-common-dir`) | once for each directory and `GIT_DIR` asked about: the pushed repository and the path of each `[[repo]]` |
+| what a pushed ref names | once per ref, and twice more per annotated tag it passes |
+| what the remotes have | twice; then once for each commit the new ones build on, twice in a private repository (the file types and the allow reasons there). Without a remote-tracking ref, the types are read once per pushed tip instead |
+| the list of the new commits and their messages | twice; once more for each new commit without a parent |
+| each new commit | two per parent (names and lines that differ) and one per changed file (its content); for a merge the files that differ from every parent |
+| reminder of fake data | once per pushed tip to list its files. Only for a tip that holds a `*.fake.json` or `*.fake.jsonl`: once to list its new commits, once per parent of each, and twice per fake data file compared with its manifest |
+
+So a push of one commit of one file to a public repository with one `[[repo]]`,
+as the installed hook runs it, starts git 12 times, and each further commit of
+one file adds 3. An answer about where a repository is lasts for one run only,
+and a failed query is asked again. `scan` and `doctor` ask once in the same way;
+`scan` also lists the files of a commit once when it needs the same listing
+again.
 
 ### What they do not cover
 
