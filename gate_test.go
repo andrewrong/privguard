@@ -3,13 +3,23 @@ package privguard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 const noreplyAddr = "bot@users.noreply.example"
+
+// repos is the git of the tests of this package.
+var repos testrepo.Set
+
+func TestMain(m *testing.M) {
+	os.Exit(repos.Run(m))
+}
 
 type gateRepo struct {
 	t   *testing.T
@@ -19,6 +29,16 @@ type gateRepo struct {
 func newGateRepo(t *testing.T, files map[string]string) *gateRepo {
 	t.Helper()
 	r := &gateRepo{t: t, dir: t.TempDir()}
+	repos.Copy(t, fmt.Sprintf("base %q", files), func(dirs map[string]string) {
+		buildGateRepo(t, dirs["work"], files)
+	}, testrepo.Part{Name: "work", To: r.dir})
+	return r
+}
+
+// buildGateRepo makes in dir what newGateRepo copies.
+func buildGateRepo(t *testing.T, dir string, files map[string]string) *gateRepo {
+	t.Helper()
+	r := &gateRepo{t: t, dir: dir}
 	gitIn(t, r.dir, nil, "init", "-q", "-b", "main")
 	r.commit("base", noreplyAddr, files)
 	gitIn(t, r.dir, nil, "tag", "base")
@@ -67,6 +87,7 @@ func describe(r *Refusal) string {
 }
 
 func TestPushGateScansAddedLinesWithFileAndLine(t *testing.T) {
+	t.Parallel()
 	term := "zq" + "alias"
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("work", noreplyAddr, map[string]string{
@@ -94,6 +115,7 @@ func TestPushGateScansAddedLinesWithFileAndLine(t *testing.T) {
 }
 
 func TestPushGateScansEveryCommitAndBlanksOwnTrailers(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("add", noreplyAddr, map[string]string{"a.txt": "keep\n" + homePath() + "\n"})
 	r.commit("remove", noreplyAddr, map[string]string{"a.txt": "keep\n"})
@@ -111,6 +133,7 @@ func TestPushGateScansEveryCommitAndBlanksOwnTrailers(t *testing.T) {
 }
 
 func TestPushGateAppliesP3ToEachCommit(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("add blob", noreplyAddr, map[string]string{"x.bin": "\x00\x01", "big.txt": strings.Repeat("a ", MaxFileBytes)})
 	r.commit("remove blob", noreplyAddr, map[string]string{"a.txt": "keep\n"})
@@ -130,6 +153,7 @@ func TestPushGateAppliesP3ToEachCommit(t *testing.T) {
 }
 
 func TestPushGateNeedsATermsPath(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	if err := (PushGate{}).Check(context.Background(), r.dir, "base", "HEAD"); err == nil {
 		t.Fatal("a gate without a terms path must not pass anything")
@@ -137,6 +161,7 @@ func TestPushGateNeedsATermsPath(t *testing.T) {
 }
 
 func TestPushGateChecksCommitMetadata(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("fine", noreplyAddr, map[string]string{"a.txt": "keep\nmore\n"})
 	r.commit("wrong author", email(), nil)
@@ -155,6 +180,7 @@ func TestPushGateChecksCommitMetadata(t *testing.T) {
 }
 
 func TestPushGateAllowMarkersComeFromBaseOnly(t *testing.T) {
+	t.Parallel()
 	allow := "reasons:\n  - id: fixture\n    why: a test fixture\n"
 	line := func(id string) string { return "p " + homePath() + " privguard:allow " + id + "\n" }
 	r := newGateRepo(t, map[string]string{".privguard/allow.yaml": allow})
@@ -174,6 +200,7 @@ func TestPushGateAllowMarkersComeFromBaseOnly(t *testing.T) {
 }
 
 func TestPushGateUnreadableTermsIsNotARefusal(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	dir := t.TempDir() // a directory where the list should be: reading fails
 	err := r.check(dir)
@@ -193,6 +220,7 @@ func TestPushGateUnreadableTermsIsNotARefusal(t *testing.T) {
 // project's .tsx or .py), a type it does not have is still refused, and a
 // forbidden type stays forbidden even if the project already tracks one.
 func TestPushGateAllowsFileTypesTrackedAtBase(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"web/app.tsx": "export {}\n", "Pipfile": "x\n", "old.png": "not really\n"})
 	r.commit("more of the same", noreplyAddr, map[string]string{"web/b.tsx": "export {}\n", "sub/Pipfile": "y\n"})
 	if err := r.check(""); err != nil {
@@ -208,6 +236,7 @@ func TestPushGateAllowsFileTypesTrackedAtBase(t *testing.T) {
 }
 
 func TestPushGateAllowsPythonVersionPin(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("pin python", noreplyAddr, map[string]string{"tools/sample/.python-version": "3.13\n"})
 	if err := r.check(""); err != nil {
@@ -230,6 +259,7 @@ func TestPushGateAllowsPythonVersionPin(t *testing.T) {
 }
 
 func TestPrivguardKeepPlaceholderAllowed(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("placeholders", noreplyAddr, map[string]string{
 		"internal/widget/ui/generated/.keep": "",

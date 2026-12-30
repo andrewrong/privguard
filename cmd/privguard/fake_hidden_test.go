@@ -10,6 +10,7 @@ import (
 
 // covers: A3
 func TestFakeCheckRefusesKeepHiddenOutOfRange(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	fakeOut(t, dir, `{"who":"Zorptown"}`, "a.fake.json").want(t, "out", 0)
 	meta := read(t, dir, "a.fake.meta.json")
@@ -27,6 +28,7 @@ func TestFakeCheckRefusesKeepHiddenOutOfRange(t *testing.T) {
 // fake writes no manifest that it could not read itself.
 func TestFakeOutRefusesMoreHiddenNamesThanItReads(t *testing.T) {
 	// Names that look like data are counted in keep_hidden.
+	t.Parallel()
 	run := func(n int) (string, result) {
 		dir := t.TempDir()
 		var fields, keep []string

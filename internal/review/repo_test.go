@@ -4,17 +4,24 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 // j joins the pieces of a value that the rules refuse.
 func j(parts ...string) string { return strings.Join(parts, "") }
+
+// repos is the git of the tests of this package.
+var repos testrepo.Set
+
+func TestMain(m *testing.M) {
+	os.Exit(repos.Run(m))
+}
 
 type repo struct {
 	t   *testing.T
@@ -24,17 +31,17 @@ type repo struct {
 func newRepo(t *testing.T) repo {
 	t.Helper()
 	r := repo{t: t, dir: t.TempDir()}
-	r.git("init", "-q", "-b", "main")
+	repos.Copy(t, "empty", func(dirs map[string]string) {
+		repo{t: t, dir: dirs["work"]}.git("init", "-q", "-b", "main")
+	}, testrepo.Part{Name: "work", To: r.dir})
 	return r
 }
 
 func (r repo) run(args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = r.dir
 	const address, date = "bot@users.noreply.example", "2000-01-01T00:00:00Z"
-	cmd.Env = append(privguard.ScrubbedGitEnv(),
+	cmd := repos.Command(r.dir, append(privguard.ScrubbedGitEnv(),
 		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL="+address, "GIT_AUTHOR_DATE="+date,
-		"GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL="+address, "GIT_COMMITTER_DATE="+date)
+		"GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL="+address, "GIT_COMMITTER_DATE="+date), args...)
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }

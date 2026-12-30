@@ -3,13 +3,13 @@ package main
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 const noreply = "bot@users.noreply.example"
@@ -19,17 +19,18 @@ var (
 	email = strings.Join([]string{"qa", "@", "zqmail", ".", "zz"}, "")
 )
 
+// repos is the git of the tests of this package.
+var repos testrepo.Set
+
 // gitEnv carries a test identity: a CI runner has none configured.
 func gitEnv() []string {
-	return append(privguard.ScrubbedGitEnv(), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL="+noreply,
+	return append(repos.Env(privguard.ScrubbedGitEnv()), "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL="+noreply,
 		"GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL="+noreply)
 }
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	cmd.Env = gitEnv()
+	cmd := repos.Command(dir, gitEnv(), args...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -58,8 +59,10 @@ func commit(t *testing.T, dir, name, body string) {
 func newRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	git(t, dir, "init", "-q", "-b", "main")
-	commit(t, dir, "a.txt", "one\n")
+	repos.Copy(t, "one commit", func(dirs map[string]string) {
+		git(t, dirs["work"], "init", "-q", "-b", "main")
+		commit(t, dirs["work"], "a.txt", "one\n")
+	}, testrepo.Part{Name: "work", To: dir})
 	return dir
 }
 
@@ -117,6 +120,7 @@ func (r result) want(t *testing.T, name string, code int, texts ...string) {
 }
 
 func TestCheckPushFailsClosedOnConfig(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	invoke(t, repo, pushLine(t, repo), nil, "check-push").want(t, "no home", 2, "PRIVGUARD_HOME")
 	checkPush(t, repo, filepath.Join(t.TempDir(), "none")).want(t, "missing directory", 2)
@@ -137,6 +141,7 @@ func TestCheckPushFailsClosedOnConfig(t *testing.T) {
 }
 
 func TestCheckPushStrictnessByVisibility(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	bare := "version = 1\n"
 	checkPush(t, repo, newHome(t, bare, "")).want(t, "unregistered, no words", 2, "words")
@@ -157,6 +162,7 @@ func TestCheckPushStrictnessByVisibility(t *testing.T) {
 }
 
 func TestCheckPushUsesProjectWordsInWorktreesToo(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := newHome(t, registered(repo, "private", ""), "# none\n")
 	write(t, home, "words/demo.txt", word+"\n")
@@ -168,6 +174,7 @@ func TestCheckPushUsesProjectWordsInWorktreesToo(t *testing.T) {
 }
 
 func TestCheckPushToolErrorsExit2(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := newHome(t, "version = 1\n", word+"\n")
 	invoke(t, repo, "garbage\n", nil, "check-push", "--home", home).want(t, "bad input", 2)
@@ -175,6 +182,7 @@ func TestCheckPushToolErrorsExit2(t *testing.T) {
 }
 
 func TestCheckText(t *testing.T) {
+	t.Parallel()
 	home := newHome(t, "version = 1\n", word+"\n")
 	dir := t.TempDir()
 	invoke(t, dir, "hello\n", nil, "check-text", "--home", home).want(t, "clean", 0)
@@ -184,6 +192,7 @@ func TestCheckText(t *testing.T) {
 }
 
 func TestScan(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	home := newHome(t, "version = 1\n", word+"\n")
 	invoke(t, t.TempDir(), "", nil, "scan", "--home", home, repo).want(t, "clean", 0)
@@ -195,6 +204,7 @@ func TestScan(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"nope"}, {"scan"}, {"check-text", "extra"}} {
 		invoke(t, t.TempDir(), "", nil, args...).want(t, strings.Join(args, " "), 2, "usage")
 	}

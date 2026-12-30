@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -9,7 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 // The hooks install writes: pre-push, and those that only pass on.
@@ -38,16 +43,42 @@ func newMachine(t *testing.T) *machine {
 	m.env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "TMPDIR=" + m.tmp, "LC_ALL=C",
 		"GIT_CONFIG_GLOBAL=" + filepath.Join(base, "gitconfig"), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=" + noreply, "GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL=" + noreply}
-	write(t, base, "gitconfig", "")
+	write(t, base, "gitconfig", testrepo.NoMaintenance)
 	if err := os.Mkdir(m.tmp, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	write(t, m.home, "config.toml", "version = 1\n")
 	write(t, m.home, "words/global.txt", word+"\n")
-	if out, err := exec.Command("go", "build", "-o", m.program, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
+	// A child process copies the program, as for script.
+	if r := m.run(base, "sh", "-c", `mkdir -p "$(dirname "$2")" && cp "$1" "$2"`, "sh", builtProgram(t), m.program); r.code != 0 {
+		t.Fatalf("copy the program: %s", r.err)
 	}
 	return m
+}
+
+// builds counts the compilations of privguard by the tests.
+var builds atomic.Int64
+
+// buildOnce compiles privguard for the whole test process, beside the
+// templates, with which it is removed.
+var buildOnce = sync.OnceValues(func() (string, error) {
+	bin := filepath.Join(repos.Dir(), "privguard")
+	builds.Add(1)
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		return "", fmt.Errorf("go build: %w\n%s", err, out)
+	}
+	return bin, nil
+})
+
+// builtProgram is the privguard executable of the tests. It is not to be
+// changed: a test that replaces or changes the program takes a copy.
+func builtProgram(t *testing.T) string {
+	t.Helper()
+	bin, err := buildOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bin
 }
 
 // run starts a program in dir with the environment of the machine.
@@ -55,6 +86,9 @@ func (m *machine) run(dir, name string, args ...string) result {
 	m.t.Helper()
 	var out, errs strings.Builder
 	cmd := exec.Command(name, args...)
+	if name == "git" {
+		cmd = repos.Command(dir, m.env, args...)
+	}
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, m.env, &out, &errs
 	err := cmd.Run()
 	var exited *exec.ExitError
@@ -64,15 +98,20 @@ func (m *machine) run(dir, name string, args ...string) result {
 	return result{cmd.ProcessState.ExitCode(), out.String(), errs.String()}
 }
 
+func (m *machine) script(path, body string) {
+	m.t.Helper()
+	script(m.t, path, body)
+}
+
 // script makes the executable file path. A child process writes it: a file this
 // process has open for writing could be inherited by a process that another test
 // starts, and cannot be executed as long ("text file busy").
-func (m *machine) script(path, body string) {
-	m.t.Helper()
+func script(t *testing.T, path, body string) {
+	t.Helper()
 	draft := path + ".draft"
-	write(m.t, filepath.Dir(draft), filepath.Base(draft), body)
-	if r := m.run(m.base, "sh", "-c", `cp "$1" "$2" && chmod 700 "$2" && rm "$1"`, "sh", draft, path); r.code != 0 {
-		m.t.Fatalf("make %s: %s", path, r.err)
+	write(t, filepath.Dir(draft), filepath.Base(draft), body)
+	if out, err := exec.Command("sh", "-c", `cp "$1" "$2" && chmod 700 "$2" && rm "$1"`, "sh", draft, path).CombinedOutput(); err != nil {
+		t.Fatalf("make %s: %v\n%s", path, err, out)
 	}
 }
 

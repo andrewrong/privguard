@@ -21,6 +21,7 @@ func compareHomes(t *testing.T, old, new string, more ...string) result {
 
 // covers: A1
 func TestCompareReportsLostFinding(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	commit(t, repo, "b.txt", "x\n"+otherWord+"\n")
 	old := newHome(t, "version = 1\n", word+"\n"+otherWord+"\n")
@@ -34,6 +35,7 @@ func TestCompareReportsLostFinding(t *testing.T) {
 
 // covers: A2
 func TestCompareCountsHitsBeforeMerging(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	// Two hits of one kind on one line: the report of scan holds one line.
 	commit(t, repo, "b.txt", word+" and "+otherWord+"\n")
@@ -56,6 +58,7 @@ func publish(t *testing.T, repo string) {
 
 // covers: A3
 func TestCompareAllowFile(t *testing.T) {
+	t.Parallel()
 	marked := email + " privguard" + ":allow sample\n"
 	files := t.TempDir()
 	write(t, files, "other.yaml", "reasons:\n  - id: other\n    why: test\n")
@@ -89,6 +92,7 @@ func TestCompareAllowFile(t *testing.T) {
 
 // covers: A4
 func TestCompareReportsLoosenedSettings(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	project := "zq" + "project"
 	digest := strings.Repeat("0123456789abcdef", 4)
@@ -208,6 +212,7 @@ func TestCompareOldProgram(t *testing.T) {
 
 // covers: A6
 func TestCompareFailureIsNotClean(t *testing.T) {
+	t.Parallel()
 	first, last := newRepo(t), newRepo(t)
 	for _, repo := range []string{first, last} {
 		commit(t, repo, "b.txt", otherWord+"\n")
@@ -330,6 +335,7 @@ func TestCompareHidesValuesAndWritesNothing(t *testing.T) {
 // A new file type that only the history holds is refused by scan and, in a
 // private repository, only a reminder of check-push.
 func TestCompareNewTypeBecomesReminder(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	commit(t, repo, "b.zz", "x\n")
 	git(t, repo, "rm", "-q", "b.zz")
@@ -343,6 +349,7 @@ func TestCompareNewTypeBecomesReminder(t *testing.T) {
 // same, and the label of a real commit stays whole.
 // covers: A8
 func TestCompareHidesValuesAndWritesNothingInACommitLikeName(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	commit(t, repo, "commit:"+otherWord+".txt", otherWord+"\n")
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", otherWord)

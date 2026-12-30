@@ -3,10 +3,13 @@ package privguard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 var zeroID = strings.Repeat("0", 40)
@@ -23,11 +26,13 @@ func (r *gateRepo) rev(name string) string {
 // pushRepo is a repository whose main branch is already on a bare remote.
 func pushRepo(t *testing.T, files map[string]string) *gateRepo {
 	t.Helper()
-	r := newGateRepo(t, files)
-	bare := t.TempDir()
-	gitIn(t, bare, nil, "init", "-q", "--bare", "-b", "main")
-	r.git("remote", "add", "origin", bare)
-	r.git("push", "-q", "origin", "main")
+	r, bare := &gateRepo{t: t, dir: t.TempDir()}, t.TempDir()
+	repos.Copy(t, fmt.Sprintf("pushed %q", files), func(dirs map[string]string) {
+		built := buildGateRepo(t, dirs["work"], files)
+		gitIn(t, dirs["remote"], nil, "init", "-q", "--bare", "-b", "main")
+		built.git("remote", "add", "origin", dirs["remote"])
+		built.git("push", "-q", "origin", "main")
+	}, testrepo.Part{Name: "work", To: r.dir}, testrepo.Part{Name: "remote", To: bare})
 	return r
 }
 
@@ -59,6 +64,7 @@ func wantFindings(t *testing.T, err error, wants ...string) {
 }
 
 func TestPushCheckScansNewBranchCommits(t *testing.T) {
+	t.Parallel()
 	r := pushRepo(t, map[string]string{"a.txt": "one\n"})
 	r.git("checkout", "-q", "-b", "work")
 	r.commit("clean", noreplyAddr, map[string]string{"a.txt": "two\n"})
@@ -71,6 +77,7 @@ func TestPushCheckScansNewBranchCommits(t *testing.T) {
 }
 
 func TestPushCheckSkipsWhatARemoteHasAndDeletions(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": testEmail() + "\n"})
 	bare := t.TempDir()
 	gitIn(t, bare, nil, "init", "-q", "--bare", "-b", "main")
@@ -87,6 +94,7 @@ func TestPushCheckSkipsWhatARemoteHasAndDeletions(t *testing.T) {
 }
 
 func TestPushCheckScansForcePushedHistory(t *testing.T) {
+	t.Parallel()
 	r := pushRepo(t, map[string]string{"a.txt": "one\n"})
 	r.commit("second", noreplyAddr, map[string]string{"a.txt": "two\n"})
 	r.git("push", "-q", "origin", "main")
@@ -97,6 +105,7 @@ func TestPushCheckScansForcePushedHistory(t *testing.T) {
 }
 
 func TestPushCheckScansAnnotatedTags(t *testing.T) {
+	t.Parallel()
 	r := pushRepo(t, map[string]string{"a.txt": "one\n"})
 	r.git("tag", "-a", "-m", "release\n\nby "+testEmail(), "v1")
 	wantFindings(t, r.push(PushCheck{}, r.line("refs/tags/v1", zeroID)), "tag:v1 message:3: email")
@@ -113,6 +122,7 @@ func TestPushCheckScansAnnotatedTags(t *testing.T) {
 }
 
 func TestPushCheckScansRefNamesAndRefusesUncheckableRefs(t *testing.T) {
+	t.Parallel()
 	r := pushRepo(t, map[string]string{"a.txt": "one\n"})
 	r.git("branch", "to-"+testEmail())
 	wantFindings(t, r.push(PushCheck{}, r.line("refs/heads/to-"+testEmail(), zeroID)), "ref-email")
@@ -128,6 +138,7 @@ func TestPushCheckScansRefNamesAndRefusesUncheckableRefs(t *testing.T) {
 }
 
 func TestPushCheckScansMergeResolution(t *testing.T) {
+	t.Parallel()
 	r := conflictedMerge(t)
 	bare := t.TempDir()
 	gitIn(t, bare, nil, "init", "-q", "--bare", "-b", "main")
@@ -139,6 +150,7 @@ func TestPushCheckScansMergeResolution(t *testing.T) {
 }
 
 func TestPushCheckWordsAndMarkers(t *testing.T) {
+	t.Parallel()
 	allow := "reasons:\n  - id: sample\n    why: test\n"
 	term := "zq" + "alias"
 	r := pushRepo(t, map[string]string{"a.txt": "one\n", ".privguard/allow.yaml": allow})
@@ -153,6 +165,7 @@ func TestPushCheckWordsAndMarkers(t *testing.T) {
 }
 
 func TestPushCheckKnownFileTypes(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.csv": "x,1\n"})
 	if err := r.push(PushCheck{}, r.line("refs/heads/main", zeroID)); err != nil {
 		t.Fatalf("first publication takes its own file types: %v", err)
@@ -178,6 +191,7 @@ func TestPushCheckKnownFileTypes(t *testing.T) {
 }
 
 func TestScanPublicationCoversTagMessages(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "one\n"})
 	r.git("tag", "-a", "-m", "by "+testEmail(), "v1")
 	found, err := ScanPublication(context.Background(), r.dir, []string{"zq" + "alias"})

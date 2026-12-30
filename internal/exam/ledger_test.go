@@ -62,6 +62,7 @@ func ledgerProblems(listed, current []string) []string {
 
 // covers: A7
 func TestExamOnlyGrows(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(ledger)
 	if err != nil {
 		t.Errorf("the ledger of the exam cannot be read: %v", err)
@@ -74,6 +75,7 @@ func TestExamOnlyGrows(t *testing.T) {
 
 // The guard above is worth something only when it notices a change.
 func TestExamLedgerFindsChanges(t *testing.T) {
+	t.Parallel()
 	before := []Case{
 		{ID: "a", Op: opText, Lines: []Str{"one"}, Want: []Hit{{Rule: "P2", Kind: "email", File: "stdin", Line: 1}}},
 		{ID: "b", Op: opText},

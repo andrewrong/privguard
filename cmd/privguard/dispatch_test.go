@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 // git runs a git command that has to succeed.
@@ -27,10 +29,14 @@ func (m *machine) enable() {
 func (m *machine) repo(name string) string {
 	m.t.Helper()
 	dir := filepath.Join(m.base, name)
-	m.git(m.base, "init", "-q", "-b", "main", dir)
-	m.git(m.base, "init", "-q", "--bare", dir+".git")
-	m.git(dir, "remote", "add", "origin", dir+".git")
-	m.commit(dir, "a.txt", "one\n")
+	// The template is built apart from the machine, whose configuration would
+	// otherwise be that of whichever test comes first.
+	repos.Copy(m.t, "empty remote", func(dirs map[string]string) {
+		git(m.t, dirs["work"], "init", "-q", "-b", "main")
+		git(m.t, dirs["remote"], "init", "-q", "--bare")
+		git(m.t, dirs["work"], "remote", "add", "origin", dirs["remote"])
+		commit(m.t, dirs["work"], "a.txt", "one\n")
+	}, testrepo.Part{Name: "work", To: dir}, testrepo.Part{Name: "remote", To: dir + ".git"})
 	return dir
 }
 

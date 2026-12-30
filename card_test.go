@@ -41,6 +41,7 @@ func cardLines(t *testing.T, text string) []int {
 
 // covers: A1
 func TestCardNumberRefusedPerIssuer(t *testing.T) {
+	t.Parallel()
 	for issuer, c := range map[string]struct {
 		prefixes []string
 		lengths  []int
@@ -83,6 +84,7 @@ func grouped(number, sep string, sizes ...int) string {
 
 // covers: A2
 func TestCardNumberNeedsPrefixLengthGroupingAndLuhn(t *testing.T) {
+	t.Parallel()
 	visa, amex := madeUpCard("4", 16), madeUpCard("37", 15)
 	diners, union := madeUpCard("36", 14), madeUpCard("62", 19)
 	if len(cardLines(t, visa)) != 1 {
@@ -128,6 +130,7 @@ func TestCardNumberNeedsPrefixLengthGroupingAndLuhn(t *testing.T) {
 
 // covers: A7
 func TestCardNumberIgnoresTimestampsAndHashes(t *testing.T) {
+	t.Parallel()
 	if len(cardLines(t, madeUpCard("62", 19))) != 1 {
 		t.Fatal("the control number is not refused")
 	}
@@ -150,6 +153,7 @@ func TestCardNumberIgnoresTimestampsAndHashes(t *testing.T) {
 
 // covers: A3
 func TestCardNumberBoundaries(t *testing.T) {
+	t.Parallel()
 	n := madeUpCard("62", 16)
 	g := grouped(n, "-", 4, 4, 4)
 	for name, line := range map[string]string{
@@ -192,6 +196,7 @@ func TestCardNumberBoundaries(t *testing.T) {
 
 // covers: A1
 func TestCardNumberRefusedWhenGrouped(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		number string
 		sizes  []int
@@ -229,6 +234,7 @@ func TestCardNumberRefusedWhenGrouped(t *testing.T) {
 
 // covers: A4
 func TestPublishedTestCardsPass(t *testing.T) {
+	t.Parallel()
 	published := []string{
 		"4111111111111111", "4012888888881881", "4242424242424242", "4000056655665556",
 		"5555555555554444", "2223003122003222", "5200828282828210", "5105105105105100",

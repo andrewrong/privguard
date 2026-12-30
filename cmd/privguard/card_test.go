@@ -25,6 +25,7 @@ func madeUpCard() string {
 
 // covers: A5
 func TestCardNumberRefusedByEveryCommand(t *testing.T) {
+	t.Parallel()
 	number := madeUpCard()
 	spaced := strings.Join([]string{number[:4], number[4:8], number[8:12], number[12:]}, " ")
 	repo := newRepo(t)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/privguard/internal/hooks"
+	"github.com/andrewrong/privguard/internal/testrepo"
 )
 
 const warning = "pushes are not checked"
@@ -31,6 +32,9 @@ func newAccount(t *testing.T) *account {
 	a.env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + base, "LC_ALL=C",
 		"GIT_CONFIG_GLOBAL=" + filepath.Join(base, "gitconfig"), "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=" + noreply, "GIT_COMMITTER_NAME=c", "GIT_COMMITTER_EMAIL=" + noreply}
+	if err := os.WriteFile(filepath.Join(base, "gitconfig"), []byte(testrepo.NoMaintenance), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	check := hooks.Check{Program: filepath.Join(base, "privguard"), Home: filepath.Join(base, "config")}
 	if _, err := hooks.Install(a.dist, check); err != nil {
 		t.Fatal(err)

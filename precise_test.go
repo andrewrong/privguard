@@ -10,6 +10,7 @@ import (
 
 // covers: A5
 func TestPreciseAmountBoundaries(t *testing.T) {
+	t.Parallel()
 	n := j("123", "45") // invented, more than three significant digits
 	// Each entry is one added file of one line; want says whether it is reminded.
 	cases := []struct {

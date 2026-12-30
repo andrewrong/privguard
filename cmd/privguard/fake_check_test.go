@@ -9,6 +9,7 @@ import (
 
 // covers: A2
 func TestFakeCheckFindsChangedFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, name := range []string{"a.fake.json", "b.fake.json", "c.fake.json"} {
 		fakeOut(t, dir, `{"who":"Zorptown"}`, name).want(t, name, 0)
@@ -49,6 +50,7 @@ func TestFakeCheckFindsChangedFile(t *testing.T) {
 
 // covers: A4
 func TestChecksRemindOfChangedFakeFile(t *testing.T) {
+	t.Parallel()
 	repo, home := newRepo(t), newHome(t, "version = 1\n", word+"\n")
 	for _, name := range []string{"good.fake.json", "edited.fake.json", "bare.fake.json", "later.fake.json"} {
 		fakeOut(t, repo, `{"who":"Zorptown"}`, name).want(t, name, 0)

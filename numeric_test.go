@@ -18,6 +18,7 @@ func termHits(t *testing.T, term, line string) int {
 }
 
 func TestNumericWordIgnoresSeparatorsAndPrefix(t *testing.T) {
+	t.Parallel()
 	plain := "4815" + "1623"
 	for _, c := range []struct{ term, line string }{
 		{plain, "total 48,151,623 yuan"},
@@ -37,6 +38,7 @@ func TestNumericWordIgnoresSeparatorsAndPrefix(t *testing.T) {
 }
 
 func TestNumericWordStaysWholeAndPlainWordsUnchanged(t *testing.T) {
+	t.Parallel()
 	plain := "4815" + "1623"
 	for _, c := range []struct{ term, line string }{
 		{plain, "id 9" + plain},

@@ -12,24 +12,19 @@ import (
 // TestPrePushHook pushes to a local bare repository through a pre-push hook
 // that runs the built command, as a user would install it.
 func TestPrePushHook(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "privguard")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	t.Parallel()
+	bin := builtProgram(t)
 	repo, remote := newRepo(t), t.TempDir()
 	git(t, remote, "init", "-q", "--bare")
 	git(t, repo, "remote", "add", "origin", remote)
 	home := newHome(t, "version = 1\n", word+"\n")
-	write(t, repo, ".git/hooks/pre-push", "#!/bin/sh\nPRIVGUARD_HOME='"+home+"' exec '"+bin+"' check-push \"$@\"\n")
-	if out, err := exec.Command("chmod", "+x", filepath.Join(repo, ".git/hooks/pre-push")).CombinedOutput(); err != nil {
-		t.Fatalf("chmod: %v\n%s", err, out)
-	}
+	script(t, filepath.Join(repo, ".git/hooks/pre-push"), "#!/bin/sh\nPRIVGUARD_HOME='"+home+"' exec '"+bin+"' check-push \"$@\"\n")
 	phone := "139" + "00000000"
 
 	push := func(name, secret, kind string) {
 		t.Helper()
 		cmd := exec.Command("git", "push", "origin", "main")
-		cmd.Dir, cmd.Env = repo, privguard.ScrubbedGitEnv()
+		cmd.Dir, cmd.Env = repo, repos.Env(privguard.ScrubbedGitEnv())
 		out, err := cmd.CombinedOutput()
 		sent := git(t, remote, "for-each-ref", "--format=%(objectname)", "refs/heads/main")
 		arrived := sent == git(t, repo, "rev-parse", "main")

@@ -10,6 +10,7 @@ import (
 // email, an address or a path in the same line stay, a secret becomes
 // [REDACTED:<rule>], and the rules hit are reported without values.
 func TestMaskerMasksOnlySecrets(t *testing.T) {
+	t.Parallel()
 	pat := fakeCreds()["github-pat"]
 	own := "own-secret-value-" + "42"
 	m, err := NewMasker([]string{own})

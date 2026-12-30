@@ -11,6 +11,7 @@ import (
 
 // covers: A1
 func TestFakeJSONL(t *testing.T) {
+	t.Parallel()
 	doc := `{"status":"open", "who":"Zorptown", "account_id":731, "rows":[1, 2]}` + "\n" +
 		"\n" +
 		`{"status":"shut","who":"Quuxville","account_id":732,"rows":[]}` + "\r\n" +
@@ -57,6 +58,7 @@ func TestFakeJSONL(t *testing.T) {
 
 // covers: A2
 func TestFakeJSONLSelfCheckAcrossLines(t *testing.T) {
+	t.Parallel()
 	doc := `{"who":"Zorptown","n":81234.5}` + "\n\n" +
 		`{"note":"visit Zorptown"}` + "\n" +
 		`{"rows":[{"note":"paid 81,234.5 net"}]}` + "\n"
@@ -76,6 +78,7 @@ func TestFakeJSONLSelfCheckAcrossLines(t *testing.T) {
 
 // covers: A3
 func TestFakeJSONLBadLine(t *testing.T) {
+	t.Parallel()
 	for name, line := range map[string]string{
 		"cut short":   `{"who":"Zorptown`,
 		"two values":  `{"who":"Zorptown"} {"who":1}`,
@@ -93,6 +96,7 @@ func TestFakeJSONLBadLine(t *testing.T) {
 
 // covers: A4
 func TestFakeJSONLManifest(t *testing.T) {
+	t.Parallel()
 	doc := `{"status":"open","who":"Zorptown"}` + "\n" + `{"status":"shut","who":"Quuxville"}` + "\n"
 	repo, home := newRepo(t), newHome(t, "version = 1\n", word+"\n")
 	args := []string{"--jsonl", "--keep", "status"}
@@ -155,6 +159,7 @@ func TestFakeJSONLManifest(t *testing.T) {
 
 // Compact lines put many fields on one line; the rules must still take them.
 func TestFakeJSONLOutputPassesCheckPush(t *testing.T) {
+	t.Parallel()
 	made := "zq" + "-made-up-7"
 	line, err := json.Marshal(map[string]any{
 		"account_id": 731, "amount": 88123.45, "shares": 918273, "balance": "8,123.75",

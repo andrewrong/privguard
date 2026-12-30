@@ -12,6 +12,7 @@ func vaultBlock(lines ...string) string {
 
 func TestVaultConfigIsStrict(t *testing.T) {
 	// covers: A6
+	t.Parallel()
 	const ok = "version = 1\n"
 	name, command := `name = "example"`, `command = ["source", "--all"]`
 	check := func(body string) result {

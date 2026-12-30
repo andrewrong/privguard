@@ -19,6 +19,7 @@ func textLog() string {
 
 // covers: A7
 func TestFakeTextOutputPassesCheckPush(t *testing.T) {
+	t.Parallel()
 	log := textLog()
 	out := runFake(t, log, "--text")
 	if out.code != 0 {
@@ -44,6 +45,7 @@ func TestFakeTextOutputPassesCheckPush(t *testing.T) {
 
 // covers: A6
 func TestFakeTextRefusesWhatRemains(t *testing.T) {
+	t.Parallel()
 	path := "/ho" + "me/zq/file"
 	home := newHome(t, "version = 1\n", word+"\n")
 	for name, c := range map[string]struct {
@@ -92,6 +94,7 @@ func TestFakeTextRefusesWhatRemains(t *testing.T) {
 
 // covers: A8
 func TestFakeTextUsageAndNotice(t *testing.T) {
+	t.Parallel()
 	got := runFake(t, "by Zorptown 48213\n", "--text")
 	got.want(t, "text", 0, "names of persons", "words list", "does not make")
 	if got.out != "by Zorptown 990000001\n" {

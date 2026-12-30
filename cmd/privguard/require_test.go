@@ -26,6 +26,7 @@ func requiredCommands(t *testing.T, repo, home string) map[string]result {
 
 // covers: A1
 func TestRequiredTermsMissingOrEmpty(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	for _, visibility := range []string{"public", "private"} {
 		for name, c := range map[string]struct {
@@ -85,6 +86,7 @@ func repoAt(t *testing.T, name string) string {
 
 // covers: A2
 func TestRequiredTermsDeadPath(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "gone")
 	for name, c := range map[string]struct {
 		path  string
@@ -148,6 +150,7 @@ func TestRequiredTermsDeadPath(t *testing.T) {
 const deadWarning = "leads to no git repository"
 
 func TestDeadPathDoesNotAffectOtherRepos(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "gone")
 	// The dead entry is "demo"; "other" is registered and has its name in a
 	// remote, "work" is not registered.
@@ -199,6 +202,7 @@ func TestDeadPathDoesNotAffectOtherRepos(t *testing.T) {
 
 // Without require_terms a missing list changes nothing.
 func TestTermsStayOptionalByDefault(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	for _, more := range []string{"", "require_terms = false\n"} {
 		for visibility, words := range map[string]string{"private": "", "public": word + "\n"} {
@@ -217,6 +221,7 @@ func TestTermsStayOptionalByDefault(t *testing.T) {
 
 // covers: A5
 func TestScanReportsTermCounts(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	two := "# mine\n" + word + "\n\n" + word + "b\n"
 	for name, c := range map[string]struct {

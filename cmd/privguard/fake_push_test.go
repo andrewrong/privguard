@@ -8,6 +8,7 @@ import (
 
 func TestFakeOutputPassesCheckPush(t *testing.T) {
 	// covers: A3
+	t.Parallel()
 	phone := "139" + "00000000"
 	made := "zq" + "-made-up-7"
 	link := strings.Join([]string{"https:", "//bob:", made, "@", "zqmail.zz/a"}, "")

@@ -44,6 +44,7 @@ func problems(t *testing.T, fsys fs.FS) []string {
 func TestExamComparesExactly(t *testing.T) {
 	// Line 2 holds two addresses (one hit after the other), line 3 a value that
 	// is only advised about.
+	t.Parallel()
 	const input = `- id: q1
   op: text
   lines:
@@ -86,6 +87,7 @@ func TestExamComparesExactly(t *testing.T) {
 // A file name comes from the input: one the exam does not expect is named only
 // when it can hold no value.
 func TestExamWithholdsUnexpectedFileNames(t *testing.T) {
+	t.Parallel()
 	const input = `- id: q2
   op: push
   words: ["zqalias"]

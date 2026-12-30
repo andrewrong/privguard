@@ -13,6 +13,7 @@ import (
 func TestSampledMeansRuleItselfFired(t *testing.T) {
 	// The own private-key rule hits a header alone; the gitleaks rule of the
 	// same name needs the whole block.
+	t.Parallel()
 	begin, end := "-----BEG"+"IN PRIV"+"ATE KEY-----", "-----END PRIV"+"ATE KEY-----"
 	body := strings.Repeat("Zq8vN2mK5x", 7)
 	gl, err := gitleaks.Load()

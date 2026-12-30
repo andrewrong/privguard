@@ -28,6 +28,7 @@ func playSelftest() {
 
 // covers: A6
 func TestSelftestInterruptedCleansUp(t *testing.T) {
+	t.Parallel()
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -36,10 +37,7 @@ func TestSelftestInterruptedCleansUp(t *testing.T) {
 		t.Run(signal, func(t *testing.T) {
 			bin, temp := t.TempDir(), t.TempDir()
 			// Every git that selftest starts first signals selftest.
-			script := "#!/bin/sh\nkill -" + signal + " $PPID\nexec '" + real + "' \"$@\"\n"
-			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			script(t, filepath.Join(bin, "git"), "#!/bin/sh\nkill -"+signal+" $PPID\nexec '"+real+"' \"$@\"\n")
 			cmd := exec.CommandContext(context.Background(), os.Args[0])
 			cmd.Env = append(os.Environ(), selftestMode+"=1", "TMPDIR="+temp,
 				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))

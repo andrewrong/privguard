@@ -18,6 +18,7 @@ func chromeAgent() string {
 // A gitleaks rule with a path condition applies to matching files only,
 // at the push gate too, where findings are named path@shortsha.
 func TestPushGateAppliesGitleaksRulePath(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.ts": "x\n", "main.tf": "x\n"})
 	r.commit("ts", noreplyAddr, map[string]string{"a.ts": tfPasswordLine() + "\n"})
 	// The line is still refused in a .ts file, by the password rule.
@@ -36,6 +37,7 @@ func TestPushGateAppliesGitleaksRulePath(t *testing.T) {
 
 // Every path-limited rule of the vendored set, on a matching and another path.
 func TestPrivguardGitleaksRulePaths(t *testing.T) {
+	t.Parallel()
 	samples := map[string]struct{ line, match, other string }{
 		"freemius-secret-key":    {j(`"secret`, `_key" => "sk`, `_fake0Fake1Fake2Fake3Fake4Fake"`), "inc/a.php", "inc/a.ts"},
 		"hashicorp-tf-password":  {tfPasswordLine(), "infra/a.HCL", "infra/a.tf.ts"},
@@ -73,6 +75,7 @@ func TestPrivguardGitleaksRulePaths(t *testing.T) {
 
 // Path allowlists stay off, so no file escapes the content rules.
 func TestPrivguardGitleaksPathAllowlistsStayOff(t *testing.T) {
+	t.Parallel()
 	line := j("t = \"", "gh", "p_R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a\"")
 	for _, name := range []string{"resources/js/bootstrap.js", "env/lib/config.ts", "package-lock.json", "go.mod", "vendor/modules.txt"} {
 		if got := mustScanner(t, Config{}).Scan(name, []byte(line)); !has(got, "github-pat") {
@@ -83,6 +86,7 @@ func TestPrivguardGitleaksPathAllowlistsStayOff(t *testing.T) {
 
 // The tree baseline reads file content too.
 func TestScanTreeAppliesGitleaksRulePath(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.ts": tfPasswordLine() + "\n", "a.tf": tfPasswordLine() + "\n"})
 	hits, err := ScanTreeHits(context.Background(), r.dir, "HEAD", nil)
 	if err != nil {
@@ -99,6 +103,7 @@ func TestScanTreeAppliesGitleaksRulePath(t *testing.T) {
 
 // A browser's four-part version is not an address; real addresses are.
 func TestPushGatePassesBrowserVersionNotAddresses(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.ts": "x\n"})
 	r.commit("ua "+chromeAgent(), noreplyAddr, map[string]string{"a.ts": "const ua = '" + chromeAgent() + "'\n"})
 	if err := r.check(""); err != nil {
@@ -123,6 +128,7 @@ func TestPushGatePassesBrowserVersionNotAddresses(t *testing.T) {
 }
 
 func TestPrivguardRedactStillCoversBrowserVersion(t *testing.T) {
+	t.Parallel()
 	got := mustScanner(t, Config{}).Redact("Chrome/" + j("138.0.", "0.0") + " x")
 	if got != "Chrome/[redacted:ipv4] x" {
 		t.Fatalf("redacted = %q", got)

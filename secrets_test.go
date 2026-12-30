@@ -25,6 +25,7 @@ func fakeCreds() map[string]string {
 // P1 findings in a file and are masked in redacted text; the kind is the
 // rule id and the redacted text no longer holds the value.
 func TestPrivguardKnownFormatsBlockedAndRedacted(t *testing.T) {
+	t.Parallel()
 	for kind, secret := range fakeCreds() {
 		line := "value " + secret + "\n"
 		got := Scan("notes.md", []byte(line))
@@ -55,6 +56,7 @@ func TestPrivguardKnownFormatsBlockedAndRedacted(t *testing.T) {
 // What is not a credential is neither flagged nor masked. Long
 // identifiers and hashes carried the old shape rules' false positives.
 func TestPrivguardNotSecretsLeftAlone(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{
 		"TestWidgetSorterKeepsOrderForBatch12Size40",
 		"func TestWidgetSorterBatch12Size40Size80Size160(t *testing.T) {",
@@ -88,6 +90,7 @@ func mustScanner(t *testing.T, cfg Config) *Scanner {
 // always blocks, and is masked, whatever its shape. It reaches the scanner
 // through Config, never through a package-level registry.
 func TestPrivguardOwnSecretExactMatch(t *testing.T) {
+	t.Parallel()
 	own := j("plain-", "fake-own-", "secret-value-1")
 	sc := mustScanner(t, Config{OwnSecrets: []string{own, "short"}})
 	text := "line one\nthe value " + own + " in the middle\nword short stays\n"
@@ -114,6 +117,7 @@ func TestPrivguardOwnSecretExactMatch(t *testing.T) {
 // configured own secret is refused with a finding that names file and line
 // but not the value.
 func TestPrivguardOwnSecretBlocksPush(t *testing.T) {
+	t.Parallel()
 	own := j("opaque", "-fake-", "credential", "-4821")
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("work", noreplyAddr, map[string]string{"a.txt": "keep\nexport X=" + own + "\n"})
@@ -129,6 +133,7 @@ func TestPrivguardOwnSecretBlocksPush(t *testing.T) {
 // advisory: it is reported, never blocks, is not redacted. Without context a
 // random string yields nothing at all.
 func TestPrivguardGenericKeyAdvisoryOnly(t *testing.T) {
+	t.Parallel()
 	random := j("xK9mP2vQ7rT4wY8z", "A3bC6dE1fG5hJ0nL", "2sU9tV4wX7yZ")
 	line := `api_key = "` + random + `"`
 	if got := Scan("cfg.yaml", []byte(line)); len(got) != 0 {

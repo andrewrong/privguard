@@ -8,6 +8,7 @@ import (
 )
 
 func TestLineRedactorReplacesWholeLines(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "terms.txt")
 	if err := os.WriteFile(path, []byte("# comment\n\nAlpha Gateway\nzeta-ticker\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -34,6 +35,7 @@ func TestLineRedactorReplacesWholeLines(t *testing.T) {
 }
 
 func TestLoadTermsMissingFileIsEmpty(t *testing.T) {
+	t.Parallel()
 	terms, err := LoadTerms(filepath.Join(t.TempDir(), "absent.txt"))
 	if err != nil || terms != nil {
 		t.Fatalf("LoadTerms(absent) = %v, %v; want nil, nil", terms, err)

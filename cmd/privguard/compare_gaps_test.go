@@ -43,6 +43,7 @@ func keyedHome(t *testing.T, key string, values ...string) string {
 
 // covers: A1
 func TestCompareVaultContents(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	first, second := "90000"+"00001", "90000"+"00002"
 	old := keyedHome(t, "", first, second)
@@ -74,6 +75,7 @@ func TestCompareVaultContents(t *testing.T) {
 
 // covers: A2
 func TestCompareTermsUseMatchingRules(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	written := "zq" + "ink"
 	old := newHome(t, "version = 1\n", word+"\n"+written+"\n")
@@ -87,6 +89,7 @@ func TestCompareTermsUseMatchingRules(t *testing.T) {
 
 // covers: A3
 func TestCompareUnusedAllowReason(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	files := t.TempDir()
 	write(t, files, "one.yaml", reasons)
@@ -106,6 +109,7 @@ func TestCompareUnusedAllowReason(t *testing.T) {
 
 // covers: A4
 func TestCompareReviewTurnedOff(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	const command = "[review]\ncommand = [\"ask-model\"]\n"
 	home := func(visibility, review string, more string) string {
@@ -136,6 +140,7 @@ func TestCompareReviewTurnedOff(t *testing.T) {
 
 // covers: A5
 func TestCompareRefusesBadAllowFile(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	private := newHome(t, registered(repo, "private", ""), word+"\n")
 	files := t.TempDir()

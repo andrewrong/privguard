@@ -39,6 +39,7 @@ func manifestOf(t *testing.T, dir, name string) map[string]any {
 
 // covers: A1
 func TestFakeOutWritesManifest(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	doc := `{"status":"open","who":"Zorptown","rows":[{"currency":"Quux","n":81234.5}]}`
 	write(t, dir, "zq-input.json", doc)
@@ -77,6 +78,7 @@ func TestFakeOutWritesManifest(t *testing.T) {
 
 // covers: A6
 func TestManifestHidesDataLikeKeys(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	digits, address := "order 81234567", "10."+"1.2.3"
 	doc := `{"status":"open","who":"Zorptown","` + digits + `":1,"` + address + `":2,"at Zorptown":3}`
@@ -97,6 +99,7 @@ func TestManifestHidesDataLikeKeys(t *testing.T) {
 
 // A valid manifest lets nothing pass: the rules judge the data as any file.
 func TestManifestIsNoPass(t *testing.T) {
+	t.Parallel()
 	repo, home := newRepo(t), newHome(t, "version = 1\n", word+"\n")
 	doc := `{"contact":"` + email + `","n":1}`
 	fakeOut(t, repo, doc, "a.fake.json", "--keep", "contact").want(t, "out", 0)
@@ -125,6 +128,7 @@ func snapshot(t *testing.T, dir string) map[string]string {
 
 // covers: A3
 func TestFakeOutWritesNothingOnRefusal(t *testing.T) {
+	t.Parallel()
 	const doc = `{"who":"Zorptown","note":"x"}`
 	leak := `{"who":"Zorptown","note":"visit Zorptown"}`
 	// pair writes a matching data file and manifest.

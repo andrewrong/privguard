@@ -33,6 +33,7 @@ func gateWith(t *testing.T, r *gateRepo, list ...ApprovedImage) error {
 // the approved path passes the push gate, and so does a screenshot name; with
 // an empty list it is refused as before.
 func TestPrivguardApprovedImagePasses(t *testing.T) {
+	t.Parallel()
 	body := bigImage("v1")
 	r := newGateRepo(t, map[string]string{"a.txt": "a\n"})
 	r.commit("work", noreplyAddr, map[string]string{diagram: body, "docs/screenshot.gif": "GIF89a\x00"})
@@ -51,6 +52,7 @@ func TestPrivguardApprovedImagePasses(t *testing.T) {
 // approved path, the approved content at another path, and another project's
 // list are all refused.
 func TestPrivguardApprovedImageExactOnly(t *testing.T) {
+	t.Parallel()
 	v1, v2 := bigImage("v1"), bigImage("v2")
 	entry := ApprovedImage{diagram, digest(v1)}
 	for name, c := range map[string]struct {
@@ -74,6 +76,7 @@ func TestPrivguardApprovedImageExactOnly(t *testing.T) {
 // another forbidden type, audio, a file over the file limit, or the text scan
 // of an SVG.
 func TestPrivguardApprovedImageImagesOnly(t *testing.T) {
+	t.Parallel()
 	pem := "not a real key\n"
 	song := "ID3" + strings.Repeat("\x00", 600<<10)
 	huge := bigImage(strings.Repeat("\x00", 1<<20))
@@ -100,6 +103,7 @@ func TestPrivguardApprovedImageImagesOnly(t *testing.T) {
 // states its path and SHA-256 and that the owner can approve it, once per
 // version, and redaction of the report keeps the hash.
 func TestPrivguardImageRefusalNamesHash(t *testing.T) {
+	t.Parallel()
 	body := bigImage("v1")
 	r := newGateRepo(t, map[string]string{"a.txt": "a\n"})
 	r.commit("work", noreplyAddr, map[string]string{diagram: body})
@@ -117,6 +121,7 @@ func TestPrivguardImageRefusalNamesHash(t *testing.T) {
 // test:privguard-scan-publication-approved-image: the history scan of
 // `privguard scan` honours the same list.
 func TestPrivguardScanPublicationApprovedImage(t *testing.T) {
+	t.Parallel()
 	body := bigImage("v1")
 	r := newGateRepo(t, map[string]string{diagram: body})
 	hits, err := ScanPublication(context.Background(), r.dir, nil, ApprovedImage{diagram, digest(body)})

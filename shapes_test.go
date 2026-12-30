@@ -52,6 +52,7 @@ func cidrLines() []string {
 }
 
 func TestPrivguardZeroBoundIsNotChatId(t *testing.T) {
+	t.Parallel()
 	assertClean(t, zeroBoundLines()...)
 	assertHit(t, "chat-id",
 		"chat "+chatNum("1234567890"),
@@ -62,6 +63,7 @@ func TestPrivguardZeroBoundIsNotChatId(t *testing.T) {
 }
 
 func TestPrivguardBarePathPrefixIsNotAHit(t *testing.T) {
+	t.Parallel()
 	assertClean(t, barePrefixLines()...)
 	users, volumes := j("/Us", "ers/"), j("/Vol", "umes/")
 	home, tmp := j("/ho", "me/"), j("/priv", "ate/tmp")
@@ -88,6 +90,7 @@ func TestPrivguardBarePathPrefixIsNotAHit(t *testing.T) {
 }
 
 func TestPrivguardConcatenatedUrlCredentials(t *testing.T) {
+	t.Parallel()
 	assertClean(t, concatURLLines()...)
 	pw, real := j("s3cr3t", "value"), j("host.zqcorp.", "zz")
 	scheme := j("https", "://bot:")
@@ -107,6 +110,7 @@ func TestPrivguardConcatenatedUrlCredentials(t *testing.T) {
 }
 
 func TestPrivguardCidrNetworkIsNotAHit(t *testing.T) {
+	t.Parallel()
 	assertClean(t, cidrLines()...)
 	assertHit(t, "ipv4",
 		"addr "+ip()+"/24",                      // a host address
@@ -124,6 +128,7 @@ func TestPrivguardCidrNetworkIsNotAHit(t *testing.T) {
 }
 
 func TestPushGatePassesBoundsPrefixesAndRanges(t *testing.T) {
+	t.Parallel()
 	join := func(ls []string) string { return strings.Join(ls, "\n") + "\n" }
 	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
 	r.commit("fixtures", noreplyAddr, map[string]string{

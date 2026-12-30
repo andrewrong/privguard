@@ -19,6 +19,7 @@ func writeFile(t *testing.T, path, body string) {
 }
 
 func TestEnsureTermsFileCreatesOnceAndNeverOverwrites(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "config", "projects", "demo.terms.txt")
 	created, err := EnsureTermsFile(p, ProjectTermsTemplate)
 	if err != nil || !created {
@@ -42,6 +43,7 @@ func TestEnsureTermsFileCreatesOnceAndNeverOverwrites(t *testing.T) {
 // A comment-only file the owner wrote by hand is as unconfirmed as the
 // template: the state is decided by content, not by comparison.
 func TestStateOfTermsByContent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, c := range []struct {
 		body string
@@ -65,6 +67,7 @@ func TestStateOfTermsByContent(t *testing.T) {
 // The global list is always in force: a project list that is missing or only
 // comments leaves the global terms blocking; a project list adds to it.
 func TestPushGateGlobalTermsAlwaysApplyProjectTermsAdd(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"a.txt": "base\n"})
 	r.commit("change", noreplyAddr, map[string]string{"a.txt": "base\nvalue " + termA() + "\n"})
 	dir := t.TempDir()
@@ -105,6 +108,7 @@ func TestPushGateGlobalTermsAlwaysApplyProjectTermsAdd(t *testing.T) {
 }
 
 func TestScanTreeBaselineGroupsByKindAndFindsTerms(t *testing.T) {
+	t.Parallel()
 	path := homePath() // a report-only P2 hit in a lock-like file
 	r := newGateRepo(t, map[string]string{
 		"go.sum":    "mod " + path + "\nmod2 " + path + "\n",
@@ -149,6 +153,7 @@ func TestScanTreeBaselineGroupsByKindAndFindsTerms(t *testing.T) {
 }
 
 func TestSecretScanWorkflows(t *testing.T) {
+	t.Parallel()
 	good := "name: s\non:\n  pull_request:\njobs:\n  j:\n    steps:\n      - uses: gitleaks/gitleaks-action@v2\n"
 	flow := "on: [push]\njobs:\n  j:\n    steps:\n      - run: trufflehog filesystem .\n"
 	list := "on:\n  - pull_request\njobs:\n  j:\n    steps:\n      - run: gitleaks detect\n"

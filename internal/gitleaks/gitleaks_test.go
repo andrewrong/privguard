@@ -17,6 +17,7 @@ func load(t *testing.T) *Set {
 // The embedded rule set loads, every rule compiles, and only the generic rule
 // is left out of the blocking ones.
 func TestPrivguardEmbeddedRulesLoad(t *testing.T) {
+	t.Parallel()
 	s := load(t)
 	for _, r := range append([]*glRule{s.generic}, s.blocking...) {
 		if err := r.compile(); err != nil {
@@ -35,6 +36,7 @@ func TestPrivguardEmbeddedRulesLoad(t *testing.T) {
 // handed to it: its empty regexp would otherwise run on every line of every
 // file.
 func TestPrivguardPathOnlyRuleSkipsLines(t *testing.T) {
+	t.Parallel()
 	n := 0
 	for _, r := range load(t).blocking {
 		if r.raw.Regex != "" {

@@ -9,6 +9,7 @@ import (
 
 // covers: A4
 func TestGitleaksRulesArePinned(t *testing.T) {
+	t.Parallel()
 	raw, err := fs.ReadFile(Files(), "gitleaks.yaml")
 	if err != nil {
 		t.Fatal(err)

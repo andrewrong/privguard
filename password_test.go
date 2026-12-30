@@ -88,6 +88,7 @@ func referenceLines() []string {
 // A password written into code is refused at the push gate, whatever
 // the file's name, and the report never carries the value.
 func TestPushGateRefusesPasswordLiteral(t *testing.T) {
+	t.Parallel()
 	lines := hardcodedLines()
 	for _, name := range []string{"a.go", "a_test.go", "docs/a.md", "infra/prod.tfvars", "infra/main.tf.tmpl", "infra/main.tf"} {
 		r := newGateRepo(t, map[string]string{name: "x\n"})
@@ -110,6 +111,7 @@ func TestPushGateRefusesPasswordLiteral(t *testing.T) {
 }
 
 func TestPushGatePassesPasswordReferences(t *testing.T) {
+	t.Parallel()
 	for _, l := range referenceLines() {
 		if got := mustScanner(t, Config{}).Scan("a.go", []byte(l)); has(got, pwKind) {
 			t.Errorf("%q refused", l)
@@ -123,6 +125,7 @@ func TestPushGatePassesPasswordReferences(t *testing.T) {
 }
 
 func TestPushGatePasswordLiteralAllowMarker(t *testing.T) {
+	t.Parallel()
 	line := assign("password", " = ", `"`, pwValue())
 	r := newGateRepo(t, map[string]string{".privguard/allow.yaml": "reasons:\n  - id: fixture\n    why: a test value\n", "a.go": "x\n"})
 	r.commit("marked", noreplyAddr, map[string]string{"a.go": line + " // gitleaks:allow\n" + line + " // " + j("privguard:", "allow fixture") + "\n"})
@@ -143,6 +146,7 @@ func TestPushGatePasswordLiteralAllowMarker(t *testing.T) {
 
 // A marker exempts the rules that honour it, not what overlaps them.
 func TestPrivguardPasswordMarkerExemptsNoOverlap(t *testing.T) {
+	t.Parallel()
 	sc := mustScanner(t, Config{OwnSecrets: []string{pwValue()}, AllowReasons: []string{"fixture"}})
 	marks := []string{" // gitleaks:allow", " // " + j("privguard:", "allow fixture")}
 	for _, mark := range marks {
@@ -157,6 +161,7 @@ func TestPrivguardPasswordMarkerExemptsNoOverlap(t *testing.T) {
 }
 
 func TestScanTreeRefusesPasswordLiteral(t *testing.T) {
+	t.Parallel()
 	r := newGateRepo(t, map[string]string{"prod.tfvars": assign("db_password", " = ", `"`, pwValue()) + "\n"})
 	hits, err := ScanTreeHits(context.Background(), r.dir, "HEAD", nil)
 	if err != nil {
@@ -170,6 +175,7 @@ func TestScanTreeRefusesPasswordLiteral(t *testing.T) {
 // Redaction masks the value only, also for owner text (secrets only); the
 // generic random-string rule stays advisory.
 func TestPrivguardRedactCoversPasswordLiteral(t *testing.T) {
+	t.Parallel()
 	line := assign("password", " = ", `"`, pwValue())
 	want := assign("password", " = ", `"`, "[redacted:"+pwKind+"]")
 	for _, sc := range []*Scanner{mustScanner(t, Config{}), mustScanner(t, Config{SecretsOnly: true})} {
