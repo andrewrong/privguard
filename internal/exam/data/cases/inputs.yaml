@@ -1,0 +1,120 @@
+# Every input a push and a scan read, a few hits each. A case compares the whole
+# list of hits, so one repository asks many questions.
+- id: inputs-hit-push
+  op: push
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  ref: ["refs/heads/zq", "alias"]
+  base:
+    - files:
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up"]
+  commits:
+    - author: ["zq", "alias"]
+      committer: ["zq", "alias"]
+      message: ["notes by zq", "alias"]
+      files:
+        - path: a.txt
+          lines:
+            - ["by zq", "alias"]
+            - ["account 7310", "482915"]
+            - ["qa", "@", "zqmail.zz privguard", ":allow sample"]
+            - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+            - ["api_", "key = ", "Zq8vN2", "mK5xR9", "tB3wL7"]
+  tags:
+    - {name: v1, message: ["tagged for zq", "alias"]}
+  want:
+    - {rule: P2, kind: ref-owner-literal, file: "ref refs/heads/[redacted:owner-literal]"}
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 1}
+    - {rule: P2, kind: real-data, file: a.txt, line: 2}
+    - {rule: P2, kind: email, file: a.txt, line: 3}
+    - {rule: P1, kind: github-pat, file: a.txt, line: 4}
+    - {rule: P1, kind: generic-secret, file: a.txt, line: 5, warn: true}
+    - {rule: P4, kind: name-owner-literal, file: commit, line: 1, count: 2}
+    - {rule: P2, kind: owner-literal, file: commit message, line: 1}
+    - {rule: P2, kind: owner-literal, file: "tag:v1 message", line: 1}
+# A scan reads the tree at HEAD and the history: a line of HEAD counts twice.
+- id: inputs-hit-scan
+  op: scan
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  commits:
+    - author: ["zq", "alias"]
+      committer: ["zq", "alias"]
+      email: ["qa", "@", "zqmail.zz"]
+      committer_email: ["bot", "@", "zqmail.zz"]
+      message: ["notes by zq", "alias"]
+      files:
+        - path: a.txt
+          lines:
+            - ["by zq", "alias"]
+            - ["account 7310", "482915"]
+            - ["qa", "@", "zqmail.zz privguard", ":allow sample"]
+            - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+            - ["api_", "key = ", "Zq8vN2", "mK5xR9", "tB3wL7"]
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up"]
+  tags:
+    - {name: v1, email: ["qa", "@", "zqmail.zz"], message: ["tagged for zq", "alias"]}
+  want:
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 1, count: 2}
+    - {rule: P2, kind: real-data, file: a.txt, line: 2, count: 2}
+    - {rule: P2, kind: email, file: a.txt, line: 3, count: 2}
+    - {rule: P1, kind: github-pat, file: a.txt, line: 4, count: 2}
+    - {rule: P4, kind: author-email, file: commit}
+    - {rule: P4, kind: committer-email, file: commit}
+    - {rule: P4, kind: name-owner-literal, file: commit, line: 1, count: 2}
+    - {rule: P2, kind: owner-literal, file: commit message, line: 1}
+    - {rule: P4, kind: tagger-email, file: "tag:v1"}
+    - {rule: P2, kind: owner-literal, file: "tag:v1 message", line: 1}
+# The gitleaks marker exempts nothing where the repository is public.
+- id: github-pat-hit-gitleaks-marker-in-public
+  op: text
+  lines: [["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]]
+  want:
+    - {rule: P1, kind: github-pat, file: stdin, line: 1}
+# Addresses that only look like one that is let through: a name or a domain
+# that holds noreply or bot, and a reserved name that is not at the end.
+- id: email-hit-lookalikes
+  op: text
+  lines:
+    - ["qa-noreply", "@", "zqmail.zz"]
+    - ["noreply-qa", "@", "zqmail.zz"]
+    - ["no-reply-qa", "@", "zqmail.zz"]
+    - ["qadonotreply", "@", "zqmail.zz"]
+    - ["bot", "@", "zqmail.zz"]
+    - ["zq-bot", "@", "zqmail.zz"]
+    - ["qa", "@", "noreply-mail.zz"]
+    - ["qa", "@", "mailnoreply.zz"]
+    - ["qa", "@", "no-reply.zqmail.zz"]
+    - ["qa", "@", "donotreply.zqmail.zz"]
+    - ["qa", "@", "bot.zqmail.zz"]
+    - ["qa", "@", "zqbot.zz"]
+    - ["qa", "@", "example.com.zz"]
+    - ["qa", "@", "zqmail.test.zz"]
+    - ["qa", "@", "localhost.zz"]
+    - ["qa", "@", "invalid.zz"]
+  want:
+    - {rule: P2, kind: email, file: stdin, line: 1}
+    - {rule: P2, kind: email, file: stdin, line: 2}
+    - {rule: P2, kind: email, file: stdin, line: 3}
+    - {rule: P2, kind: email, file: stdin, line: 4}
+    - {rule: P2, kind: email, file: stdin, line: 5}
+    - {rule: P2, kind: email, file: stdin, line: 6}
+    - {rule: P2, kind: email, file: stdin, line: 7}
+    - {rule: P2, kind: email, file: stdin, line: 8}
+    - {rule: P2, kind: email, file: stdin, line: 9}
+    - {rule: P2, kind: email, file: stdin, line: 10}
+    - {rule: P2, kind: email, file: stdin, line: 11}
+    - {rule: P2, kind: email, file: stdin, line: 12}
+    - {rule: P2, kind: email, file: stdin, line: 13}
+    - {rule: P2, kind: email, file: stdin, line: 14}
+    - {rule: P2, kind: email, file: stdin, line: 15}
+    - {rule: P2, kind: email, file: stdin, line: 16}
+# A whole key on one line, which the gitleaks rule of the same name hits too.
+- id: private-key-hit-gitleaks
+  op: text
+  lines:
+    - ["-----BEG", "IN PRIV", "ATE KEY-----", "Zm9yIHRoZSBleGFtIG9ubHksIG5vdCBhIGtleSBhdCBhbGwg", "bWFkZSB1cCBieSBoYW5kIDAwMDAwMDAwMDAwMDAw", "-----END PRIV", "ATE KEY-----"]
+  want:
+    - {rule: P1, kind: private-key, file: stdin, line: 1}

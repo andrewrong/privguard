@@ -63,47 +63,17 @@ func (f File) content() []byte {
 	return []byte(b.String())
 }
 
-// build makes the repository of the case in dir. The base commits are what a
-// remote "origin" has; without one the remote is empty.
-func (c Case) build(ctx context.Context, dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+// write puts the file into the repository in dir.
+func (f File) write(dir string) error {
+	rel := filepath.FromSlash(string(f.Path))
+	if !filepath.IsLocal(rel) {
+		return errors.New("a file of an exam leaves its repository")
+	}
+	name := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return err
 	}
-	// An empty template: no hook or exclude list comes with the repository.
-	if _, err := git(ctx, dir, nil, "init", "-q", "--template=", "-b", "main"); err != nil {
-		return err
-	}
-	for i, commit := range append(append([]Commit(nil), c.Base...), c.Commits...) {
-		for _, f := range commit.Files {
-			name := filepath.Join(dir, filepath.FromSlash(string(f.Path)))
-			if !filepath.IsLocal(filepath.FromSlash(string(f.Path))) {
-				return errors.New("a file of an exam leaves its repository")
-			}
-			if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-				return err
-			}
-			if err := os.WriteFile(name, f.content(), 0o600); err != nil {
-				return err
-			}
-		}
-		if _, err := git(ctx, dir, nil, "add", "-A", "-f"); err != nil {
-			return err
-		}
-		if _, err := git(ctx, dir, identity(commit), "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", or(commit.Message, "exam")); err != nil {
-			return err
-		}
-		if i == len(c.Base)-1 {
-			if _, err := git(ctx, dir, nil, "update-ref", "refs/remotes/origin/main", "HEAD"); err != nil {
-				return err
-			}
-		}
-	}
-	for _, t := range c.Tags {
-		if _, err := git(ctx, dir, identity(Commit{CommitterEmail: t.Email}), "tag", "--no-sign", "-a", "-m", or(t.Message, "exam"), t.Name); err != nil {
-			return err
-		}
-	}
-	return nil
+	return os.WriteFile(name, f.content(), 0o600)
 }
 
 // approved approves, under each path the case names, the content of every file
@@ -121,8 +91,8 @@ func (c Case) approved() []privguard.ApprovedImage {
 	return out
 }
 
-func (c Case) scan(ctx context.Context, dir string, known privguard.ValueFinder) ([]Hit, error) {
-	if err := c.build(ctx, dir); err != nil {
+func (c Case) scan(ctx context.Context, repos *templates, dir string, known privguard.ValueFinder) ([]Hit, error) {
+	if _, err := repos.build(ctx, c, dir); err != nil {
 		return nil, err
 	}
 	check := privguard.PublicationCheck{Terms: texts(c.Words), Approved: c.approved(), Vault: known}
@@ -136,13 +106,13 @@ func (c Case) scan(ctx context.Context, dir string, known privguard.ValueFinder)
 }
 
 // push checks the repository as "privguard check-push" does.
-func (c Case) push(ctx context.Context, dir string, known privguard.ValueFinder) ([]Hit, error) {
-	if err := c.build(ctx, dir); err != nil {
-		return nil, err
-	}
-	head, err := git(ctx, dir, nil, "rev-parse", "HEAD")
+func (c Case) push(ctx context.Context, repos *templates, dir string, known privguard.ValueFinder) ([]Hit, error) {
+	head, err := repos.build(ctx, c, dir)
 	if err != nil {
 		return nil, err
+	}
+	if head == "" {
+		return nil, errors.New("a push needs a commit")
 	}
 	zero := strings.Repeat("0", len(head))
 	refs := []privguard.PushRef{{LocalRef: "refs/heads/main", LocalID: head, RemoteRef: or(c.Ref, "refs/heads/main"), RemoteID: zero}}

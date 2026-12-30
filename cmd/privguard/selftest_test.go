@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strconv"
 	"testing"
+
+	"github.com/andrewrong/privguard/internal/exam"
 )
 
 // gitleaksRules is the number of rules in the vendored rule file.
@@ -13,7 +15,7 @@ var selftestSummary = regexp.MustCompile(`selftest: (\d+) exams passed; gitleaks
 
 // covers: A1
 func TestSelftestPasses(t *testing.T) {
-	r := invoke(t, t.TempDir(), "", nil, "selftest")
+	r := wholeSelftest(t)
 	r.want(t, "selftest", 0)
 	m := selftestSummary.FindStringSubmatch(r.out)
 	if m == nil {
@@ -22,7 +24,11 @@ func TestSelftestPasses(t *testing.T) {
 	exams, _ := strconv.Atoi(m[1])
 	with, _ := strconv.Atoi(m[2])
 	without, _ := strconv.Atoi(m[3])
-	if exams == 0 || with < 9 || with+without != gitleaksRules {
+	set, err := exam.Load(exam.Files())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exams != len(set.Cases) || with < 9 || with+without != gitleaksRules {
 		t.Errorf("summary %q: want exams, at least 9 rules with a sample and %d rules in all", m[0], gitleaksRules)
 	}
 }

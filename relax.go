@@ -2,7 +2,10 @@ package privguard
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/reserved"
 )
 
 // Values and files that cannot identify anyone or leak anything. The same rules
@@ -39,20 +42,16 @@ func reservedHost(host string) bool {
 		}
 		return false
 	}
-	if h == "host.docker.internal" {
+	if slices.Contains(reserved.Hosts(), h) {
 		return true
 	}
 	labels := strings.Split(h, ".")
-	switch labels[len(labels)-1] {
-	case "localhost", "example", "test", "invalid":
+	if slices.Contains(reserved.Suffixes(), labels[len(labels)-1]) {
 		return true
 	}
-	for _, d := range []string{"example.com", "example.net", "example.org"} {
-		if h == d || strings.HasSuffix(h, "."+d) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(reserved.Domains(), func(d string) bool {
+		return h == d || strings.HasSuffix(h, "."+d)
+	})
 }
 
 // notReservedHostPort is the host-port filter: "name:port" is dropped when the

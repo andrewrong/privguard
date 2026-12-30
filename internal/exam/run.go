@@ -40,8 +40,13 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 		return report, fmt.Errorf("the temporary directory cannot be written: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(root) }()
+	repos := newTemplates(root)
 	for i, c := range s.Cases {
-		got, err := c.hits(ctx, filepath.Join(root, fmt.Sprint(i)))
+		got, err := c.hits(ctx, repos, filepath.Join(root, fmt.Sprint(i)))
+		// A text case starts no command that the interrupt would end.
+		if ctx.Err() != nil {
+			return report, errors.New("interrupted")
+		}
 		if err != nil {
 			return report, fmt.Errorf("exam %s: %s", c.ID, privguard.Redact(err.Error()))
 		}
@@ -52,7 +57,8 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 		return report, err
 	}
 	report.Problems = append(report.Problems, s.Pin.differences(gl.AllIDs())...)
-	sampled := s.sampled()
+	report.Problems = append(report.Problems, s.Reserved.differences()...)
+	sampled := s.sampled(gl)
 	for _, id := range gl.AllIDs() {
 		if sampled[id] {
 			report.Sampled = append(report.Sampled, id)
@@ -65,23 +71,48 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
-// sampled are the gitleaks rules some case must be hit by. The advisory rule
-// reports under a kind of its own.
-func (s Set) sampled() map[string]bool {
+// sampled are the gitleaks rules some case must be hit by. The kind of a hit
+// is not enough: a rule of the program has the name of a gitleaks rule too, so
+// the gitleaks rule itself has to match a line of the case.
+func (s Set) sampled(gl *gitleaks.Set) map[string]bool {
 	out := map[string]bool{}
 	for _, c := range s.Cases {
+		wanted := map[string]bool{}
 		for _, h := range c.Want {
-			out[h.Kind] = true
-			if h.Kind == "generic-secret" {
-				out["generic-api-key"] = true
+			wanted[h.Kind] = true
+		}
+		for path, lines := range c.inputs() {
+			for _, line := range lines {
+				for _, m := range gl.Blocking(path, line) {
+					out[m.ID] = out[m.ID] || wanted[m.ID]
+				}
+				// The advisory rule reports under a kind of its own.
+				if wanted["generic-secret"] && gl.Generic(line) {
+					out["generic-api-key"] = true
+				}
 			}
 		}
 	}
 	return out
 }
 
+// inputs are the lines of the case by the file they are in; "" is no file.
+func (c Case) inputs() map[string][]string {
+	out := map[string][]string{"": texts(c.Lines)}
+	for _, commit := range slices.Concat(c.Base, c.Commits) {
+		out[""] = append(out[""], strings.Split(string(commit.Message), "\n")...)
+		for _, f := range commit.Files {
+			out[string(f.Path)] = append(out[string(f.Path)], texts(f.Lines)...)
+		}
+	}
+	for _, t := range c.Tags {
+		out[""] = append(out[""], strings.Split(string(t.Message), "\n")...)
+	}
+	return out
+}
+
 // hits takes one case in the directory dir, which it may create.
-func (c Case) hits(ctx context.Context, dir string) ([]Hit, error) {
+func (c Case) hits(ctx context.Context, repos *templates, dir string) ([]Hit, error) {
 	var known privguard.ValueFinder
 	if len(c.Vault) > 0 {
 		v, err := c.loadVault(dir + "-home")
@@ -94,9 +125,9 @@ func (c Case) hits(ctx context.Context, dir string) ([]Hit, error) {
 	case opText:
 		return c.text(known)
 	case opScan:
-		return c.scan(ctx, dir, known)
+		return c.scan(ctx, repos, dir, known)
 	}
-	return c.push(ctx, dir, known)
+	return c.push(ctx, repos, dir, known)
 }
 
 // loadVault stores the values of the case in a config directory of its own and

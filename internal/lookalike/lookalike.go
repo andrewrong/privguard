@@ -10,7 +10,10 @@ import (
 
 // scaledAssetRE is what follows "@" in a scaled or versioned file name
 // ("@2x.png", "@1.tf"): not a mail domain.
-var scaledAssetRE = regexp.MustCompile(`^[0-9]{1,2}x?\.(?:png|jpe?g|gif|webp|svg|tf)$`)
+var scaledAssetRE = regexp.MustCompile(`^[0-9]{1,2}x?\.(?:` + strings.Join(AssetExts(), "|") + `)$`)
+
+// AssetExts are the extensions ScaledAsset takes for those of a file.
+func AssetExts() []string { return []string{"png", "jpg", "jpeg", "gif", "webp", "svg", "tf"} }
 
 // ScaledAsset reports whether domain, what follows an "@", is the end of a
 // scaled or versioned file name.

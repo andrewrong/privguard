@@ -1,0 +1,21 @@
+# The lists that let an address through, as this exam was made for them: the
+# reserved names, and the extensions that make "logo@2x.png" a file name.
+suffixes:
+  - localhost
+  - example
+  - test
+  - invalid
+domains:
+  - example.com
+  - example.net
+  - example.org
+hosts:
+  - host.docker.internal
+asset_extensions:
+  - png
+  - jpg
+  - jpeg
+  - gif
+  - webp
+  - svg
+  - tf

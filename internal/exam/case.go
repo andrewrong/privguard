@@ -132,14 +132,19 @@ type Hit struct {
 
 // Set is a whole exam.
 type Set struct {
-	Cases []Case
-	Pin   Pin
+	Cases    []Case
+	Pin      Pin
+	Reserved Reserved
 }
 
-// Load reads the exam files of fsys: gitleaks.yaml and cases/*.yaml.
+// Load reads the exam files of fsys: gitleaks.yaml, reserved.yaml and
+// cases/*.yaml.
 func Load(fsys fs.FS) (Set, error) {
 	var set Set
 	if err := decode(fsys, "gitleaks.yaml", &set.Pin); err != nil {
+		return set, err
+	}
+	if err := decode(fsys, "reserved.yaml", &set.Reserved); err != nil {
 		return set, err
 	}
 	names, err := fs.Glob(fsys, "cases/*.yaml")

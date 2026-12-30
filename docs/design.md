@@ -9,7 +9,8 @@ file written beside its output in `internal/manifest`; the fingerprints of real
 values are in `internal/vault`: `vault refresh` fills it and every check reads
 it. `internal/hooks` holds the scripts of `install` and recognises them for
 `doctor`. `internal/exam` holds the exam of
-`selftest`. `internal/review` lets a language model read committed
+`selftest`; the reserved names it pins and the root package lets through are in
+`internal/reserved`. `internal/review` lets a language model read committed
 text, for the command `review`.
 
 What of this stays the same in every 1.x, and what may change, is in
@@ -1172,17 +1173,36 @@ expected: rule, kind, file, line, how often, and whether it refuses or is only a
 reminder. The list is compared as a whole: one hit more or less fails. A case
 that expects none is one that must pass. A case goes through the text rules, the
 check of `scan` or that of `check-push`; a repository is made for it in the
-system's temporary directory and removed afterwards. No git configuration, hook
+system's temporary directory and removed afterwards, also when the run is
+interrupted (SIGINT or SIGTERM, exit 2). Cases that begin alike share what they
+begin with: it is made once and copied, so the whole exam starts git at most 600
+times. No git configuration, hook
 or template of the user applies, and no repository of the user is touched. The
 two reminders about test data (precise amounts, stale fake data) are no hits.
 
+The cases of `scan` and `check-push` put a hit into each input these read: file
+content (words list and fingerprint store included), commit messages, author and
+committer, tag messages and, for a push, ref names. A public repository has
+marked lines that must still hit, and a push has a hit that only reminds. A case
+gives a text the settings `check-text` gives; where one uses a setting that only
+the root package has (project patterns, own secrets, exemptions, markers), a
+comment on it says so.
+
+The exam asks the root package. How `cmd/privguard` reads a config and passes it
+on is no part of it: the ordinary tests hold that.
+
 Every kind the program's own rules report, those in names of files and refs and
 in commit identities included, has a case that must hit and one that must pass.
-Of the gitleaks rules only common formats have a sample. All 222 are pinned: the
+Of the gitleaks rules only common formats have a sample: a case the gitleaks
+rule itself matches, not merely one whose hit has the same kind as the rule. All
+222 are pinned: the
 exam holds the SHA-256 of the rule file and every id, and a rule that is missing,
 added or changed fails. So a rule without a sample is known not to have been
 removed or edited, not to hit. `pkcs12-file` has no expression and never hits;
-`generic-api-key` only advises (`generic-secret`). The summary says how many
+`generic-api-key` only advises (`generic-secret`). The lists that let an
+address through (reserved suffixes, domains and host names, and the extensions of
+a file name such as `logo@2x.png`) are pinned the same way, and addresses that
+only look like one of them or like a noreply address must hit. The summary says how many
 rules have a sample and how many have none; `--unsampled` lists the latter.
 
 Exit 0: every case is as expected. Exit 1: something differs; each difference is

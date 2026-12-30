@@ -17,11 +17,13 @@
   op: text
   lines: ["user@example.com and bot@users.noreply.example"]
 # A marker with a registered reason counts in a private repository only.
+# Asks the root package directly (reasons, private): check-text gives no such setting.
 - id: email-pass-marker
   op: text
   private: true
   reasons: [sample]
   lines: [["qa", "@", "zqmail.zz privguard", ":allow sample"]]
+# Asks the root package directly (reasons): check-text gives no such setting.
 - id: email-hit-marker-in-public
   op: text
   reasons: [sample]
@@ -91,12 +93,14 @@
   op: text
   vault: [["7310", "4829", "15"]]
   lines: ["account 731048291"]
+# Asks the root package directly (patterns): check-text gives no such setting.
 - id: project-pattern-hit
   op: text
   patterns: ["ACC-[0-9]{6}"]
   lines: ["ticket ACC-000123"]
   want:
     - {rule: P2, kind: project-pattern, file: stdin, line: 1}
+# Asks the root package directly (patterns): check-text gives no such setting.
 - id: project-pattern-pass
   op: text
   patterns: ["ACC-[0-9]{6}"]

@@ -5,7 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"slices"
+	"syscall"
 
 	"github.com/andrewrong/privguard/internal/exam"
 )
@@ -24,6 +27,9 @@ func (a app) selftest(ctx context.Context, args []string) int {
 	if files == nil {
 		files = exam.Files()
 	}
+	// An interrupt ends the run, which then removes what it made.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	set, err := exam.Load(files)
 	var report exam.Report
 	if err == nil {

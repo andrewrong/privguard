@@ -11,7 +11,7 @@ import (
 
 // covers: A5
 func TestSelftestListsUnsampledRules(t *testing.T) {
-	r := invoke(t, t.TempDir(), "", nil, "selftest", "--unsampled")
+	r := wholeSelftest(t)
 	r.want(t, "selftest --unsampled", 0, "pkcs12-file (has no expression and never hits)")
 	m := selftestSummary.FindStringSubmatch(r.out)
 	if m == nil {
@@ -42,7 +42,10 @@ func TestSelftestListsUnsampledRules(t *testing.T) {
 			t.Errorf("%s is listed as without a sample", id)
 		}
 	}
-	if invoke(t, t.TempDir(), "", nil, "selftest").out != m[0]+"\n" {
+	files := examOf(t, smallCases)
+	listing := selftestOf(t.TempDir(), files, nil, "--unsampled")
+	summary := selftestSummary.FindString(listing.out)
+	if plain := selftestOf(t.TempDir(), files, nil); summary == "" || plain.out != summary+"\n" {
 		t.Error("without --unsampled more than the summary is printed, or another one")
 	}
 }
