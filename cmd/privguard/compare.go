@@ -25,6 +25,9 @@ type comparison struct {
 // compare judges repositories under an old and a new config and reports what
 // is refused less. It changes nothing.
 func (a app) compare(ctx context.Context, args []string) int {
+	// compare prints no name of a vault, and says a reminder once however many
+	// repositories and sides it is about.
+	a.unnamedVaults, a.stderr = true, &onceWriter{to: a.stderr, seen: map[string]bool{}}
 	flags := flag.NewFlagSet("compare", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	oldHome := flags.String("old-home", "", "config directory before the change")
@@ -33,13 +36,16 @@ func (a app) compare(ctx context.Context, args []string) int {
 	newAllow := flags.String("allow", "", "allow.yaml of the new side")
 	oldProgram := flags.String("old-program", "", "privguard before the upgrade")
 	err := flags.Parse(args)
+	given := map[string]bool{} // also with an empty value
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	if *home == "" {
 		*home = a.getenv(homeEnv)
 	}
-	oneRepo := flags.NArg() == 1 || *oldAllow == "" && *newAllow == ""
+	allows := given["old-allow"] || given["allow"]
+	oneRepo := flags.NArg() == 1 || !allows
 	// Either two config directories or two programs.
 	configs := *oldHome != "" && *oldProgram == ""
-	programs := *oldProgram != "" && *oldHome == "" && *oldAllow == "" && *newAllow == ""
+	programs := *oldProgram != "" && *oldHome == "" && !allows
 	if err != nil || flags.NArg() == 0 || !oneRepo || !configs && !programs {
 		fmt.Fprintln(a.stderr, usage)
 		return exitError
@@ -50,14 +56,18 @@ func (a app) compare(ctx context.Context, args []string) int {
 		return exitError
 	}
 	if programs {
+		if err := a.probeOldProgram(ctx, *oldProgram); err != nil {
+			fmt.Fprintf(a.stderr, "privguard compare: not checked: %v\n", err)
+			return exitError
+		}
 		return a.compareEach(flags.Args(), mask, "%d line(s) of scan are new", func(dir string) (judgement, error) {
 			return a.comparePrograms(ctx, *oldProgram, *home, dir)
 		})
 	}
-	old, err := a.side(*oldHome, "--old-allow", *oldAllow)
+	old, err := a.side(*oldHome, "--old-allow", *oldAllow, given["old-allow"])
 	var now comparison
 	if err == nil {
-		now, err = a.side(*home, "--allow", *newAllow)
+		now, err = a.side(*home, "--allow", *newAllow, given["allow"])
 	}
 	if err != nil {
 		fmt.Fprintf(a.stderr, "privguard compare: not checked: %v\n", err)
@@ -66,6 +76,20 @@ func (a app) compare(ctx context.Context, args []string) int {
 	return a.compareEach(flags.Args(), mask, "%d hit(s) are refused now that were not before", func(dir string) (judgement, error) {
 		return a.judgeBoth(ctx, old, now, dir)
 	})
+}
+
+// onceWriter drops a write that was made before.
+type onceWriter struct {
+	to   io.Writer
+	seen map[string]bool
+}
+
+func (w *onceWriter) Write(p []byte) (int, error) {
+	if w.seen[string(p)] {
+		return len(p), nil
+	}
+	w.seen[string(p)] = true
+	return w.to.Write(p)
 }
 
 // compareEach prints what judge says about each repository, and then, in the
@@ -101,17 +125,20 @@ func (a app) path(p string) string {
 }
 
 // side is the config directory home with the allow file of flag, if any.
-func (a app) side(home, flag, file string) (comparison, error) {
-	out := comparison{home: home, named: file != ""}
+func (a app) side(home, flag, file string, given bool) (comparison, error) {
+	out := comparison{home: home, named: given}
 	if !out.named {
 		return out, nil
+	}
+	if file == "" {
+		return out, fmt.Errorf("%s names no file", flag)
 	}
 	data, err := os.ReadFile(a.path(file))
 	if err != nil {
 		return out, fmt.Errorf("the file of %s cannot be read", flag)
 	}
-	if out.reasons, err = privguard.ParseAllowReasons(data); err != nil {
-		return out, fmt.Errorf("the file of %s is not an allow.yaml", flag)
+	if out.reasons, err = allowFile(data); err != nil {
+		return out, fmt.Errorf("the file of %s is not an allow.yaml with entries of id and why only", flag)
 	}
 	return out, nil
 }
@@ -140,7 +167,7 @@ func (a app) judgeBoth(ctx context.Context, old, now comparison, dir string) (ju
 		return out, err
 	}
 	var rules [2]ruleSettings
-	private := false
+	private, strictNow := false, true
 	for i, c := range []comparison{old, now} {
 		s, err := a.resolve(ctx, c.home, location{dir: dir})
 		if err != nil {
@@ -150,6 +177,7 @@ func (a app) judgeBoth(ctx context.Context, old, now comparison, dir string) (ju
 			return out, err
 		}
 		private = private || !s.strict() && !c.named
+		strictNow = s.strict() // the last one is that of the new side
 	}
 	for _, line := range loosened(rules[0], rules[1]) {
 		out.weaker = append(out.weaker, weakening{what: "loosened: " + line})
@@ -157,11 +185,18 @@ func (a app) judgeBoth(ctx context.Context, old, now comparison, dir string) (ju
 	if private && !tracked {
 		fmt.Fprintln(a.stderr, "privguard compare: no remote-tracking ref: no allow entry of .privguard/allow.yaml counts")
 	}
-	tallies := [2]*tally{&before, &after}
-	for i, c := range []comparison{old, now} {
-		if !c.named {
-			c.reasons = remote
+	sides := []comparison{old, now}
+	for i := range sides {
+		if !sides[i].named {
+			sides[i].reasons = remote
 		}
+	}
+	// An entry that no line uses yet would let one pass later.
+	if n := missing(sides[1].reasons, sides[0].reasons); n > 0 && !strictNow {
+		out.weaker = append(out.weaker, weakening{what: fmt.Sprintf("loosened: the allow entries have %d new reason(s)", n)})
+	}
+	tallies := [2]*tally{&before, &after}
+	for i, c := range sides {
 		if *tallies[i], err = a.judge(ctx, c, rules[i].settings, dir, at); err != nil {
 			return out, err
 		}

@@ -26,8 +26,8 @@ that are pushed to (see Visibility on GitHub).
 
 Besides these, in a repository that is a partial clone (made with `--filter`),
 git may on its own fetch missing content from the remote of that repository.
-`doctor` and `compare` between two config directories prevent such a fetch; the
-other commands do not.
+`doctor` and `compare` prevent such a fetch (`compare` of two programs checks
+first that no object is missing); the other commands do not.
 
 ## Commands
 
@@ -1239,32 +1239,53 @@ the commits that a remote-tracking ref reaches and the other commits of HEAD
 build on (of HEAD itself when a remote has it), put together. Without a
 remote-tracking ref there is none, which standard error says. `--old-allow` or
 `--allow` makes that side use the file alone, to try a new one before a push;
-with them exactly one directory is given. A file that is missing or no
-allow.yaml is exit 2.
+with them exactly one directory is given. Such a file is read more strictly than
+by `check-push`: an empty argument or file, no entry, a key other than
+`reasons`, `id` and `why`, a second document or an entry without `id` or `why`
+is exit 2, as is a file that is missing.
 
 Also reported, since content may come that they would let pass: a words list
-with fewer words (global and the repository's apart, only the number), a
-repository now private that was judged as public, a new entry of `types`, a new
-or changed `approved_image`, a `[[vault]]` less, and a repository no longer
-registered whose project words list is not loaded any more.
+with fewer words (global and the repository's apart, only the number; words are
+equal when they match the same text, so case does not count and a look-alike
+letter does), a repository now private that was judged as public, a new entry of
+`types`, a new or changed `approved_image`, a repository no longer registered
+whose project words list is not loaded any more, and:
 
-**Two programs** (`--old-program`). The old program is started without a shell as
-`scan --home <home> <dir>`, and the lines of findings it prints are looked for
-among those of this program's `scan`. Such a `scan` prints equal hits of a line
-once, so a smaller number of them does not show, and neither do allow entries or
-what only a push is checked for. In a partial clone `scan` may fetch.
+- a `[[vault]]` less; fingerprints that a `[[vault]]` of the same name lacks; or
+  another vault key, with which no old fingerprint matches (only numbers are
+  said);
+- for a repository that is private on the new side, allow entries that the old
+  side does not have, also when no line uses them (only the number);
+- review turned off: `review` of the `[[repo]]` was true and is not, or the
+  repository could be reviewed and now cannot; or the `command` of `[review]`
+  is gone.
+
+**Two programs** (`--old-program`). Both are started without a shell or run as
+`scan --home <home> <dir>`, and the lines of findings the old program prints are
+looked for among those of this program's `scan`. The old program first scans a
+repository made for this in a temporary directory, which holds an address that
+must be refused; one that does not exit 1 and report it is no usable privguard,
+exit 2. Before either program reads a repository, its objects are listed; when
+one is missing, as in a partial clone, that repository is exit 2 and the old
+program is not started on it. The old program also gets `GIT_NO_LAZY_FETCH=1`.
+
+What does not show between programs: `scan` prints equal hits of a line once, so
+a smaller number of hits of one kind on a line is not seen; two file names that
+are masked to the same text are one line, so one of them missing is not seen;
+and neither are allow entries or what only a push is checked for.
 
 A weaker place is a line with the repository (its number among the arguments and
 the name of its directory), the file, the line, the commit for the history, the
 kind, and whether it is now allowed, only reminded of or not found. Matched text,
 words and values of the config are not printed; names are masked with the
-built-in rules and every words list and vault of both sides. What is stricter is
-only counted. The same input gives the same output.
+built-in rules and every words list and vault of both sides. No reminder or
+error of `compare` names a `[[vault]]`, and the same reminder is written once.
+What is stricter is only counted. The same input gives the same output.
 
 Exit 0: nothing is weaker. Exit 1: something is. Exit 2: a repository or a side
 could not be checked (configuration, a vault never refreshed, no git repository,
-an old program that ends with another code than 0 or 1 or prints a line that is
-not recognised). It goes before 1; what was found is printed all the same.
+missing objects, an old program that does not pass the probe, ends with another
+code than 0 or 1 or prints a line that is not recognised). It goes before 1; what was found is printed all the same.
 
 ## Config directory
 

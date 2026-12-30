@@ -85,6 +85,8 @@ type app struct {
 	exams fs.FS
 	// transport carries the requests of doctor to GitHub.
 	transport http.RoundTripper
+	// unnamedVaults: messages do not say which [[vault]] they are about.
+	unnamedVaults bool
 }
 
 func main() {
@@ -194,20 +196,34 @@ func (a app) warnNoWords(s settings) {
 func (a app) loadVault(home string, strict bool) (*privguard.Vault, error) {
 	known, err := privguard.LoadVault(home)
 	if err != nil {
+		if a.unnamedVaults {
+			err = namelessVault(err)
+		}
 		return nil, err
 	}
 	for _, name := range known.Missing() {
-		text := fmt.Sprintf("vault %q has no fingerprints yet; run: privguard vault refresh %s", name, name)
+		called, argument := a.vaultCalled(name)
+		text := fmt.Sprintf("%s has no fingerprints yet; run: privguard vault refresh %s", called, argument)
 		if strict {
 			return nil, errors.New(text)
 		}
 		fmt.Fprintln(a.stderr, "privguard: warning: "+text+" (private repository)")
 	}
 	for _, v := range known.Stale(a.now()) {
-		fmt.Fprintf(a.stderr, "privguard: warning: vault %q was last refreshed %s, longer ago than its max_age_days; run: privguard vault refresh %s\n",
-			v.Name, v.Refreshed.UTC().Format(time.DateOnly), v.Name)
+		called, argument := a.vaultCalled(v.Name)
+		fmt.Fprintf(a.stderr, "privguard: warning: %s was last refreshed %s, longer ago than its max_age_days; run: privguard vault refresh %s\n",
+			called, v.Refreshed.UTC().Format(time.DateOnly), argument)
 	}
 	return known, nil
+}
+
+// vaultCalled is what a message calls the vault name, and what it gives
+// "vault refresh" as its argument.
+func (a app) vaultCalled(name string) (called, argument string) {
+	if a.unnamedVaults {
+		return "a [[vault]]", "<name>"
+	}
+	return fmt.Sprintf("vault %q", name), name
 }
 
 // checkPush judges the repository that is being pushed: in a hook git names it
