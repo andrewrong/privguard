@@ -18,10 +18,15 @@
 //	privguard doctor [--home dir]                  which repositories are checked,
 //	                                               and who can see them on GitHub
 //	privguard selftest [--unsampled]               the exam built into the program
+//	privguard compare --old-home dir [--home dir] [--old-allow file] [--allow file] <dir>...
+//	privguard compare --old-program path [--home dir] <dir>...
+//	                                               what a change or an upgrade
+//	                                               refuses less
 //
 // Exit 0: clean; 1: a finding; 2: the check could not be done. review also has
 // 3: the model gave no usable answer; 4: not everything was read. doctor has
-// 1: a problem; 4: something could not be found out. Output names rule, commit,
+// 1: a problem; 4: something could not be found out. compare has 1: something is
+// weaker. Output names rule, commit,
 // file, line and the fix, never the matched text.
 package main
 
@@ -54,7 +59,9 @@ const usage = `usage:
   privguard review dismiss [--home dir] <id>...
   privguard install --dir dir [--home dir]
   privguard doctor [--home dir]
-  privguard selftest [--unsampled]`
+  privguard selftest [--unsampled]
+  privguard compare --old-home dir [--home dir] [--old-allow file] [--allow file] <dir>...
+  privguard compare --old-program path [--home dir] <dir>...`
 
 const (
 	exitClean   = 0
@@ -110,6 +117,8 @@ func run(a app, args []string) int {
 		return a.doctor(ctx, args[1:])
 	case "selftest": // it reads no config
 		return a.selftest(ctx, args[1:])
+	case "compare": // it has two config directories
+		return a.compare(ctx, args[1:])
 	}
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)

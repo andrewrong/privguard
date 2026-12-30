@@ -40,6 +40,9 @@ type program struct {
 	limit time.Duration
 	env   []string  // nil: that of privguard
 	stdin io.Reader // nil: none
+	// status, when set, lets the command end with 1 too and receives how it
+	// ended.
+	status *int
 }
 
 // output is the standard output of p. Its standard error is discarded, and no
@@ -56,6 +59,9 @@ func (a app) output(ctx context.Context, p program) ([]byte, error) {
 	cmd.WaitDelay = waitDelay
 	err := cmd.Run()
 	var exited *exec.ExitError
+	if p.status != nil && errors.As(err, &exited) && exited.ExitCode() == 1 {
+		*p.status, err = 1, nil
+	}
 	switch {
 	case out.exceeded:
 		return nil, fmt.Errorf("the command printed more than %d MiB", maxOutput>>20)

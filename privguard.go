@@ -28,6 +28,8 @@ type Finding struct {
 	File  string        // name given to Scan
 	Line  int           // 1-based; 0 when the finding is about the whole file
 	Image ApprovedImage // Set on an image refusal the owner can approve
+	// allowed: a marker exempts the match; only Judge reports such a one.
+	allowed bool
 }
 
 func (f Finding) String() string {
@@ -123,6 +125,8 @@ type Scanner struct {
 	prints   map[string]bool
 	approved map[ApprovedImage]bool
 	vault    ValueFinder // nil: none
+	// each: one finding for every match and names as they are (see Judge).
+	each bool
 }
 
 // New compiles cfg.
@@ -251,28 +255,21 @@ func (sc *Scanner) matching(text string) *Scanner {
 // scanLine applies the text rules to one line of the file at path ("" for
 // none), reported as name:lineNo.
 func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Finding {
-	var out []Finding
-	allowed, glAllowed := false, !sc.noMarks && strings.Contains(line, gitleaksAllow)
-	if m := allowMarker.FindStringSubmatch(line); m != nil && !sc.noMarks && sc.reasons[m[1]] {
-		allowed = true
+	if sc.each {
+		return sc.occurrences(path, name, lineNo, line)
 	}
+	var out []Finding
+	m := sc.marks(line)
 	hs := sc.matches(path, line, true)
-	if allowed || glAllowed {
+	if m.any() {
 		// Either marker exempts the password rule's own match, before it
 		// merges: what overlaps it is judged as without that rule.
 		hs = slices.DeleteFunc(hs, func(h hit) bool { return h.markable })
 	}
 	for _, h := range mergeHits(hs) {
-		if allowed && !h.secret {
-			continue
+		if !sc.exempts(line, h, m) {
+			out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
 		}
-		if glAllowed && h.secret && !h.own {
-			continue
-		}
-		if h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])] {
-			continue
-		}
-		out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
 	}
 	// Judged on their own: merged with a match that a marker exempts, a real
 	// value would be exempt too.
@@ -282,8 +279,32 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 	return out
 }
 
+// marks are the inline markers of a line that count.
+type marks struct{ reason, gitleaks bool }
+
+func (m marks) any() bool { return m.reason || m.gitleaks }
+
+func (sc *Scanner) marks(line string) marks {
+	if sc.noMarks {
+		return marks{}
+	}
+	m := allowMarker.FindStringSubmatch(line)
+	return marks{reason: m != nil && sc.reasons[m[1]], gitleaks: strings.Contains(line, gitleaksAllow)}
+}
+
+// exempts reports whether a marker or a fingerprint exempts h, a merged match
+// of line.
+func (sc *Scanner) exempts(line string, h hit, m marks) bool {
+	return m.reason && !h.secret ||
+		m.gitleaks && h.secret && !h.own ||
+		h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])]
+}
+
 // Redact is Redact with this scanner's config. Inline markers are ignored.
 func (sc *Scanner) Redact(text string) string {
+	if sc.each {
+		return text
+	}
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		hs := sc.hits(line)

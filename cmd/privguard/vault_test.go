@@ -24,7 +24,7 @@ const (
 	sourceMode   = "PRIVGUARD_TEST_SOURCE" // exit status, "block" or "flood[-block]"
 	sourceOut    = "PRIVGUARD_TEST_STDOUT"
 	sourceErr    = "PRIVGUARD_TEST_STDERR"
-	sourceMarker = "ran" // created in the working directory by each run
+	sourceMarker = "ran" // each run writes its arguments there, in the working directory
 )
 
 func TestMain(m *testing.M) {
@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 }
 
 func playSource(mode string) {
-	if err := os.WriteFile(sourceMarker, nil, 0o600); err != nil {
+	if err := os.WriteFile(sourceMarker, []byte(strings.Join(os.Args[1:], "\n")), 0o600); err != nil {
 		os.Exit(90)
 	}
 	_, _ = os.Stdout.WriteString(os.Getenv(sourceOut))
