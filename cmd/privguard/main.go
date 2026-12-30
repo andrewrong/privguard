@@ -45,6 +45,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/privguard/internal/memo"
 )
 
 const usage = `usage:
@@ -100,7 +101,7 @@ func main() {
 }
 
 func run(a app, args []string) int {
-	ctx := context.Background()
+	ctx := withLocations(context.Background())
 	if len(args) == 0 {
 		fmt.Fprintln(a.stderr, usage)
 		return exitError
@@ -301,6 +302,8 @@ func (a app) scan(ctx context.Context, home, dir string) ([]privguard.Finding, e
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(a.dir, dir)
 	}
+	// The check and the reminders list the same commits.
+	ctx = memo.With[memo.Listing](ctx)
 	s, err := a.resolve(ctx, home, location{dir: dir})
 	if err != nil {
 		return nil, err

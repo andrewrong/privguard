@@ -8,10 +8,13 @@ import (
 	"io"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/andrewrong/privguard/internal/memo"
 )
 
 // KindTerm is the finding kind of a hit of the owner's terms list (global or
@@ -246,8 +249,15 @@ func scanTree(ctx context.Context, dir, ref string, terms []string, known ValueF
 	return out, t.all, nil
 }
 
-// listBlobs lists the regular blobs of commit (submodules are skipped).
+// listBlobs lists the regular blobs of commit (submodules are skipped). Under a
+// context of memo.With[memo.Listing] the same listing asks git once.
 func listBlobs(ctx context.Context, dir, commit string) ([]blobRef, error) {
+	key := memo.Listing{Dir: dir, Commit: commit, Env: strings.Join(gitEnv(ctx), "\x00")}
+	blobs, err := memo.Do(ctx, key, func() ([]blobRef, error) { return askBlobs(ctx, dir, commit) })
+	return slices.Clone(blobs), err // callers filter their list in place
+}
+
+func askBlobs(ctx context.Context, dir, commit string) ([]blobRef, error) {
 	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "ls-tree", "-r", "-z", "--full-tree", commit)
 	if err != nil {
 		return nil, err
