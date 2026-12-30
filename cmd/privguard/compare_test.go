@@ -58,10 +58,10 @@ func publish(t *testing.T, repo string) {
 func TestCompareAllowFile(t *testing.T) {
 	marked := email + " privguard" + ":allow sample\n"
 	files := t.TempDir()
-	write(t, files, "none.yaml", "reasons: []\n")
+	write(t, files, "other.yaml", "reasons:\n  - id: other\n    why: test\n")
 	write(t, files, "sample.yaml", reasons)
 	write(t, files, "bad.yaml", "reasons:\n  - id: sample\n")
-	none, sample := filepath.Join(files, "none.yaml"), filepath.Join(files, "sample.yaml")
+	none, sample := filepath.Join(files, "other.yaml"), filepath.Join(files, "sample.yaml")
 
 	repo := newRepo(t)
 	commit(t, repo, "b.txt", marked)

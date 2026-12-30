@@ -25,6 +25,13 @@ const (
 	sourceOut    = "PRIVGUARD_TEST_STDOUT"
 	sourceErr    = "PRIVGUARD_TEST_STDERR"
 	sourceMarker = "ran" // each run writes its arguments there, in the working directory
+
+	// The test binary as the old program of compare: it is privguard itself in
+	// mode "privguard"; otherwise it finds what the probe repository holds, and
+	// writes where that is to probedMarker, unless unprobed is set.
+	unprobed     = "PRIVGUARD_TEST_UNPROBED"
+	probedMarker = "probed"
+	lazyMarker   = "lazy" // the GIT_NO_LAZY_FETCH of the last run
 )
 
 func TestMain(m *testing.M) {
@@ -41,9 +48,32 @@ func TestMain(m *testing.M) {
 	playSource(mode)
 }
 
+// answerProbe plays a privguard that is given the probe repository of compare.
+func answerProbe() {
+	if os.Getenv(unprobed) != "" || len(os.Args) != 5 || os.Args[1] != "scan" {
+		return
+	}
+	dir := os.Args[4]
+	if _, err := os.Stat(filepath.Join(dir, "probe.txt")); err != nil {
+		return
+	}
+	if err := os.WriteFile(probedMarker, []byte(dir+"\n"+os.Args[3]), 0o600); err != nil {
+		os.Exit(92)
+	}
+	_, _ = os.Stdout.WriteString("probe.txt:1: email [P2]\nprivguard: refused, 1 finding(s). Fake.\n")
+	os.Exit(1)
+}
+
 func playSource(mode string) {
+	if mode == "privguard" {
+		main()
+	}
+	answerProbe()
 	if err := os.WriteFile(sourceMarker, []byte(strings.Join(os.Args[1:], "\n")), 0o600); err != nil {
 		os.Exit(90)
+	}
+	if err := os.WriteFile(lazyMarker, []byte(os.Getenv("GIT_NO_LAZY_FETCH")), 0o600); err != nil {
+		os.Exit(93)
 	}
 	_, _ = os.Stdout.WriteString(os.Getenv(sourceOut))
 	_, _ = os.Stderr.WriteString(os.Getenv(sourceErr))

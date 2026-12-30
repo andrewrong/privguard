@@ -5,12 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/andrewrong/privguard"
 )
 
 // oldScanLimit is how long the scan of the old program may take.
@@ -26,6 +30,11 @@ var (
 // one, line by line.
 func (a app) comparePrograms(ctx context.Context, old, home, dir string) (judgement, error) {
 	var out judgement
+	// Before either program reads it: git would fetch what is missing, and an
+	// older privguard does not keep it from that.
+	if err := a.wholeRepository(ctx, dir); err != nil {
+		return out, err
+	}
 	before, err := a.oldScan(ctx, old, home, dir)
 	if err != nil {
 		return out, fmt.Errorf("the old program: %w", err)
@@ -53,6 +62,30 @@ func (a app) comparePrograms(ctx context.Context, old, home, dir string) (judgem
 	return out, nil
 }
 
+// noLazyFetch is what keeps git from fetching missing objects.
+const noLazyFetch = "GIT_NO_LAZY_FETCH=1"
+
+// wholeRepository reports an error unless the repository dir has every object
+// that scan reads. It fetches none.
+func (a app) wholeRepository(ctx context.Context, dir string) error {
+	cmd := exec.CommandContext(ctx, "git", "rev-list", "--objects", "--missing=print", "--branches", "--tags", "HEAD", "--")
+	cmd.Dir, cmd.Env = dir, append(privguard.ScrubbedGitEnv(), noLazyFetch)
+	listed, err := cmd.Output()
+	if err != nil {
+		return errors.New("its objects cannot be listed: no git repository, or objects are missing")
+	}
+	missing := 0
+	for line := range strings.SplitSeq(string(listed), "\n") {
+		if strings.HasPrefix(line, "?") {
+			missing++
+		}
+	}
+	if missing > 0 {
+		return fmt.Errorf("the repository lacks %d object(s), which compare does not fetch", missing)
+	}
+	return nil
+}
+
 // oldScan runs "scan" of the program old, without a shell, and reads the lines
 // of its findings.
 func (a app) oldScan(ctx context.Context, old, home, dir string) ([]string, error) {
@@ -61,7 +94,7 @@ func (a app) oldScan(ctx context.Context, old, home, dir string) ([]string, erro
 	}
 	status := 0
 	printed, err := a.output(ctx, program{argv: []string{old, "scan", "--home", a.path(home), dir}, dir: a.dir,
-		limit: oldScanLimit, status: &status})
+		env: append(os.Environ(), noLazyFetch), limit: oldScanLimit, status: &status})
 	if err != nil {
 		return nil, err
 	}

@@ -156,6 +156,18 @@ func (s *state) sum(text string) fingerprint {
 // LastRefresh is the time of the latest Add; false when there was none.
 func (v *Vault) LastRefresh() (time.Time, bool) { return v.refreshed, !v.refreshed.IsZero() }
 
+// Lost is how many fingerprints of v now does not match: those it lacks or,
+// when it has another key, which otherKey says, all of them.
+func (v *Vault) Lost(now *Vault) (n int, otherKey bool) {
+	otherKey = v.key != nil && now.key != nil && !hmac.Equal(v.key, now.key)
+	for fp := range v.stored {
+		if _, kept := now.stored[fp]; otherKey || !kept {
+			n++
+		}
+	}
+	return n, otherKey && n > 0
+}
+
 // Match returns the categories, sorted, of the stored values line holds.
 func (v *Vault) Match(line string) []string {
 	if len(v.stored) == 0 {
