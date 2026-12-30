@@ -74,12 +74,12 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		return nil, err
 	}
 	e := examination{app: a, home: home, registered: map[string][]repoConfig{}}
-	absent := map[string]bool{} // by the path
-	for _, r := range cfg.Repos {
-		if common, err := commonDir(ctx, location{dir: r.Path}); err == nil {
+	dead := make([]error, len(cfg.Repos)) // why an entry applies to none
+	for i, r := range cfg.Repos {
+		if common, err := entryRepo(ctx, r); err == nil {
 			e.registered[common] = append(e.registered[common], r)
 		} else {
-			absent[r.Path] = true
+			dead[i] = err
 		}
 	}
 	vaults, usable := e.vaults(cfg.Vaults)
@@ -91,7 +91,7 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 	if len(cfg.Doctor.Roots) == 0 {
 		out.sections = append(out.sections, e.global(ctx))
 		vaults = section{title: vaults.title} // only the entries are looked at
-		e.registrations(&vaults, cfg.Repos, absent, mask)
+		e.registrations(&vaults, cfg.Repos, dead, mask)
 		if len(vaults.remarks) > 0 {
 			out.sections = append(out.sections, vaults)
 		}
@@ -108,7 +108,7 @@ func (a app) examine(ctx context.Context, home string) (*diagnosis, error) {
 		out.sections = append(out.sections, e.global(ctx))
 	}
 	out.sections = append(out.sections, found.unread...)
-	e.registrations(&vaults, cfg.Repos, absent, mask)
+	e.registrations(&vaults, cfg.Repos, dead, mask)
 	if len(vaults.remarks) > 0 {
 		out.sections = append(out.sections, vaults)
 	}
