@@ -26,6 +26,18 @@ var gitleaksTOML string
 // genericID is the one rule that only advises.
 const genericID = "generic-api-key"
 
+// The vendored Azure AD client secret rule wants one of a few characters around
+// its value, so a secret with a colon or a pipe behind it is not one. It is read
+// with more of them here; the value and every other condition stay as vendored.
+const (
+	azureID    = "azure-ad-client-secret"
+	azureRegex = `(?:^|[\\'"\x60\s>=:(,)<;/|])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?:$|[\\'"\x60\s<),:;=/|(>])`
+)
+
+// curlUserID is the rule of a password given to curl. It takes everything up to
+// the last -u of a line, so it is asked again for what is in front of each.
+const curlUserID = "curl-auth-user"
+
 // Match is the span [Start,End) of a secret in a line and the id of the rule
 // that found it.
 type Match struct {
@@ -218,6 +230,9 @@ func parse() (*Set, error) {
 	}
 	set := &Set{global: compileAllow(f.Allowlist)}
 	for _, tr := range f.Rules {
+		if tr.ID == azureID {
+			tr.Regex = azureRegex
+		}
 		r := &glRule{raw: tr, id: tr.ID, low: lowerAll(tr.Keywords)}
 		if tr.ID == genericID {
 			set.generic = r
@@ -270,7 +285,7 @@ func (g *Set) scan(r *glRule, path, line string) []Match {
 		return nil
 	}
 	var out []Match
-	for _, m := range findall.Submatches(r.re, line, r.secretSpan, nil) {
+	for _, m := range r.submatches(line) {
 		s, e := r.secretSpan(m)
 		if s < 0 || e <= s {
 			continue
@@ -285,6 +300,22 @@ func (g *Set) scan(r *glRule, path, line string) []Match {
 		out = append(out, Match{ID: r.id, Start: s, End: e})
 	}
 	return out
+}
+
+// submatches are the matches of the rule in line.
+func (r *glRule) submatches(line string) [][]int {
+	if r.id != curlUserID {
+		return findall.Submatches(r.re, line, r.secretSpan, nil)
+	}
+	var out [][]int
+	for end := len(line); ; {
+		m := r.re.FindStringSubmatchIndex(line[:end])
+		if m == nil {
+			return out
+		}
+		out = append(out, m)
+		end, _ = r.secretSpan(m)
+	}
 }
 
 // secretSpan is the span of the secret in one match: the rule's secret group,

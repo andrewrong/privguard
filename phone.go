@@ -36,7 +36,7 @@ const fakePhone = "138" + "0000" + "0000"
 func phoneRules() []rule {
 	return []rule{
 		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, retry: partOfLonger, read: escape.BeforeNumber, published: publishedPhone, except: amountValues},
-		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, retry: partOfLonger, read: escape.BeforeNumber, published: publishedPhone},
+		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, retry: partOfLonger, read: escape.BeforeNumber, published: publishedE164, span: e164Span},
 	}
 }
 
