@@ -177,7 +177,7 @@ A repository that no `[[repo]]` names is treated as public.
 | File | Format | Version |
 | --- | --- | --- |
 | `config.toml` | see above | `version = 1` |
-| `words/global.txt`, `words/<repo name>.txt` | UTF-8 text, one word or phrase on each line, spaces around it ignored; empty lines and lines starting with `#` are ignored; at most 1 MiB | none |
+| `words/global.txt`, `words/<repo name>.txt` | UTF-8 text, one word or phrase on each line, spaces around it ignored; empty lines and lines starting with `#` are ignored, as is white space followed by `#` and the rest of a line behind a word (where a word matches: [design.md](design.md#rules)); at most 1 MiB | none |
 | `vault/key` | 32 random bytes, mode 0600 | none |
 | `vault/<vault name>.fp` | text, see below | `privguard-vault 1` in the first line |
 | `review/key` | 32 random bytes, mode 0600 | none |
@@ -360,6 +360,12 @@ earlier one passed. Since commits and tags are read as objects (see
 - a commit that cannot be read or parsed, is over 1 MiB, has an `encoding`
   header of several lines or names an unknown encoding ends the check with 2 (the library: an error), `CommitsInRange` and
   `CheckRange` included.
+
+With the words lists, where a word of 4 or more letters and digits is now found
+inside identifiers, a word with Chinese characters beside `_` and digits, and a
+number beside `_` (see [design.md](design.md#rules)): content that passed may be
+refused, and `fake` refuses a kept value that holds such a word. A comment
+behind a word of a list is no longer part of the word.
 
 ## Not promised
 

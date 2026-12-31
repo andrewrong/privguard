@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -21,6 +22,10 @@ const maxTermsFile = 1 << 20
 // word holding one would match no text.
 var unseen = strings.NewReplacer("\u200b", "", "\u200c", "", "\u200d", "", "\u2060", "", "\ufeff", "")
 
+// trailingComment is a comment behind a word: white space, the full-width
+// space included, then "#" and the rest of the line.
+var trailingComment = regexp.MustCompile(`[\s\v\p{Z}\x{85}]+#.*$`)
+
 // lineEnds makes CRLF and a lone CR a line feed.
 var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
@@ -30,7 +35,7 @@ var ErrTermsNotUTF8 = errors.New("not UTF-8")
 
 // LoadTerms reads the project-local sensitive-terms list:
 // one term or phrase per line (LF, CRLF or CR), blank lines and lines starting
-// with # ignored. Characters of zero width, the byte order mark among them, are
+// with # ignored, as is what follows white space and a # behind a word. Characters of zero width, the byte order mark among them, are
 // removed.
 // A missing file is an empty list, not an error. A file that is not UTF-8, or
 // holds a NUL byte as UTF-16 does, is ErrTermsNotUTF8. The terms are owner data;
@@ -56,7 +61,7 @@ func LoadTerms(path string) ([]string, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		out = append(out, line)
+		out = append(out, trailingComment.ReplaceAllString(line, ""))
 	}
 	return out, nil
 }

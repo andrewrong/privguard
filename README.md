@@ -58,13 +58,15 @@ privguard 自己向外发送只有三处：`review` 把没有命中规则的新�
 配置目录放在仓库之外，用 `--home` 或环境变量 `PRIVGUARD_HOME` 指定：
 
     config.toml          version = 1，各仓库的 [[repo]]，数据来源的 [[vault]]
-    words/global.txt     每行一个敏感词，# 开头为注释
+    words/global.txt     每行一个敏感词；# 开头、或词后面空格加 # 之后为注释
     words/<name>.txt     某个仓库专用的敏感词
     vault/key            指纹用的密钥，自动生成，请自行备份
     vault/<name>.fp      某个数据来源的指纹
     review/              大模型检查的进度、可疑处记录和编号用的密钥
 
 词表必须是 UTF-8（开头的 BOM 可有可无；换行用 LF、CRLF 或 CR；词里的零宽字符会被去掉）。UTF-16、GBK 等词表会被拒绝，退出码 2。
+
+匹配不区分大小写。4 个字母或数字以上的拉丁字母词，夹在标识符里（下划线、数字、驼峰、缩写接单词处）也会报；2 到 3 个的词仍只报整词。含中日韩文字的词挨着下划线或数字也报；纯数字的词挨着下划线也报。直接连在别的小写字母里、全大写连写和复数不报，细则见 [docs/design.md](docs/design.md#rules)。
 
 `config.toml` 示例：
 

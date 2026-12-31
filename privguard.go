@@ -44,7 +44,8 @@ func (f Finding) String() string {
 // Config holds the values a project or its owner supplies.
 type Config struct {
 	// Literals are owner-specific strings (user name, host names) matched
-	// case-insensitively as whole words.
+	// case-insensitively as whole words; where a word may begin and end depends
+	// on what it is written with (see docs/design.md).
 	Literals []string
 	// ExtraPatterns are project-declared regular expressions (business
 	// account shapes, chat id shapes).
@@ -167,7 +168,7 @@ func New(cfg Config) (*Scanner, error) {
 		if !utf8.ValidString(lit) { // its pattern would not compile
 			return nil, fmt.Errorf("privguard: a literal is %w", ErrTermsNotUTF8)
 		}
-		sc.rules = append(sc.rules, rule{rule: RuleIdentity, kind: "owner-literal", re: termRE(lit), long: longWord(lit)})
+		sc.rules = append(sc.rules, termRule(lit))
 	}
 	for _, p := range cfg.ExtraPatterns {
 		re, err := regexp.Compile(p)
