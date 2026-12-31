@@ -86,12 +86,12 @@ func changedNames(ctx context.Context, dir, id string, parents []string) ([]stri
 func differingNames(ctx context.Context, dir, id string, parents []string, filter string) ([]string, error) {
 	var out []string
 	for i, parent := range parents {
-		raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z",
-			"--diff-filter="+filter, "--no-renames", "--ignore-submodules=all", parent, id, "--")
+		raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--raw", "-z",
+			"--diff-filter="+filter, "--no-relative", "--no-renames", "--ignore-submodules=all", parent, id, "--")
 		if err != nil {
 			return nil, err
 		}
-		names := strings.FieldsFunc(string(raw), func(r rune) bool { return r == 0 })
+		names := rawNames(string(raw))
 		if i == 0 {
 			out = names
 			continue
@@ -99,6 +99,23 @@ func differingNames(ctx context.Context, dir, id string, parents []string, filte
 		out = common(out, names)
 	}
 	return out, nil
+}
+
+// gitlinkMode is the mode of a submodule link: a commit id, no file.
+const gitlinkMode = "160000"
+
+// rawNames are the names of "diff --raw -z" output, ":<old mode> <new mode> ..."
+// and the name for each, without those that are a submodule link now.
+// --ignore-submodules does not leave out a file that became one.
+func rawNames(raw string) []string {
+	fields := strings.Split(raw, "\x00")
+	var out []string
+	for i := 0; i+1 < len(fields); i += 2 {
+		if meta := strings.Fields(fields[i]); len(meta) < 2 || meta[1] != gitlinkMode {
+			out = append(out, fields[i+1])
+		}
+	}
+	return out
 }
 
 // newLines lists the lines of commit id that no parent has.
@@ -169,24 +186,27 @@ var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 // addedLines lists the lines added between base and head, with their line
 // number in head. A removed line is never scanned: the gate is about what the
 // push publishes. --text: a .gitattributes entry cannot hide a file's lines.
+// --no-relative: diff.relative cannot leave out what is outside dir.
 func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error) {
 	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "-c", "diff.suppressBlankEmpty=false",
-		"diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
 		"--no-renames", "--text", "--ignore-submodules=all", "--unified="+strconv.Itoa(diffContext), "--src-prefix=a/", "--dst-prefix=b/", base, head, "--")
 	if err != nil {
 		return nil, err
 	}
 	var out []addedLine
 	var file string
-	inHunk, onCurl := false, false
+	inHunk, onCurl, link := false, false, false
 	next := 0
 	for _, l := range strings.Split(string(raw), "\n") {
 		switch {
 		case strings.HasPrefix(l, "diff --git "):
-			inHunk, file = false, ""
+			inHunk, file, link = false, "", false
+		case !inHunk && l == "new file mode "+gitlinkMode:
+			link = true // its one line names a commit, not text of a file
 		case !inHunk && strings.HasPrefix(l, "+++ "):
 			file = strings.TrimPrefix(diffName(strings.TrimPrefix(l, "+++ ")), "b/")
-			if strings.HasPrefix(l, "+++ /dev/null") {
+			if link || strings.HasPrefix(l, "+++ /dev/null") {
 				file = ""
 			}
 		case hunkRE.MatchString(l):

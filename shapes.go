@@ -40,22 +40,71 @@ func onlyVariables(pw string) bool {
 	return variableRE.MatchString(pw) && pw[0] == pw[len(pw)-1]
 }
 
-// joinRE is the seam between two adjacent string literals.
-var joinRE = regexp.MustCompile(`"\s*\+\s*"|'\s*\+\s*'|\x60\s*\+\s*\x60`)
+// seamRE is the seam between two adjacent string literals, where a text starts.
+var seamRE = regexp.MustCompile(`^(?:"\s*\+\s*"|'\s*\+\s*'|\x60\s*\+\s*\x60)`)
 
-// joinHost joins the literals of a host that starts in the literal after the
-// "@" (`"@"+"host"`). rest is returned as is when it does not start at such a
-// seam.
-func joinHost(rest string) (string, bool) {
-	if m := joinRE.FindStringIndex(rest); m == nil || m[0] != 0 {
-		return rest, false
+// quotes are the bytes a seam starts with.
+const quotes = "\"'`"
+
+// seam is the length of the seam s starts with, 0 for none.
+func seam(s string) int {
+	if s == "" || strings.IndexByte(quotes, s[0]) < 0 {
+		return 0
 	}
-	return joinRE.ReplaceAllString(rest, ""), true
+	return len(seamRE.FindString(s))
 }
 
-// concatenates reports whether s closes a literal that is added to something.
+// pastSeams is s without the seams it starts with.
+func pastSeams(s string) string {
+	for n := seam(s); n > 0; n = seam(s) {
+		s = s[n:]
+	}
+	return s
+}
+
+// readHost is the text of s up to the first byte of stop, and what follows from
+// that byte on; found is false when there is none. joined: a host that starts
+// in the literal after the "@" (`"@"+"host"`) is read with the seams between
+// the literals taken out. Nothing past the byte it stops at is read.
+func readHost(s, stop string, joined bool) (host, after string, found bool) {
+	ends := stop
+	if joined {
+		ends += quotes
+	}
+	var b strings.Builder
+	for {
+		if joined {
+			s = pastSeams(s)
+		}
+		i := strings.IndexAny(s, ends)
+		if i < 0 {
+			b.WriteString(s)
+			return b.String(), "", false
+		}
+		b.WriteString(s[:i])
+		s = s[i:]
+		switch {
+		case joined && seam(s) > 0:
+		case strings.IndexByte(stop, s[0]) >= 0:
+			return b.String(), s, true
+		default: // a quote that ends nothing here
+			b.WriteByte(s[0])
+			s = s[1:]
+		}
+	}
+}
+
+// concatenates reports whether s, what follows a joined host, closes a literal
+// that is added to something.
 func concatenates(s string) bool {
-	return s != "" && strings.IndexByte("\"'`", s[0]) >= 0 && strings.HasPrefix(strings.TrimLeft(s[1:], " \t"), "+")
+	if s == "" || strings.IndexByte(quotes, s[0]) < 0 {
+		return false
+	}
+	rest := strings.TrimLeft(s[1:], " \t")
+	for seam(rest) > 0 {
+		rest = strings.TrimLeft(rest[seam(rest):], " \t")
+	}
+	return strings.HasPrefix(rest, "+")
 }
 
 // networkRange reports whether after, the text following the address host,

@@ -24,13 +24,26 @@ var browserVersionRE = regexp.MustCompile(`((?:^|[\s"'\x60(;])(?:Chrome|Headless
 
 // MaskBrowserVersions replaces each such version with as many "x".
 func MaskBrowserVersions(line string) string {
-	for {
-		m := browserVersionRE.FindStringSubmatchIndex(line)
+	var out []byte
+	// A search goes on from the separator behind a version, which may be the
+	// one in front of the next product.
+	for from := 0; ; {
+		m := browserVersionRE.FindStringSubmatchIndex(line[from:])
 		if m == nil {
-			return line
+			break
 		}
-		line = line[:m[3]] + strings.Repeat("x", m[4]-m[3]) + line[m[4]:]
+		if out == nil {
+			out = []byte(line)
+		}
+		for i := from + m[3]; i < from+m[4]; i++ {
+			out[i] = 'x'
+		}
+		from += m[4]
 	}
+	if out == nil {
+		return line
+	}
+	return string(out)
 }
 
 // fileExts are source and config extensions whose "name.ext:NN" form is a
@@ -52,4 +65,20 @@ var fileExts = map[string]bool{
 func SourceFile(name string) bool {
 	i := strings.LastIndexByte(name, '.')
 	return i >= 0 && fileExts[strings.ToLower(name[i+1:])]
+}
+
+// lineExts are further extensions that a cited line has. Some are country
+// domains too, so only FileLine knows them: the faker of plain text still takes
+// a dotted name that ends in one for a host.
+var lineExts = map[string]bool{"tf": true, "tfvars": true, "gradle": true, "lock": true, "conf": true, "xml": true, "mm": true}
+
+// FileLine reports whether name, in front of ":NN", cites a line of a file:
+// a source file, one of the further extensions, or a variant of a file that is
+// known without one ("Dockerfile.prod").
+func FileLine(name string) bool {
+	i := strings.LastIndexByte(name, '.')
+	if i < 0 {
+		return false
+	}
+	return SourceFile(name) || lineExts[strings.ToLower(name[i+1:])] || name[:i] == "Dockerfile" || name[:i] == "Makefile"
 }

@@ -30,6 +30,19 @@
   lines: [["qa", "@", "zqmail.zz privguard", ":allow sample"]]
   want:
     - {rule: P2, kind: email, file: stdin, line: 1}
+# The SSH login of a public forge names nobody; that of another host does.
+- id: email-pass-forge-ssh
+  op: text
+  lines: [["url = git", "@", "github.com:zqowner/tool.git"], ["url = ssh://git", "@", "codeberg.org/zqowner/tool.git"]]
+- id: email-hit-other-ssh
+  op: text
+  lines: [["url = git", "@", "zqcorp.zz:zqowner/tool.git"]]
+  want:
+    - {rule: P2, kind: email, file: stdin, line: 1}
+# A file name with a line number is no host and port.
+- id: host-port-pass-file-line
+  op: text
+  lines: [["main", ".tf:12 yarn", ".lock:34 Dockerfile", ".prod:56"]]
 - id: ipv4-hit
   op: text
   lines: [["server 10.0", ".0.1 answers"]]

@@ -67,39 +67,55 @@ func notReservedHostPort(line string, s, e int) bool {
 // host. A password made of variables only is no credential, and a host that
 // starts in the next string literal is read from there.
 func keepURLCredentials(line string, s, e int) bool {
+	keep, _ := judgeURLCredentials(line, s, e)
+	return keep
+}
+
+// judgeURLCredentials is keepURLCredentials; read is how many bytes behind the
+// password it read to find the host.
+func judgeURLCredentials(line string, s, e int) (keep bool, read int) {
 	if onlyVariables(line[s:e]) {
-		return false
+		return false, 0
 	}
 	// With no user name, a placeholder or a reference is a template.
 	if strings.HasSuffix(line[:s], "://:") && (placeholder(line[s:e]) || reference(line[s:e])) {
-		return false
+		return false, 0
 	}
-	rest, joined := joinHost(strings.TrimPrefix(line[e:], "@"))
-	var host string
-	if strings.HasPrefix(rest, "[") {
-		end := strings.IndexByte(rest, ']')
-		if end < 0 {
-			return true
+	rest := strings.TrimPrefix(line[e:], "@")
+	joined := seam(rest) > 0
+	var host, after string
+	front := rest
+	if joined {
+		front = pastSeams(rest)
+	}
+	if strings.HasPrefix(front, "[") {
+		// A "/" is in no such host, so one that never closes is kept without
+		// reading past the next URL.
+		var closed bool
+		host, after, closed = readHost(rest, "]/", joined)
+		read = len(rest) - len(after)
+		if !closed || after[0] != ']' {
+			return true, read
 		}
-		host = rest[:end+1]
+		host += "]"
 	} else {
-		end := strings.IndexAny(rest, ":/?#\"'`<>)] \t")
-		if end < 0 {
-			end = len(rest)
-		}
-		host = rest[:end]
-		if joined && concatenates(rest[end:]) {
-			return true // the host goes on in a variable
+		host, after, _ = readHost(rest, hostEnd, joined)
+		read = len(rest) - len(after)
+		if joined && concatenates(after) {
+			return true, read // the host goes on in a variable
 		}
 	}
 	if host == "" {
-		return true
+		return true, read
 	}
 	if reservedHost(host) {
-		return false
+		return false, read
 	}
-	return strings.Contains(host, ".") || strings.Contains(host, ":")
+	return strings.Contains(host, ".") || strings.Contains(host, ":"), read
 }
+
+// hostEnd are the bytes that end the host of a URL.
+const hostEnd = ":/?#\"'`<>)] \t"
 
 // minKeyBody is the shortest base64 body that counts as key material; real
 // private keys are hundreds of characters long.

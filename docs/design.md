@@ -175,8 +175,10 @@ with `PushCheck.WarnNewTypes` (off by default) and receives the reminder through
   graphql proto tf gradle cmake mk sh bash zsh fish ps1 bat vim el`.
 - Text and configuration: `md rst adoc txt json jsonl yaml yml toml lock plist
   ini cfg conf`.
-- Names: `.gitignore`, `.gitattributes`, `.editorconfig`, `.python-version`,
-  `.rgignore`, `.keep`, `.gitkeep`.
+- Names: `.gitignore`, `.gitattributes`, `.gitmodules`, `.dockerignore`,
+  `.editorconfig`, `.python-version`, `.rgignore`, `.keep`, `.gitkeep`,
+  `go.work` (`go.work.sum` passes as `sum`), and every name that starts with
+  `Dockerfile.`. `.npmrc` is not listed: it often holds a token.
 - A name without a dot (`Makefile`, `LICENSE`, `bin/run`) has no type to refuse.
 
 `xml`, `csv`, `tsv`, `ipynb`, `pdf`, `log` and `ndjson` are not listed: they
@@ -236,6 +238,16 @@ accepts the types tracked at HEAD.
 
 Addresses in the domains reserved for examples, and noreply addresses, are not
 findings. Neither are image names with a scale suffix (`@2x`).
+Neither is the SSH login of a public code hosting site, `git@` followed by
+`github.com`, `gitlab.com`, `bitbucket.org`, `gitee.com` or `codeberg.org`: it
+is the same for everyone. The account and repository behind it are read like any
+other text, and `git@` of any other host is an email address.
+
+A file name with a line number is not a host and port: a source or text file
+(`util.go:42`), a file that ends in `.tf`, `.tfvars`, `.gradle`, `.lock`,
+`.conf`, `.xml` or `.mm` (in either case, though `tf` and `mm` are country
+domains too), and a variant of `Dockerfile` or `Makefile`
+(such as `Dockerfile.prod`). The `fake` command keeps to the source and text files.
 
 The gitleaks `generic-api-key` rule (a random-looking value after key, secret,
 token or password context) does not block. It only advises a caller of the
