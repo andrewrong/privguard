@@ -732,6 +732,32 @@ A run makes at most `max_calls` calls of at most `max_prompt_bytes` each, and on
 more for the built-in material below; that is the only limit on cost, because
 privguard knows no prices.
 
+### The repository's own address
+
+The account in the repository's own address, as in the path of a Go module of
+it, is not left to the model to judge: it reported it on some runs and not on
+others. Where a line or a commit message holds `host/account/name` or
+`host:account/name` of the repository, the account is sent as `owner`; the rest of
+the line is sent as it is. Host, account and name match in any case. Nothing of a
+name of a host (ASCII letter, digit, `-`, `_`, `.`) stands before the host, and
+the name ends after the repository: no letter, digit, `-` or `_` of ASCII follows,
+nor a `.` with one of these after it (`.git` excepted). Other repositories of the
+same account, the account on its own, the identity of a commit and file names are
+sent as before.
+
+The address is `remote.origin.url` of the local git config of the repository, as
+written there (no `insteadOf` applies): `https://`, `ssh://` or
+`git@host:account/name`, without a closing `.git` and slashes. Without origin, with
+a local path, or with anything but a host, an account and a name, nothing is
+replaced. `go.mod` and all other content are never the source: whoever writes into
+a repository could otherwise name an address there and hide a name from the review.
+
+The rules that withhold a line judge it as it is, before the account is replaced,
+so a line they match stays withheld; finding IDs and dismissals are made of the
+line as it is too. Should the words lists match `owner` itself, nothing is
+replaced. The cost: the review never reports the account where it stands in the
+repository's own address.
+
 ### Bad answers
 
 A command that cannot be started ends the run at once (exit 3): the position
