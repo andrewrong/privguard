@@ -121,6 +121,11 @@ type rule struct {
 	// "privguard:allow" reason exempts its match, as the gitleaks marker does.
 	markable bool
 	long     bool // a word of the words list long enough for raw bytes, see longWord
+	// needle is what a folded content holds where re matches (see candidates),
+	// "" for a rule that is not a word; numeric: the content is read without
+	// numberSeparators.
+	needle  string
+	numeric bool
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -253,7 +258,7 @@ func (sc *Scanner) scanText(path, name, text string) []Finding {
 func (sc *Scanner) matching(text string) *Scanner {
 	cp := *sc
 	cp.rules = nil
-	for _, r := range sc.rules {
+	for _, r := range sc.candidates(text) {
 		if r.may(text) && r.re.MatchString(text) {
 			cp.rules = append(cp.rules, r)
 		}
@@ -381,7 +386,7 @@ func (sc *Scanner) find(path, line string, scanning bool) []hit {
 // scan-only masks.
 func (sc *Scanner) matches(path, line string, scanning bool) []hit {
 	var hs []hit
-	for _, r := range sc.rules {
+	for _, r := range sc.candidates(line) {
 		hs = append(hs, r.hits(line, scanning)...)
 	}
 	for _, m := range sc.gl.Blocking(path, line) {

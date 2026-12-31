@@ -382,6 +382,11 @@ ASCII ones; any other character beside a word always ends it.
 | digits without letters | what is no letter and no digit, `_` among them | letters and digits |
 | any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_` |
 
+For speed, the expression of a word runs only on a content that holds the word,
+case folded as the expression folds it, and for a numeric word with the ignored
+spaces, commas and dashes taken out. This only rules words out: it changes no
+finding and no mask.
+
 A words list is UTF-8 text, one word or phrase per line; blank lines and lines
 starting with `#` are ignored. So is a comment behind a word: white space (a
 space, a tab, the full-width space) followed by `#`, and everything after it. A

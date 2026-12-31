@@ -26,18 +26,33 @@ func TermPattern(word string) string {
 // the word may begin and end is for boundaryOf.
 func termRE(word string) *regexp.Regexp {
 	body := regexp.QuoteMeta(word)
-	if m := numericWordRE.FindStringSubmatch(word); m != nil {
-		if d := digitsOf(m[1]); len(d) >= minNumericDigits {
-			body = `(?:(?:\+|00)?86[ ,-]?)?` + strings.Join(strings.Split(d, ""), `[ ,-]?`) + regexp.QuoteMeta(m[2])
-		}
+	if digits, decimals, ok := numberOf(word); ok {
+		sep := "[" + numberSeparators + "]?" // "-" is last: it is itself
+		body = `(?:(?:\+|00)?86` + sep + `)?` + strings.Join(strings.Split(digits, ""), sep) + regexp.QuoteMeta(decimals)
 	}
 	return regexp.MustCompile(`(?i)(` + body + `)`)
+}
+
+// numberOf is the digits and the decimals of a word that is matched however it
+// is written; no other word is ok.
+func numberOf(word string) (digits, decimals string, ok bool) {
+	m := numericWordRE.FindStringSubmatch(word)
+	if m == nil {
+		return "", "", false
+	}
+	digits = digitsOf(m[1])
+	return digits, m[2], len(digits) >= minNumericDigits
 }
 
 // termRule is the rule of one word of the terms list.
 func termRule(word string) rule {
 	b := boundaryOf(word)
-	return rule{rule: RuleIdentity, kind: KindTerm, re: termRE(word), long: longWord(word),
+	needle := foldCase(word)
+	digits, decimals, numeric := numberOf(word)
+	if numeric {
+		needle = digits + decimals
+	}
+	return rule{rule: RuleIdentity, kind: KindTerm, re: termRE(word), long: longWord(word), needle: needle, numeric: numeric,
 		keep:  b.stands,
 		retry: func(line string, s, e int) bool { return !b.stands(line, s, e) }}
 }
