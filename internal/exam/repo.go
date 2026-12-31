@@ -82,7 +82,40 @@ func (c Case) build(ctx context.Context, template, dir string) error {
 	if _, err = git(ctx, dir, stream, "fast-import", "--quiet"); err != nil {
 		return err
 	}
-	return c.dropInnerRefs(ctx, dir)
+	if err := c.dropInnerRefs(ctx, dir); err != nil {
+		return err
+	}
+	return c.addHeaders(ctx, dir)
+}
+
+// addHeaders writes the last commit again with its headers, which fast-import
+// cannot write.
+func (c Case) addHeaders(ctx context.Context, dir string) error {
+	var headers []string
+	for i, commit := range c.allCommits() {
+		if len(commit.Headers) == 0 {
+			continue
+		}
+		if i != len(c.Base)+len(c.Commits)-1 || len(c.Branches)+len(c.Tags) > 0 {
+			return errors.New("an exam has headers on a commit that cannot have them")
+		}
+		headers = texts(commit.Headers)
+	}
+	if headers == nil {
+		return nil
+	}
+	raw, err := git(ctx, dir, nil, "cat-file", "commit", "refs/heads/main")
+	if err != nil {
+		return err
+	}
+	head, message, _ := strings.Cut(raw, "\n\n")
+	object := head + "\n" + strings.Join(headers, "\n") + "\n\n" + message + "\n"
+	id, err := git(ctx, dir, []byte(object), "hash-object", "-t", "commit", "-w", "--stdin", "--literally")
+	if err != nil {
+		return err
+	}
+	_, err = git(ctx, dir, nil, "update-ref", "refs/heads/main", id)
+	return err
 }
 
 // dropInnerRefs removes the refs fast-import made for the nested tags.

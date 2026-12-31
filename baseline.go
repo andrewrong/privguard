@@ -291,6 +291,12 @@ func askBlobs(ctx context.Context, dir, commit string) ([]blobRef, error) {
 // readBlobs streams the blobs through one git cat-file --batch. A blob over
 // MaxFileBytes is skipped without being read into memory (tooBig, no content).
 func readBlobs(ctx context.Context, dir string, blobs []blobRef, fn func(b blobRef, content []byte, tooBig bool)) error {
+	return readObjects(ctx, dir, "blob", blobs, fn)
+}
+
+// readObjects is readBlobs for objects of kind: one that is missing or of
+// another kind is an error.
+func readObjects(ctx context.Context, dir, kind string, blobs []blobRef, fn func(b blobRef, content []byte, tooBig bool)) error {
 	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch")
 	cmd.Dir = dir
 	cmd.Env = gitEnv(ctx)
@@ -324,8 +330,8 @@ func readBlobs(ctx context.Context, dir string, blobs []blobRef, fn func(b blobR
 			break
 		}
 		f := strings.Fields(header) // sha type size
-		if len(f) != 3 {
-			rerr = fmt.Errorf("privguard: git cat-file: unexpected answer for a tracked file")
+		if len(f) != 3 || f[1] != kind {
+			rerr = fmt.Errorf("privguard: git cat-file: unexpected answer for a %s", kind)
 			break
 		}
 		size, err := strconv.Atoi(f[2])

@@ -343,6 +343,24 @@ repository. A later 1.x may change or remove them:
 - `Leniency`
 - `RemoteAllowReasons`
 
+## Newly refused
+
+Under [What the rules match](#not-promised) a later version may refuse what an
+earlier one passed. Since commits and tags are read as objects (see
+[design.md](design.md#commits-and-tags)):
+
+- what follows a NUL or a forged separator in a commit message is checked;
+- so are the headers of commits and tags that were never read (unknown ones,
+  `gpgsig`, `mergetag`, `encoding`), where no allow marker counts;
+- so is the text behind a signature marker in a tag, unless it is the base64 of a
+  complete signature block;
+- a noreply address is refused when its name part holds a secret, a value of the
+  vault or a word of the words lists (no word in the account of a GitHub
+  address), or its domain a secret or a value of the vault;
+- a commit that cannot be read or parsed, is over 1 MiB, has an `encoding`
+  header of several lines or names an unknown encoding ends the check with 2 (the library: an error), `CommitsInRange` and
+  `CheckRange` included.
+
 ## Not promised
 
 - **The wording of messages**: everything the commands print for people on standard

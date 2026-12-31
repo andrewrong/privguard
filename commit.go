@@ -1,11 +1,9 @@
 package privguard
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 )
@@ -18,27 +16,82 @@ type Commit struct {
 	CommitterName  string
 	CommitterEmail string
 	Message        string
+
+	// What CommitsInRange read besides: the other headers, and for a commit
+	// in another encoding the fields above as they are written.
+	headers signedText
+	written *Commit
 }
 
 // CheckCommit applies P4: author and committer addresses must be noreply
-// addresses, and names and message must pass the text rules.
+// addresses, and names and message must pass the text rules, as must every
+// other header of a commit that was read from a repository.
 func (sc *Scanner) CheckCommit(c Commit) []Finding {
 	id := "commit:" + c.ID
+	out := sc.checkWritten(id, c)
+	if c.written != nil {
+		out = addNew(out, sc.checkWritten(id, *c.written))
+	}
+	return append(out, sc.scanSigned(id+" header", c.headers)...)
+}
+
+// checkWritten judges the identities and the message of c.
+func (sc *Scanner) checkWritten(id string, c Commit) []Finding {
 	var out []Finding
 	for _, e := range []struct{ kind, email string }{
 		{"author-email", c.AuthorEmail}, {"committer-email", c.CommitterEmail},
 	} {
-		if !isNoreply(e.email) {
-			out = append(out, Finding{Rule: RuleCommit, Kind: e.kind, File: id})
-		}
+		out = append(out, sc.checkAddress(id, e.kind, e.email)...)
 	}
 	for _, name := range []string{c.AuthorName, c.CommitterName} {
-		for _, f := range sc.ScanText(id, name) {
+		for _, f := range sc.scanObject(id, name) {
 			f.Kind, f.Rule = "name-"+f.Kind, RuleCommit
 			out = append(out, f)
 		}
 	}
-	return append(out, sc.ScanText(id+" message", blankOwnTrailers(c.Message))...)
+	return append(out, sc.scanObject(id+" message", blankOwnTrailers(c.Message))...)
+}
+
+// githubLocal is the part before the "@" of a noreply address of GitHub: an
+// account name, behind the number of the account or not.
+var githubLocal = regexp.MustCompile(`^(?:(\d+)\+)?[A-Za-z0-9-]+(?:\[bot\])?$`)
+
+// checkAddress is P4 for the address of an identity, a finding of kind when it
+// is no noreply address. One that is passes the identity rules whatever it
+// holds, so its name part is searched for secrets, real values and the words of
+// the owner, and its domain for the first two. An account name of GitHub is
+// public: the words are not looked for in it.
+func (sc *Scanner) checkAddress(id, kind, address string) []Finding {
+	if !isNoreply(address) {
+		return []Finding{{Rule: RuleCommit, Kind: kind, File: id}}
+	}
+	at := strings.LastIndexByte(address, '@')
+	local, domain := address[:at], address[at+1:]
+	secrets, words := sc.forAddress(false), sc.forAddress(true)
+	var found []Finding
+	if m := githubLocal.FindStringSubmatch(local); m != nil && strings.EqualFold(domain, "users.noreply.github.com") {
+		found = addNew(secrets.scanObject(id, local), words.scanObject(id, m[1]))
+	} else {
+		found = words.scanObject(id, local)
+	}
+	found = append(found, secrets.scanObject(id, domain)...)
+	for i := range found {
+		found[i].Rule, found[i].Kind, found[i].Line = RuleCommit, "name-"+found[i].Kind, 0
+	}
+	return found
+}
+
+// forAddress is sc with the secret rules, the real values and, with words, the
+// words of the owner. No marker counts.
+func (sc *Scanner) forAddress(words bool) *Scanner {
+	cp := *sc
+	cp.noMarks, cp.rules = true, nil
+	for _, r := range sc.rules {
+		if r.secret || words && r.kind == KindTerm {
+			cp.rules = append(cp.rules, r)
+		}
+	}
+	return &cp
 }
 
 // ownTrailer is the "Step-Head: <sha>" trailer a squash-merge tool writes into
@@ -68,34 +121,15 @@ func isNoreply(email string) bool {
 }
 
 // CommitsInRange lists the commits of "git log <rng>" in dir (for example
-// "base..head"). git runs with a scrubbed environment: no user or system
-// config, no inherited variables except PATH.
+// "base..head"), read from their objects. git runs with a scrubbed
+// environment: no user or system config, no inherited variables except PATH.
+// A commit that cannot be read or parsed is an error.
 func CommitsInRange(ctx context.Context, dir string, revs ...string) ([]Commit, error) {
-	const sep, end = "\x1f", "\x1e"
-	format := strings.Join([]string{"%H", "%an", "%ae", "%cn", "%ce", "%B"}, sep) + end
-	cmd := exec.CommandContext(ctx, "git", append(append([]string{"log", "--format=" + format}, revs...), "--")...)
-	cmd.Dir = dir
-	cmd.Env = gitEnv(ctx)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	raw, err := cmd.Output()
+	ids, err := gitOut(ctx, dir, append(append([]string{"log", "--no-show-signature", "--format=%H"}, revs...), "--")...)
 	if err != nil {
-		return nil, fmt.Errorf("privguard: git log %s: %v: %s", strings.Join(revs, " "), err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("privguard: git log %s: %w", strings.Join(revs, " "), err)
 	}
-	var out []Commit
-	for _, rec := range strings.Split(string(raw), end) {
-		rec = strings.TrimLeft(rec, "\n")
-		if rec == "" {
-			continue
-		}
-		f := strings.SplitN(rec, sep, 6)
-		if len(f) != 6 {
-			return nil, fmt.Errorf("privguard: unexpected git log record")
-		}
-		out = append(out, Commit{ID: f[0], AuthorName: f[1], AuthorEmail: f[2],
-			CommitterName: f[3], CommitterEmail: f[4], Message: strings.TrimRight(f[5], "\n")})
-	}
-	return out, nil
+	return readCommits(ctx, dir, strings.Fields(string(ids)))
 }
 
 // CheckRange runs CheckCommit on every commit of the range.

@@ -140,3 +140,33 @@
     - ["https://zq:", "made-up-pw", "@", "db.zqhost.zz", ":5432/x qa", "@", "zqmail.zz", " gitleaks", ":allow"]
   want:
     - {rule: P2, kind: email, file: stdin, line: 2}
+# What follows a control character in a message, and what follows a signature
+# in a tag, is read like any other text.
+- id: push-hidden-message-hit
+  op: push
+  commits:
+    - message: ["one\0 qa", "@", "zqmail.zz"]
+      files: [{path: a.txt, lines: [one]}]
+    - message: ["two\n\x1eqb", "@", "zqmail.zz\x1f\x1f\x1f\x1f\x1f"]
+      files: [{path: b.txt, lines: [two]}]
+  tags:
+    - name: v1
+      message: ["-----BEGIN PGP SIGNATURE-----\n\n-----END PGP SIGNATURE-----\nqc", "@", "zqmail.zz"]
+  want:
+    - {rule: P2, kind: email, file: commit message, line: 1}
+    - {rule: P2, kind: email, file: commit message, line: 2}
+    - {rule: P2, kind: email, file: "tag:v1 message", line: 4}
+# The other headers of a commit, what follows its signature included.
+- id: push-hidden-header-hit
+  op: push
+  commits:
+    - headers:
+        - ["zqnote qd", "@", "zqmail.zz"]
+        - "gpgsig -----BEGIN PGP SIGNATURE-----"
+        - " "
+        - " -----END PGP SIGNATURE-----"
+        - [" qe", "@", "zqmail.zz"]
+      files: [{path: a.txt, lines: [one]}]
+  want:
+    - {rule: P2, kind: email, file: commit header, line: 4}
+    - {rule: P2, kind: email, file: commit header, line: 8}
