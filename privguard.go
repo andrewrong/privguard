@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/andrewrong/privguard/internal/findall"
 	"github.com/andrewrong/privguard/internal/gitleaks"
@@ -161,6 +162,9 @@ func New(cfg Config) (*Scanner, error) {
 		lit = strings.TrimSpace(lit)
 		if lit == "" {
 			continue
+		}
+		if !utf8.ValidString(lit) { // its pattern would not compile
+			return nil, fmt.Errorf("privguard: a literal is %w", ErrTermsNotUTF8)
 		}
 		sc.rules = append(sc.rules, rule{rule: RuleIdentity, kind: "owner-literal", re: termRE(lit)})
 	}

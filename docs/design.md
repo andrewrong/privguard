@@ -275,6 +275,24 @@ Words lists: a word matches as a whole word, ignoring case. A numeric word (at
 least four digits) also matches however it is written: thousands separators,
 spaces, dashes and a `+86` prefix are ignored.
 
+A words list is UTF-8 text, one word or phrase per line; blank lines and lines
+starting with `#` are ignored. Lines end with LF, CRLF or CR. Before a line is
+read, these characters of zero width are removed from it: U+200B, U+200C,
+U+200D, U+2060 and U+FEFF, the byte order mark of the start of a file among
+them. A list of only such characters, comments and blank lines holds no word.
+
+A list that is not UTF-8 (UTF-16, GBK, Latin-1, ...), or that holds a NUL byte
+as UTF-16 without a byte order mark does, cannot be read: the commands that
+check end with 2, `compare` too, the library returns an error
+(`ErrTermsNotUTF8`), and `doctor` reports a problem. The message names the file
+and says that it is not UTF-8; it quotes nothing of it.
+
+Still not handled in a list: a comment at the end of a line, quotes and commas
+as separators (all of them are part of the word). Nor are these differences
+between a word and the checked text: full-width and half-width forms, the NFC
+and NFD forms of Unicode, and, in the checked text, characters of zero width and
+the other kinds of space.
+
 ## Precise amounts in test data
 
 An amount, share count or cost with more than 3 significant digits in test data

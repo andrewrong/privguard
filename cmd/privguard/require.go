@@ -30,9 +30,17 @@ func (s settings) requiredTerms(home string) error {
 	case privguard.TermsEmpty:
 		why = "has no word"
 	default:
-		why = "cannot be read"
+		why = "cannot be read" + whyUnreadable(filepath.Join(home, "words", s.Name+".txt"))
 	}
 	return fmt.Errorf("[[repo]] %q says require_terms, but its words list words/%s.txt %s", s.Name, s.Name, why)
+}
+
+// whyUnreadable is what to add to "cannot be read" about the words list at path.
+func whyUnreadable(path string) string {
+	if _, err := privguard.LoadTerms(path); errors.Is(err, privguard.ErrTermsNotUTF8) {
+		return " (it is not UTF-8)"
+	}
+	return ""
 }
 
 // projectCount is what scan says about the repository's own words list: a

@@ -1,10 +1,13 @@
 package privguard
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 // Placeholder replaces a line that holds something the owner must not see in
@@ -14,9 +17,23 @@ const Placeholder = "[该行含敏感内容，已隐去]"
 // maxTermsFile bounds the terms file; a list longer than this is a mistake.
 const maxTermsFile = 1 << 20
 
+// unseen removes the characters of zero width that an editor does not show; a
+// word holding one would match no text.
+var unseen = strings.NewReplacer("\u200b", "", "\u200c", "", "\u200d", "", "\u2060", "", "\ufeff", "")
+
+// lineEnds makes CRLF and a lone CR a line feed.
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// ErrTermsNotUTF8 is in the error for a terms file that is not UTF-8 text:
+// UTF-16, GBK and Latin-1 among them.
+var ErrTermsNotUTF8 = errors.New("not UTF-8")
+
 // LoadTerms reads the project-local sensitive-terms list:
-// one term or phrase per line, blank lines and lines starting with # ignored.
-// A missing file is an empty list, not an error. The terms are owner data;
+// one term or phrase per line (LF, CRLF or CR), blank lines and lines starting
+// with # ignored. Characters of zero width, the byte order mark among them, are
+// removed.
+// A missing file is an empty list, not an error. A file that is not UTF-8, or
+// holds a NUL byte as UTF-16 does, is ErrTermsNotUTF8. The terms are owner data;
 // nothing here logs or returns them in an error.
 func LoadTerms(path string) ([]string, error) {
 	raw, err := os.ReadFile(path)
@@ -29,8 +46,12 @@ func LoadTerms(path string) ([]string, error) {
 	if len(raw) > maxTermsFile {
 		return nil, fmt.Errorf("privguard: terms file is over %d bytes", maxTermsFile)
 	}
+	if !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 {
+		return nil, fmt.Errorf("privguard: terms file %s is %w", termsName(path), ErrTermsNotUTF8)
+	}
 	var out []string
-	for _, line := range strings.Split(string(raw), "\n") {
+	// The byte order mark is one of the characters unseen removes.
+	for _, line := range strings.Split(lineEnds.Replace(unseen.Replace(string(raw))), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -38,6 +59,15 @@ func LoadTerms(path string) ([]string, error) {
 		out = append(out, line)
 	}
 	return out, nil
+}
+
+// termsName is what an error calls the terms file at path: its name, under
+// "words/" in a config directory. The directories above are never said.
+func termsName(path string) string {
+	if filepath.Base(filepath.Dir(path)) == "words" {
+		return "words/" + filepath.Base(path)
+	}
+	return filepath.Base(path)
 }
 
 func scrubPathErr(err error) error {

@@ -64,6 +64,8 @@ privguard 自己向外发送只有三处：`review` 把没有命中规则的新�
     vault/<name>.fp      某个数据来源的指纹
     review/              大模型检查的进度、可疑处记录和编号用的密钥
 
+词表必须是 UTF-8（开头的 BOM 可有可无；换行用 LF、CRLF 或 CR；词里的零宽字符会被去掉）。UTF-16、GBK 等词表会被拒绝，退出码 2。
+
 `config.toml` 示例：
 
     version = 1
