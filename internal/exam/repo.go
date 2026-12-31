@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/andrewrong/privguard"
@@ -80,8 +79,22 @@ func (c Case) build(ctx context.Context, template, dir string) error {
 	if err != nil {
 		return err
 	}
-	_, err = git(ctx, dir, stream, "fast-import", "--quiet")
-	return err
+	if _, err = git(ctx, dir, stream, "fast-import", "--quiet"); err != nil {
+		return err
+	}
+	return c.dropInnerRefs(ctx, dir)
+}
+
+// dropInnerRefs removes the refs fast-import made for the nested tags.
+func (c Case) dropInnerRefs(ctx context.Context, dir string) error {
+	for _, t := range c.Tags {
+		for in := t.Inner; in != nil; in = in.Inner {
+			if _, err := git(ctx, dir, nil, "update-ref", "-d", "refs/tags/"+in.Name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // history is the input of "git fast-import" that makes the commits and tags.
@@ -94,27 +107,67 @@ func (c Case) history() ([]byte, error) {
 		// 2000-01-01T00:00:00Z
 		fmt.Fprintf(&b, "%s %s <%s> 946684800 +0000\n", role, or(name, "exam"), or(email, noreply))
 	}
-	commits := slices.Concat(c.Base, c.Commits)
-	for i, commit := range commits {
-		fmt.Fprintf(&b, "commit refs/heads/main\nmark :%d\n", i+1)
-		signed("author", commit.Author, commit.Email)
-		signed("committer", commit.Committer, commit.CommitterEmail)
-		data([]byte(or(commit.Message, "exam") + "\n"))
-		for _, f := range commit.Files {
-			if !filepath.IsLocal(filepath.FromSlash(string(f.Path))) {
-				return nil, errors.New("a file of an exam leaves its repository")
+	// Every commit has a mark of its own, counted from 1.
+	mark := 0
+	// add puts commits on ref, the first on the commit marked from (0: on what
+	// ref holds), and returns the mark of the last.
+	add := func(ref string, from int, commits []Commit) (int, error) {
+		for _, commit := range commits {
+			mark++
+			fmt.Fprintf(&b, "commit %s\nmark :%d\n", ref, mark)
+			signed("author", commit.Author, commit.Email)
+			signed("committer", commit.Committer, commit.CommitterEmail)
+			data([]byte(or(commit.Message, "exam") + "\n"))
+			if from > 0 {
+				fmt.Fprintf(&b, "from :%d\n", from)
 			}
-			fmt.Fprintf(&b, "M 100644 inline %s\n", f.Path)
-			data(f.content())
+			from = mark
+			for _, f := range commit.Files {
+				if !filepath.IsLocal(filepath.FromSlash(string(f.Path))) {
+					return 0, errors.New("a file of an exam leaves its repository")
+				}
+				fmt.Fprintf(&b, "M 100644 inline %s\n", f.Path)
+				data(f.content())
+			}
 		}
-		if i == len(c.Base)-1 {
-			fmt.Fprintf(&b, "reset refs/remotes/origin/main\nfrom :%d\n\n", i+1)
+		return from, nil
+	}
+	const main = "refs/heads/main"
+	tip, err := add(main, 0, c.Base)
+	if err != nil {
+		return nil, err
+	}
+	if tip > 0 {
+		fmt.Fprintf(&b, "reset refs/remotes/origin/main\nfrom :%d\n\n", tip)
+	}
+	if tip, err = add(main, tip, c.Commits); err != nil {
+		return nil, err
+	}
+	for _, branch := range c.Branches {
+		if _, err := add("refs/heads/"+branch.Name, tip, branch.Commits); err != nil {
+			return nil, err
 		}
 	}
 	for _, t := range c.Tags {
-		fmt.Fprintf(&b, "tag %s\nfrom :%d\n", t.Name, len(commits))
-		signed("tagger", t.Tagger, t.Email)
-		data([]byte(or(t.Message, "exam") + "\n"))
+		// A ref outside the branches: fast-import needs one for a commit.
+		from, err := add("refs/exam/"+t.Name, tip, t.Commits)
+		if err != nil {
+			return nil, err
+		}
+		// write writes the tag, after the one it points to, and returns its mark.
+		var write func(t Tag) int
+		write = func(t Tag) int {
+			target := from
+			if t.Inner != nil {
+				target = write(*t.Inner)
+			}
+			mark++
+			fmt.Fprintf(&b, "tag %s\nmark :%d\nfrom :%d\n", t.Name, mark, target)
+			signed("tagger", t.Tagger, t.Email)
+			data([]byte(or(t.Message, "exam") + "\n"))
+			return mark
+		}
+		write(t)
 	}
 	return b.Bytes(), nil
 }
@@ -124,7 +177,7 @@ func (c Case) history() ([]byte, error) {
 func (c Case) approved() []privguard.ApprovedImage {
 	var out []privguard.ApprovedImage
 	for _, path := range c.Approved {
-		for _, commit := range append(append([]Commit(nil), c.Base...), c.Commits...) {
+		for _, commit := range c.allCommits() {
 			for _, f := range commit.Files {
 				sum := sha256.Sum256(f.content())
 				out = append(out, privguard.ApprovedImage{Path: string(path), SHA256: hex.EncodeToString(sum[:])})

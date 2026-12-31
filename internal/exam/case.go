@@ -8,6 +8,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -82,7 +83,9 @@ type Case struct {
 	Base    []Commit `yaml:"base" json:"base,omitempty"`       // what the remote already has
 	Commits []Commit `yaml:"commits" json:"commits,omitempty"` // what comes on top
 	Ref     Str      `yaml:"ref" json:"ref,omitempty"`         // the remote ref of the push
-	Tags    []Tag    `yaml:"tags" json:"tags,omitempty"`       // annotated tags pushed along
+	// Branches are further branches, each with commits on top of those above.
+	Branches []Branch `yaml:"branches" json:"branches,omitempty"`
+	Tags     []Tag    `yaml:"tags" json:"tags,omitempty"` // annotated tags pushed along
 
 	// Want is every hit expected; none means the input must pass.
 	Want []Hit `yaml:"want" json:"want,omitempty"`
@@ -112,12 +115,47 @@ type File struct {
 	Size   int   `yaml:"size" json:"size,omitempty"`     // that many bytes instead of lines
 }
 
-// Tag is one annotated tag of the last commit.
+// Branch is a branch besides the one of the case. No push names it.
+type Branch struct {
+	Name    string   `yaml:"name" json:"name"`
+	Commits []Commit `yaml:"commits" json:"commits"`
+}
+
+// Tag is one annotated tag of the last commit, or of commits of its own.
 type Tag struct {
 	Name    string `yaml:"name" json:"name"`
 	Tagger  Str    `yaml:"tagger" json:"tagger,omitempty"` // left out: a plain one
 	Email   Str    `yaml:"email" json:"email,omitempty"`
 	Message Str    `yaml:"message" json:"message,omitempty"`
+	// Commits are made on top for the tag alone: no branch reaches them.
+	Commits []Commit `yaml:"commits" json:"commits,omitempty"`
+	// Inner is an annotated tag that this one points to in place of a commit.
+	// No ref names it: the program finds it only through this one.
+	Inner *Tag `yaml:"inner" json:"inner,omitempty"`
+}
+
+// allTags are the tags of the case, the nested ones included.
+func (c Case) allTags() []Tag {
+	var out []Tag
+	for _, t := range c.Tags {
+		out = append(out, t)
+		for in := t.Inner; in != nil; in = in.Inner {
+			out = append(out, *in)
+		}
+	}
+	return out
+}
+
+// allCommits are the commits of the case, wherever they are.
+func (c Case) allCommits() []Commit {
+	out := slices.Concat(c.Base, c.Commits)
+	for _, b := range c.Branches {
+		out = append(out, b.Commits...)
+	}
+	for _, t := range c.Tags {
+		out = append(out, t.Commits...)
+	}
+	return out
 }
 
 // Hit is one line of the list of hits: where a rule matched and how often.

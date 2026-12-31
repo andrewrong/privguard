@@ -253,9 +253,11 @@ Each entry needs both members; others are ignored. The file has no version.
 `scan` and `check-text` never honour a marker, whatever the repository. For
 `check-push` the file counts as a remote already has it, and only in a repository
 registered as private;
-a file that is missing there or cannot be read registers nothing. The marker
-`gitleaks:allow`, for the secret rules, needs no registration and counts in the
-same repositories. `privguard:computed` only keeps a line out of the reminder of
+a file that is missing there or cannot be read registers nothing.
+`privguard:allow <id>` exempts identity matches (P2, except a real value of a
+vault) and `password-literal`, no other secret. The marker `gitleaks:allow`, for
+the secret rules, `password-literal` included, needs no registration and counts
+in the same repositories. `privguard:computed` only keeps a line out of the reminder of
 precise amounts.
 
 ## Commands you configure

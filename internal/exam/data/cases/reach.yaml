@@ -1,0 +1,118 @@
+# Where a push or a scan has to look beyond the plain history of one branch,
+# and what a private repository still refuses.
+# The words and the fingerprinted values in the names of files.
+- id: push-file-names-hit
+  op: push
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  commits:
+    - files:
+        - {path: ["notes/zq", "alias.txt"], lines: [one]}
+        - {path: ["notes/acct-7310", "4829", "15.txt"], lines: [two]}
+  want:
+    - {rule: P2, kind: path-owner-literal, file: "notes/[redacted:owner-literal].txt"}
+    - {rule: P2, kind: path-real-data, file: "notes/acct-[redacted:real-data].txt"}
+- id: scan-file-names-hit
+  op: scan
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  commits:
+    - files:
+        - {path: ["notes/zq", "alias.txt"], lines: [one]}
+        - {path: ["notes/acct-7310", "4829", "15.txt"], lines: [two]}
+  want:
+    - {rule: P2, kind: path-owner-literal, file: "notes/[redacted:owner-literal].txt"}
+    - {rule: P2, kind: path-real-data, file: "notes/acct-[redacted:real-data].txt"}
+# A scan reads every branch and tag, not only what HEAD reaches: another branch,
+# a commit that only a tag reaches, and the name of a tag.
+- id: scan-reach-hit
+  op: scan
+  words: [["zq", "alias"]]
+  commits:
+    - files: [{path: a.txt, lines: [one]}]
+  branches:
+    - name: side
+      commits:
+        - files: [{path: branch.txt, lines: [["qa", "@", "zqmail.zz"]]}]
+  tags:
+    - name: v1
+      commits:
+        - files: [{path: tagged.txt, lines: [["qb", "@", "zqmail.zz"]]}]
+    - {name: zqalias}
+  want:
+    - {rule: P2, kind: email, file: branch.txt, line: 1}
+    - {rule: P2, kind: email, file: tagged.txt, line: 1}
+    - {rule: P4, kind: name-owner-literal, file: "tag:[redacted:owner-literal]"}
+# A tag of a tag: only the message of the inner one, which no ref names, holds
+# a value.
+- id: push-nested-tag-hit
+  op: push
+  commits:
+    - files: [{path: a.txt, lines: [one]}]
+  tags:
+    - name: outer
+      inner: {name: inner, message: ["qa", "@", "zqmail.zz"]}
+  want:
+    - {rule: P2, kind: email, file: "tag:inner message", line: 1}
+- id: scan-nested-tag-hit
+  op: scan
+  commits:
+    - files: [{path: a.txt, lines: [one]}]
+  tags:
+    - name: outer
+      inner: {name: inner, message: ["qa", "@", "zqmail.zz"]}
+  want:
+    - {rule: P2, kind: email, file: "tag:inner message", line: 1}
+# A private repository honours markers, each for its own sort of value: a
+# reason the remote has registered excuses what is private and a password
+# literal, the gitleaks marker excuses secrets, and neither a real value. A
+# reason nobody registers, or only this push does, excuses nothing.
+- id: push-private-markers
+  op: push
+  private: true
+  words: [["zq", "alias"]]
+  vault: [["7310", "4829", "15"]]
+  base:
+    - files:
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up"]
+  commits:
+    - files:
+        - path: .privguard/allow.yaml
+          lines: ["reasons:", "  - id: sample", "    why: made up", "  - id: fresh", "    why: made up"]
+        - path: a.txt
+          lines:
+            - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " privguard", ":allow sample"]
+            - ["-----BEG", "IN PRIV", "ATE KEY-----", " privguard", ":allow sample"]
+            - ["https://zq:", "made-up-pw", "@", "db.zqhost.zz/x", " privguard", ":allow sample"]
+            - ["account 7310", "4829", "15", " privguard", ":allow sample"]
+            - ["pass", "wd = \"zq0000", "made-up\"", " privguard", ":allow sample"]
+            - ["by zq", "alias", " privguard", ":allow sample"]
+            - ["qa", "@", "zqmail.zz", " privguard", ":allow sample"]
+            - ["ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
+            - ["-----BEG", "IN PRIV", "ATE KEY-----", " gitleaks", ":allow"]
+            - ["https://zq:", "made-up-pw", "@", "db.zqhost.zz/x", " gitleaks", ":allow"]
+            - ["pass", "wd = \"zq0000", "made-up\"", " gitleaks", ":allow"]
+            - ["by zq", "alias", " gitleaks", ":allow"]
+            - ["qa", "@", "zqmail.zz", " gitleaks", ":allow"]
+            - ["account 7310", "4829", "15", " gitleaks", ":allow"]
+            - ["pass", "wd = \"zq0000", "made-up\"", " privguard", ":allow nobody"]
+            - ["by zq", "alias", " privguard", ":allow nobody"]
+            - ["qa", "@", "zqmail.zz", " privguard", ":allow nobody"]
+            - ["pass", "wd = \"zq0000", "made-up\"", " privguard", ":allow fresh"]
+            - ["by zq", "alias", " privguard", ":allow fresh"]
+            - ["qa", "@", "zqmail.zz", " privguard", ":allow fresh"]
+  want:
+    - {rule: P1, kind: github-pat, file: a.txt, line: 1}
+    - {rule: P1, kind: private-key, file: a.txt, line: 2}
+    - {rule: P1, kind: url-credentials, file: a.txt, line: 3}
+    - {rule: P2, kind: real-data, file: a.txt, line: 4}
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 12}
+    - {rule: P2, kind: email, file: a.txt, line: 13}
+    - {rule: P2, kind: real-data, file: a.txt, line: 14}
+    - {rule: P1, kind: password-literal, file: a.txt, line: 15}
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 16}
+    - {rule: P2, kind: email, file: a.txt, line: 17}
+    - {rule: P1, kind: password-literal, file: a.txt, line: 18}
+    - {rule: P2, kind: owner-literal, file: a.txt, line: 19}
+    - {rule: P2, kind: email, file: a.txt, line: 20}

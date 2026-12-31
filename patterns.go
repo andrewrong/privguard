@@ -25,8 +25,9 @@ func builtinRules() []rule {
 	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
 
 	return append([]rule{
-		// P1: known credential formats are the gitleaks rules; here only the shapes they do not cover on one line. The
-		// inline marker never exempts these.
+		// P1: known credential formats are the gitleaks rules; here only the shapes they do not cover on one line.
+		// Where markers count, gitleaks:allow exempts all three; a registered
+		// "privguard:allow" reason exempts the password literal only.
 		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`), keep: keepPrivateKey},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
 			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
