@@ -539,3 +539,26 @@ func TestDoctorSendsNoCredentialsAlongRedirects(t *testing.T) {
 		}
 	}
 }
+
+// The other ways GitHub limits the rate each go through one run of the command;
+// "403, nothing left" does in TestDoctorGitHubEndToEnd.
+func TestDoctorEveryRateLimitWholeCommand(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"429, nothing left", "403, retry after", "429, retry after"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			limited, ok := limitedAnswers()[name]
+			if !ok {
+				t.Fatal("no such answer")
+			}
+			c := newCheckup(t)
+			c.enable()
+			c.onGitHub("a", "private")
+			c.onGitHub("b", "private")
+			c.onGitHub("c", "private")
+			c.onGitHub("d", "")
+			limitAfterOne(c.github, limited)
+			wantLimited(t, c.github, c.doctor(), name)
+		})
+	}
+}

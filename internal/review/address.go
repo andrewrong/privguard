@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/andrewrong/privguard"
 )
@@ -24,7 +26,7 @@ type address struct{ re *regexp.Regexp }
 // it is written there. Nothing the repository holds is asked, so no content can
 // name an address of its own.
 func originAddress(ctx context.Context, dir string) (address, error) {
-	cmd := exec.CommandContext(ctx, "git", "config", "--local", "--get-all", "remote.origin.url")
+	cmd := exec.CommandContext(ctx, "git", "config", "--local", "--null", "--get-all", "remote.origin.url")
 	cmd.Dir, cmd.Env = dir, privguard.ScrubbedGitEnv()
 	out, err := cmd.Output()
 	var exit *exec.ExitError
@@ -34,7 +36,8 @@ func originAddress(ctx context.Context, dir string) (address, error) {
 	if err != nil {
 		return address{}, fmt.Errorf("review: read the address of origin: %w", err)
 	}
-	first, _, _ := strings.Cut(string(out), "\n") // the one git fetches from
+	// The one git fetches from, with any line break it holds.
+	first, _, _ := strings.Cut(string(out), "\x00")
 	return parseAddress(first), nil
 }
 
@@ -55,8 +58,20 @@ func parseAddress(raw string) address {
 	if !ok || host == "" || len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return address{}
 	}
-	return address{regexp.MustCompile(`(?i)` + regexp.QuoteMeta(host) + `[/:](` +
-		regexp.QuoteMeta(parts[0]) + `)/` + regexp.QuoteMeta(parts[1]))}
+	if !isText(host) || !isText(parts[0]) || !isText(parts[1]) {
+		return address{}
+	}
+	re, err := regexp.Compile(`(?i)` + regexp.QuoteMeta(host) + `[/:](` +
+		regexp.QuoteMeta(parts[0]) + `)/` + regexp.QuoteMeta(parts[1]))
+	if err != nil { // too long for an expression; err would repeat the address
+		return address{}
+	}
+	return address{re}
+}
+
+// isText reports whether s is UTF-8 without a control character.
+func isText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // hide is text with ownerWord for the account wherever the address stands.
