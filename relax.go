@@ -129,8 +129,9 @@ func keepPrivateKey(line string, s, e int) bool {
 }
 
 // gitleaksAllow is the inline marker gitleaks itself honours; a line that
-// carries it has no P1 hit. It never exempts P2, and never exempts a value
-// the caller supplied as its own secret.
+// carries it has no P1 hit. It exempts what overlapping matches merge into,
+// when a secret is among them, the identity matches in it too: but never a
+// local path, and never a value the caller supplied as its own secret.
 const gitleaksAllow = "gitleaks:allow"
 
 // envTemplate reports whether base is a committed environment template
