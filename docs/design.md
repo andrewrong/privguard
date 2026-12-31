@@ -1442,8 +1442,14 @@ line, not for the whole line. `gitleaks:allow` exempts the secrets: the matches
 of the gitleaks rules, `private-key`, `url-credentials` and `password-literal`;
 not the words list, addresses or the other identity matches. `privguard:allow
 <id>` exempts those identity matches and `password-literal`, but no other
-secret. A match that overlaps another secret counts as that secret. The id has
-to be registered in `.privguard/allow.yaml` as a remote already has it:
+secret. Where matches of the two sorts overlap, each is judged by itself:
+`gitleaks:allow`, and a fingerprint, exempt the secret and never the identity
+match over it, such as a path or a words list entry that holds a token; a
+registered reason exempts the identity match and leaves the secret refused. A
+line that no marker excuses is reported as one match, as named by the earlier
+one. The password of a URL with the host behind it reads like an email address:
+that is part of `url-credentials`, not an identity match. Secrets that overlap
+one another are judged as one secret. The id has to be registered in `.privguard/allow.yaml` as a remote already has it:
 
     reasons:
       - id: rule-definition
