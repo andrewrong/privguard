@@ -25,11 +25,11 @@ func builtinRules() []rule {
 	// The first line of a PEM or PGP private key, and of one in the SSH2 form.
 	keyBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY(?: BLOCK)?-----|---- BEG`, `IN SSH2 [A-Z ]*PRIV`, `ATE KEY ----`)
 
-	return append([]rule{
+	return slices.Concat([]rule{
 		// P1: known credential formats are the gitleaks rules; here only the shapes they do not cover on one line.
 		// Where markers count, gitleaks:allow exempts all three; a registered
 		// "privguard:allow" reason exempts the password literal only.
-		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(keyBegin),
+		{rule: RuleSecrets, kind: keyKind, secret: true, re: regexp.MustCompile(keyBegin),
 			pre: containsAny(`-----BEG`, `---- BEG`), keep: keepPrivateKey},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
 			`://[^/\s:@]*:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
@@ -47,7 +47,7 @@ func builtinRules() []rule {
 			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
 		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`), keep: notZeroChatID},
 		cardRule(),
-	}, phoneRules()...)
+	}, unquotedRules(), phoneRules())
 }
 
 // The prefilters are cheap necessary conditions for a rule's regexp: when one

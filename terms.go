@@ -9,8 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/andrewrong/privguard/internal/gitleaks"
 )
 
 // Placeholder replaces a line that holds something the owner must not see in
@@ -108,11 +106,8 @@ func (r *LineRedactor) Redact(text string) (string, int) {
 	}
 	lines := strings.Split(text, "\n")
 	n := 0
-	onCurl := false
-	for i, line := range lines {
-		on := onCurl
-		onCurl = gitleaks.GoesOnCurl(line, on)
-		if len(r.sc.within(on).hits(line)) > 0 {
+	for i, hs := range r.sc.lineHits(lines) {
+		if len(hs) > 0 {
 			lines[i] = Placeholder
 			n++
 		}

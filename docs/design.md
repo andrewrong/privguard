@@ -150,7 +150,7 @@ directory you give it and the `core.hooksPath` that was set before.
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
 | P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, bank card numbers, the words lists, real values of the vault. |
-| P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
+| P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, env files). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
 
 ### File types
@@ -186,6 +186,10 @@ The type is only the first question. Every file is still held to the size limit
 and the binary check (a file without an extension that is not text is `binary`),
 and every text rule, words list and vault applies to its content, except that of
 a binary asset (below). Forbidden kinds stay forbidden.
+
+An env file is `.env`, a name that starts with `.env.` or ends in `.env`
+(`prod.env`), or `.envrc`. A template (a name that ends in `.env.example`,
+`.env.sample` or `.env.template`) is none.
 
 ### Binary assets
 
@@ -266,10 +270,39 @@ quotes of a JSON string. A password without quotes may hold
 (or goes on such a line) passes the command on to the next line, whose `-u` is
 judged; a push sees this up to 32 unchanged lines back.
 
+Without quotes. The rule `password-literal` also refuses a value that has none, in
+configuration files only: env files and their templates, `yaml yml ini conf cfg
+toml properties`. The key stands at the start of a line (indented, commented
+out, behind `-` or `export`) or of an entry of a flow mapping, and `=` or `:`
+follows it. What counts is its last part (parts are split at `.`, `_`, `-` and
+camelCase):
+
+- `password`, `passwd`, `pwd`, `pass`: a value of 8 characters or more;
+- `secret`, `token`, `api_key`, `apikey`: such a value that also has both
+  letters and digits.
+
+It passes: variables and references (`$NAME`, `${…}`, `{{…}}`, `<…>`; in YAML a
+tag `!…` and an alias `*…`), placeholders (those of the quoted rule, and a value
+that holds `changeme`, `example` or `xxxx`, starts with `your-`, or is made of
+words such as `test`, `password`, `secret` only), numbers, paths, URLs and text
+with spaces, in a flow mapping too. A comment behind the value is no part of it. The markers are those
+of the quoted form. Every check that knows the name of the file judges it
+(`check-push`, `scan`, `Scan`, `PushGate`, `ScanPublication`), and `review`
+withholds such a line. `check-text`, `ScanText` and `Redact` know no name and do
+not look for it.
+
 Keys and URLs: `private-key` is the first line of a private key in the PEM, PGP
-or SSH2 form; public keys pass. `url-credentials` is a password in a URL, with a
+or SSH2 form; public keys pass. A key written in one line, its line breaks as
+`\n`, is one too. `url-credentials` is a password in a URL, with a
 user name or without one (`://:password@host`). Without a user name, a
 placeholder or a reference to a variable passes.
+
+What hides text (`Redact`, `Mask`, `LineRedactor`, `SecretsChecker`) hides a
+private key as a whole, from its first line to its last one, and the number of
+lines stays. A key without a last line takes only what reads as its body with
+it: base64, headers such as `Proc-Type` and empty lines, up to the first other
+text. A piece that was cut off, the body and the last line, is hidden too; the
+checks report the first line only.
 
 Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
@@ -1458,7 +1491,8 @@ gone, changed or not listed. Old lines of the ledger are never removed or
 changed; what a change of the ledger does is seen in review. When the program is
 meant to judge an input differently, that is a change of the exam that the review
 has to agree to. In the case files a value a rule matches is written in
-fragments, joined when the exam runs.
+fragments, joined when the exam runs. A text case with a `file` is judged as the
+content of a file of that name.
 
 ## Compare
 

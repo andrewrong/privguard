@@ -91,6 +91,10 @@ type Case struct {
 	Branches []Branch `yaml:"branches" json:"branches,omitempty"`
 	Tags     []Tag    `yaml:"tags" json:"tags,omitempty"` // annotated tags pushed along
 
+	// File, when given, is the name of the file the lines of a text case are:
+	// they are judged as its content.
+	File string `yaml:"file" json:"file,omitempty"`
+
 	// Redacted, when given, is what Redact makes of the lines of a text case.
 	Redacted []Str `yaml:"redacted" json:"redacted,omitempty"`
 

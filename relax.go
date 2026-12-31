@@ -118,21 +118,7 @@ func keepPrivateKey(line string, s, e int) bool {
 	if end < 0 {
 		return true
 	}
-	body := rest[:end]
-	for _, esc := range []string{`\r`, `\n`} {
-		body = strings.ReplaceAll(body, esc, "")
-	}
-	body = strings.Join(strings.Fields(body), "")
-	if len(body) < minKeyBody {
-		return false
-	}
-	for i := 0; i < len(body); i++ {
-		c := body[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || isDigit(c) || c == '+' || c == '/' || c == '=') {
-			return false
-		}
-	}
-	return true
+	return keyBody(rest[:end])
 }
 
 // gitleaksAllow is the inline marker gitleaks itself honours; a line that
@@ -152,6 +138,14 @@ func envTemplate(base string) bool {
 		}
 	}
 	return false
+}
+
+// envFile reports whether base names a file of environment variables, which is
+// never committed: .env, one of its variants, *.env or .envrc. A template is
+// none.
+func envFile(base string) bool {
+	b := strings.ToLower(base)
+	return !envTemplate(b) && (b == ".envrc" || strings.HasPrefix(b, ".env.") || strings.HasSuffix(b, ".env"))
 }
 
 // assetCaps are the small assets P3 lets through, with their size caps:

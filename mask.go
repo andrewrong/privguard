@@ -1,10 +1,6 @@
 package privguard
 
-import (
-	"strings"
-
-	"github.com/andrewrong/privguard/internal/gitleaks"
-)
+import "strings"
 
 // Masker masks only secrets inside a text: the P1 secret rules (known token
 // formats, private keys, URL credentials) and the exact values the caller
@@ -28,10 +24,9 @@ func NewMasker(own []string) (*Masker, error) {
 func (m *Masker) Mask(text string) (string, []string) {
 	var kinds []string
 	lines := strings.Split(text, "\n")
-	onCurl := false
+	found := m.sc.lineHits(lines)
 	for i, line := range lines {
-		hs := m.sc.within(onCurl).hits(line)
-		onCurl = gitleaks.GoesOnCurl(line, onCurl)
+		hs := found[i]
 		if len(hs) == 0 {
 			continue
 		}

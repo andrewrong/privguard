@@ -80,7 +80,7 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 	limit, isAsset := caps[ext]
 	switch {
 	case envTemplate(base):
-	case base == ".env" || strings.HasPrefix(base, ".env."):
+	case envFile(base):
 		add("forbidden-file")
 	case isAsset:
 		if screenshotName(name) || len(content) > limit {

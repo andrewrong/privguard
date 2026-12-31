@@ -248,6 +248,8 @@ func textLines(text string) []CommittedLine {
 var (
 	keyBeginRE = regexp.MustCompile(`(?i)-{4,5} ?BEGIN[ A-Z0-9_-]{0,100}?PRIVATE KEY(?: BLOCK)? ?-{4,5}`)
 	keyEndRE   = regexp.MustCompile(`(?i)-{4,5} ?END[ A-Z0-9_-]{0,100}?PRIVATE KEY(?: BLOCK)? ?-{4,5}`)
+	// keyMarkerRE is either of the two.
+	keyMarkerRE = regexp.MustCompile(`(?i)-{4,5} ?(BEGIN|END)[ A-Z0-9_-]{0,100}?PRIVATE KEY(?: BLOCK)? ?-{4,5}`)
 )
 
 // keyOpen reports whether a private key goes on after line, given whether one

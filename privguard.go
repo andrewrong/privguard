@@ -86,6 +86,9 @@ const genericKind = "generic-secret"
 // ownKind is the kind of an own-secret finding.
 const ownKind = "own-secret"
 
+// keyKind is the kind of a private key.
+const keyKind = "private-key"
+
 // pathKind is the kind of a local path.
 const pathKind = "abs-path"
 
@@ -94,7 +97,10 @@ type rule struct {
 	kind string
 	re   *regexp.Regexp
 	// pre is a necessary condition for re to match; nil means always.
-	pre    func(string) bool
+	pre func(string) bool
+	// files: the rule judges only lines of a file whose path it accepts; nil:
+	// every text, one of no file included.
+	files  func(path string) bool
 	secret bool // true: gitleaks:allow exempts it, a "privguard:allow" reason only if markable
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
@@ -366,10 +372,9 @@ func (sc *Scanner) Redact(text string) string {
 		return text
 	}
 	lines := strings.Split(text, "\n")
-	onCurl := false
+	found := sc.lineHits(lines)
 	for i, line := range lines {
-		hs := sc.within(onCurl).hits(line)
-		onCurl = gitleaks.GoesOnCurl(line, onCurl)
+		hs := found[i]
 		if len(hs) == 0 {
 			continue
 		}
@@ -413,7 +418,9 @@ func (sc *Scanner) matches(path, line string, scanning bool) []hit {
 func (sc *Scanner) matchesIn(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.candidates(line) {
-		hs = append(hs, r.hits(line, scanning)...)
+		if r.files == nil || path != "" && r.files(path) {
+			hs = append(hs, r.hits(line, scanning)...)
+		}
 	}
 	for _, m := range sc.gl.Blocking(path, line) {
 		hs = append(hs, hit{rule: RuleSecrets, kind: m.ID, secret: true, s: m.Start, e: m.End})

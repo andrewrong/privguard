@@ -73,8 +73,8 @@ func TestPushExtensionlessFile(t *testing.T) {
 
 	// A name that starts with a dot is its own type, as before.
 	repo = published(t)
-	commit(t, repo, ".envrc", "x\n")
-	checkPush(t, repo, home).want(t, "dot file", 1, ".envrc@", "file-type-not-allowed [P3]")
+	commit(t, repo, ".nvmrc", "x\n")
+	checkPush(t, repo, home).want(t, "dot file", 1, ".nvmrc@", "file-type-not-allowed [P3]")
 }
 
 // Types that often hold exported data stay out of the default list.
