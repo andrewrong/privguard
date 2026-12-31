@@ -41,8 +41,12 @@ func besideCredentialURL() map[string]string {
 func TestGitleaksAllowKeepsAddressAfterCredentialURL(t *testing.T) {
 	t.Parallel()
 	for name, line := range besideCredentialURL() {
-		if got := scanKinds(t, Config{}, markedLine(line)); !slices.Equal(got, []string{"ipv4"}) {
-			t.Errorf("%s: got %v, want ipv4", name, got)
+		want := []string{"ipv4"}
+		if strings.HasPrefix(name, "IP host then ") {
+			want = []string{"ipv4", "ipv4"} // the host and the one after it
+		}
+		if got := scanKinds(t, Config{}, markedLine(line)); !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 	}
 }
@@ -74,7 +78,7 @@ func urlRows() []markedRow {
 		//                    alone  address  email        host and port
 		"user and password": {"", "ipv4", "email", "host-port"},
 		"with a port":       {"", "ipv4", "email", "host-port"},
-		"IP host":           {"ipv4", "ipv4", "ipv4 email", "ipv4 host-port"},
+		"IP host":           {"ipv4", "ipv4 ipv4", "ipv4 email", "ipv4 host-port"},
 		"token as user":     {"", "ipv4", "email", "host-port"},
 		"token as password": {"", "ipv4", "email", "host-port"},
 	}

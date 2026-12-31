@@ -152,10 +152,22 @@ token or password context) does not block. It only advises a caller of the
 library (`Scanner.Advise`): `scan` drops it and `check-text` does not check it,
 so a pass is not proof that a text holds no secret.
 
+Values next to each other are each judged by themselves: an address that passes,
+or one character such as a space, comma or colon between two values, hides
+nothing behind it. A rule that consumes the separator behind its value goes on
+searching from the end of the value, gitleaks rules included, and `Redact`
+masks both. A match found there with no separator in front of it does not count,
+so that one long value is not cut in two. Digits after a colon that go on with a
+dot are no port: in `127.0.0.1:` followed by an address, the address is judged.
+
 Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
 longer word or dotted number is not one. Exactly one fake number is allowed:
 138 0000 0000.
+
+Digits in front that read like the start of a number (`150 ` before one) do not
+take it along: a candidate that does not stand alone is looked at again from its
+second character.
 
 Escapes before a number: logs and JSON texts write a line break, a tab or `=`
 as an escape, whose last character is a letter or a digit. What reads as an

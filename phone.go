@@ -35,8 +35,8 @@ const fakePhone = "138" + "0000" + "0000"
 
 func phoneRules() []rule {
 	return []rule{
-		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, read: escape.BeforeNumber, published: publishedPhone, except: amountValues},
-		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, read: escape.BeforeNumber, published: publishedPhone},
+		{rule: RuleIdentity, kind: phoneKind, re: mobileRE, pre: hasPhoneDigits, keep: keepPhone, retry: partOfLonger, read: escape.BeforeNumber, published: publishedPhone, except: amountValues},
+		{rule: RuleIdentity, kind: phoneKind, re: e164RE, pre: contains("+"), keep: keepE164, retry: partOfLonger, read: escape.BeforeNumber, published: publishedPhone},
 	}
 }
 
@@ -68,6 +68,11 @@ func standsAlone(line string, s, e int) bool {
 	}
 	return true
 }
+
+// partOfLonger reports a candidate that does not stand alone. The number that
+// counts may start inside it: digits in front that look like the start of a
+// number must not take it along.
+func partOfLonger(line string, s, e int) bool { return !standsAlone(line, s, e) }
 
 func digitsOf(s string) string {
 	return strings.Map(func(r rune) rune {

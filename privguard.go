@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/andrewrong/privguard/internal/findall"
 	"github.com/andrewrong/privguard/internal/gitleaks"
 )
 
@@ -94,6 +95,9 @@ type rule struct {
 	secret bool // true: gitleaks:allow exempts it, a "privguard:allow" reason only if markable
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
+	// retry reports a candidate span that is rejected in a way that may hide
+	// a match starting inside it; nil: none does.
+	retry func(line string, s, e int) bool
 	// read blanks what may be no part of a match, keeping offsets. The line is
 	// then judged twice, as read gives it and as it is, and a match of either
 	// reading counts. re, keep and span see the reading. nil: as it is only.
@@ -411,7 +415,7 @@ func (r rule) publishedIn(seen string) map[int]int {
 	if r.published == nil {
 		return out
 	}
-	for _, m := range r.re.FindAllStringSubmatchIndex(seen, -1) {
+	for _, m := range r.submatches(seen, seen) {
 		if s, e, ok := r.published(seen, m); ok {
 			out[e] = s
 		}
@@ -436,7 +440,7 @@ func (r rule) hitsIn(line, seen string, scanning bool) []hit {
 	}
 	var out []hit
 	var excepted func(s, e int) bool
-	for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range r.submatches(text, seen) {
 		s, e, ok := r.matched(seen, m)
 		if ok && (r.keep == nil || r.keep(seen, s, e)) {
 			if r.except != nil {
@@ -451,6 +455,19 @@ func (r rule) hitsIn(line, seen string, scanning bool) []hit {
 		}
 	}
 	return out
+}
+
+// submatches are the matches of r.re in text, a masked or unchanged reading
+// seen of a line.
+func (r rule) submatches(text, seen string) [][]int {
+	var retry func(s, e int) bool
+	if r.retry != nil {
+		retry = func(s, e int) bool { return r.retry(seen, s, e) }
+	}
+	return findall.Submatches(r.re, text, func(m []int) (int, int) {
+		s, e, _ := r.matched(seen, m)
+		return s, e
+	}, retry)
 }
 
 // matched is the reported span of the submatch index m of r.re.
