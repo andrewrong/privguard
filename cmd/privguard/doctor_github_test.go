@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -320,6 +321,57 @@ func TestDoctorGitHubEndToEnd(t *testing.T) {
 		t.Parallel()
 		sendsNoCredentials(t)
 	})
+}
+
+// Every unclear answer goes through one run of the command: a private repository
+// and a clone that is not registered push to one remote for each of them.
+func TestDoctorEveryUnclearAnswerWholeCommand(t *testing.T) {
+	// covers: A2
+	t.Parallel()
+	c := newCheckup(t)
+	c.enable()
+	cases := unclearAnswers()
+	// The late ones go first: they are asked about first, and only their limit is
+	// over.
+	names := slices.Sorted(maps.Keys(cases))
+	slices.SortStableFunc(names, func(a, b string) int {
+		switch {
+		case cases[a].late == cases[b].late:
+			return 0
+		case cases[a].late:
+			return -1
+		}
+		return 1
+	})
+	var addresses []string
+	late := 0
+	for i, name := range names {
+		repo := fmt.Sprintf("demo-owner/case%02d", i)
+		addresses = append(addresses, "https://github.com/"+repo+".git")
+		c.github.answer(repo, cases[name].answer)
+		if cases[name].late {
+			late++
+		}
+	}
+	c.pushingTo("notes", "private", addresses...)
+	c.pushingTo("stray", "", addresses...)
+	c.timeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		if late > 0 {
+			late--
+			return longPast(ctx, d)
+		}
+		return noDeadline(ctx, d)
+	}
+
+	r := c.doctor()
+	r.want(t, "unclear answers", 4, fmt.Sprintf("0 problems, %d unknown", len(names)))
+	for i, name := range names {
+		t.Run(name, func(t *testing.T) {
+			repo, reason := fmt.Sprintf("demo-owner/case%02d", i), cases[name].reason
+			r.wantLine(t, "root 1: notes", "unknown:", repo, "not checked", reason)
+			r.wantLine(t, "root 1: stray", "hint:", repo, "not checked", reason)
+		})
+	}
 }
 
 func TestDoctorQueryOrder(t *testing.T) {
