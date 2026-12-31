@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +15,14 @@ func TestCompareVaultRenamedCaseOnly(t *testing.T) {
 	value := "90000" + "00001"
 	old := keyedHome(t, "", value)
 	renamed := keyedHome(t, readFile(t, filepath.Join(old, "vault", "key")), value)
-	config := strings.Replace(ledger, ledgerName, strings.ToUpper(ledgerName), 1)
+	upper := strings.ToUpper(ledgerName)
+	// The fingerprint file is named as the config writes the vault, and not every
+	// file system finds it under another case: it is renamed with the vault.
+	dir := filepath.Join(renamed, "vault")
+	if err := os.Rename(filepath.Join(dir, ledgerName+".fp"), filepath.Join(dir, upper+".fp")); err != nil {
+		t.Fatal(err)
+	}
+	config := strings.Replace(ledger, ledgerName, upper, 1)
 	write(t, renamed, "config.toml", strings.Replace(config, "export-values", "other-values", 1))
 
 	compareHomes(t, old, renamed, repo).want(t, "renamed and replaced", 1,
