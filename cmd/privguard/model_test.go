@@ -24,6 +24,7 @@ import (
 //	exit      the exit status
 //	fail-from the call from which on the exit status is 1
 //	block     wait to be killed
+//	silent    end with status 0 without a byte on standard output
 //	prompt-N, files-N, env-N   standard input, working directory and
 //	          environment of call N
 const modelArg = "play-model"
@@ -56,6 +57,9 @@ func playModel(dir string) {
 	}
 	if from, err := strconv.Atoi(said("fail-from")); err == nil && call >= from {
 		os.Exit(1)
+	}
+	if said("silent") != "" {
+		os.Exit(0)
 	}
 	answer := said("answer")
 	if answer == "" {

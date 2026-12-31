@@ -200,3 +200,24 @@ func TestScanPublicationCoversTagMessages(t *testing.T) {
 	}
 	wantFindings(t, &Refusal{Findings: found}, "tag:v1 message:1: email")
 }
+
+// A branch without a fake data file has nothing to remind of; the branches
+// after it are still looked at.
+//
+// covers: A3
+func TestFakeFileReminderOnLaterBranch(t *testing.T) {
+	t.Parallel()
+	r := pushRepo(t, map[string]string{"a.txt": "one\n"})
+	r.git("checkout", "-q", "-b", "plain")
+	r.commit("plain", noreplyAddr, map[string]string{"b.txt": "two\n"})
+	r.git("checkout", "-q", "-b", "faked", "main")
+	r.commit("faked", noreplyAddr, map[string]string{"c.fake.json": "{}\n"})
+	var warned []string
+	check := PushCheck{Warn: func(text string) { warned = append(warned, text) }}
+	if err := r.push(check, r.line("refs/heads/plain", zeroID)+r.line("refs/heads/faked", zeroID)); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(warned, "\n"); !strings.Contains(got, "c.fake.json: the manifest is missing") {
+		t.Errorf("no reminder for the later branch:\n%s", got)
+	}
+}
