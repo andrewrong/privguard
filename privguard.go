@@ -119,6 +119,7 @@ type rule struct {
 	// markable: a secret rule that judges by shape, so a registered
 	// "privguard:allow" reason exempts its match, as the gitleaks marker does.
 	markable bool
+	long     bool // a word of the words list long enough for raw bytes, see longWord
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -166,7 +167,7 @@ func New(cfg Config) (*Scanner, error) {
 		if !utf8.ValidString(lit) { // its pattern would not compile
 			return nil, fmt.Errorf("privguard: a literal is %w", ErrTermsNotUTF8)
 		}
-		sc.rules = append(sc.rules, rule{rule: RuleIdentity, kind: "owner-literal", re: termRE(lit)})
+		sc.rules = append(sc.rules, rule{rule: RuleIdentity, kind: "owner-literal", re: termRE(lit), long: longWord(lit)})
 	}
 	for _, p := range cfg.ExtraPatterns {
 		re, err := regexp.Compile(p)
@@ -215,8 +216,11 @@ func Redact(text string) string { return defaultScanner().Redact(text) }
 // Scan is Scan with this scanner's config.
 func (sc *Scanner) Scan(name string, content []byte) []Finding {
 	out := sc.checkFiles(name, content, nil)
+	if searchedRaw(name, content) {
+		return append(out, sc.scanAsset(name, name, content)...)
+	}
 	if skipsText(strings.ToLower(path.Ext(name)), content, out) {
-		return out // refused or a binary asset; not read line by line
+		return out // refused; not read
 	}
 	return append(out, sc.scanText(name, name, string(content))...)
 }

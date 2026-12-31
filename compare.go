@@ -163,8 +163,12 @@ func (sc *Scanner) judgeTree(ctx context.Context, dir, commit string) ([]Finding
 	}
 	var out []Finding
 	err = readBlobs(ctx, dir, blobs, func(b blobRef, content []byte, tooBig bool) {
-		if !tooBig && bytes.IndexByte(content[:min(len(content), 8000)], 0) < 0 {
+		switch {
+		case tooBig:
+		case bytes.IndexByte(content[:min(len(content), 8000)], 0) < 0:
 			out = append(out, sc.scanText(b.name, b.name, string(content))...)
+		case searchedRaw(b.name, content):
+			out = append(out, sc.scanAsset(b.name, b.name, content)...)
 		}
 	})
 	return out, err

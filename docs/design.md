@@ -135,8 +135,45 @@ often hold exported data. A repository that needs one names it in `types`.
 
 The type is only the first question. Every file is still held to the size limit
 and the binary check (a file without an extension that is not text is `binary`),
-and every text rule, words list and vault applies to its content. Forbidden
-kinds stay forbidden.
+and every text rule, words list and vault applies to its content, except that of
+a binary asset (below). Forbidden kinds stay forbidden.
+
+### Binary assets
+
+A file of a small asset type other than `svg` (`png jpg jpeg gif webp ico mp3
+wav ogg m4a flac woff woff2 ttf otf`) with a zero byte in its first 8000 is a
+binary asset. It is not text, but what it holds is published, so its raw bytes
+are searched, for what rarely turns up by chance:
+
+- searched: every secret rule that refuses (the gitleaks rules, `private-key`,
+  `url-credentials`, `password-literal`), the caller's own secrets, the words of
+  the words lists and the values of the vault;
+- not searched: email addresses, phone numbers, IP addresses and hosts, paths,
+  chat ids, card numbers, project rules and the advisory `generic-secret`.
+  Compressed data holds bytes of such shapes by chance.
+
+A word is searched only when it is long enough: a numeric word of 6 digits or
+more, any other word of 4 bytes of UTF-8 or more (four letters, two Chinese
+characters). Shorter ones turn up in noise: measured on 1235 system asset files,
+a word was hit by chance, per thousand files, 422 times with 2 letters, 8 times
+with 3, 0.04 times with 4; 2 times with 4 digits and never with 6; 2 times with
+1 Chinese character and never with 2. A value of the vault has 6 digits or more
+by itself. Text files and code are searched for every word, as before. The
+refusing secret rules hit 2 of 822 system asset files, which is accepted.
+
+Most secret rules want a quote, a space, `;` or the end of the line after a
+token. In an asset any byte that is not printable ASCII counts as that too: the
+secrets are searched a second time with such bytes read as spaces. A token that
+runs into a letter or a digit by chance (the checksum after a PNG text chunk) is
+still missed by those rules.
+
+A finding names the file, the kind and the line, counted by the line feeds in
+the bytes; it never holds them. No inline marker counts in a binary asset. An
+approved image is searched like any other, and an asset over its cap is refused
+as `forbidden-file`. An asset that starts like a native program (ELF, Mach-O, or
+`MZ` as Windows programs do) is `binary`, whatever follows. What is compressed
+inside an asset (compressed text chunks of a PNG, the tables of a WOFF font) is
+not seen.
 
 The types a repository already tracks are those of what the remote has. A first
 push to an empty remote (a repository without any remote-tracking ref) takes what
@@ -624,8 +661,9 @@ hold a value.
 
 `scan`, `check-text` and `check-push` look for the values of every `[[vault]]`,
 in every repository, wherever the text rules look: lines, file names, messages,
-names of authors and tags, ref names, standard input. Files whose content the
-other rules do not read (binary, over 1 MiB) are not read for this either. A hit
+names of authors and tags, ref names, standard input, and the raw bytes of
+binary assets (see Binary assets). Other files that the text rules do not read
+(binary, over 1 MiB) are not read for this either. A hit
 is the finding `real-data` (P2; `path-real-data` and so on in a name), once per
 line. It tells the place only: not the value, its category or its vault. Where a
 name is printed, the value in it is masked.
@@ -1517,8 +1555,14 @@ local path included.
 
 ## Known limits
 
-- The content of small images (their metadata included), audio files and fonts
-  is not read: they are judged by type and size only.
+- A binary asset (image, audio, font) is searched for secrets, long words and
+  vault values only (see Binary assets). Addresses, numbers and paths in it, its
+  metadata included, pass.
+- A word of the words list that is shorter than 6 digits (a numeric word) or 4
+  bytes (any other) is not searched in a binary asset: it would be found by
+  chance far too often.
+- What is compressed or encoded inside a file is not seen, and neither is text
+  stored as UTF-16. Text shown in a picture is not recognised.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
 - `Check`, and so `review`, cannot tell a real number of at most three

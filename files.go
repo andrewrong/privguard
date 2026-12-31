@@ -94,14 +94,19 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 	if len(content) > MaxFileBytes {
 		add("too-large")
 	}
-	if binaryAsset(ext) {
-		if hasMagic(content) { // a native binary is not an asset by its name
-			add("binary")
-		}
-	} else if isBinary(content) {
+	switch {
+	case isAsset && isProgram(content): // a program is not an asset by its name
+		add("binary")
+	case !binaryAsset(ext) && isBinary(content):
 		add("binary")
 	}
 	return out
+}
+
+// isProgram reports the header of a native program. MZ, that of a PE file,
+// counts for the asset types only: see isBinary.
+func isProgram(b []byte) bool {
+	return hasMagic(b) || bytes.HasPrefix(b, []byte("MZ"))
 }
 
 // A PE file starts with MZ and always has NUL bytes in its header, so the NUL
