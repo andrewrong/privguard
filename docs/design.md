@@ -250,8 +250,11 @@ searching from the end of the value, gitleaks rules included, and `Redact`
 masks both. A match found there with no separator in front of it does not count,
 so that one long value is not cut in two. Digits after a colon that go on with a
 dot are no port: in `127.0.0.1:` followed by an address, the address is judged.
-The curl password rule takes a line up to its last `-u`, so it is asked again for
-what is in front of each password found: every command of a line is judged.
+The vendored curl password rule runs from `curl` to the last `-u` of a line, so
+it is read in two halves: the command once, then every `-u` or `--user` behind it
+from that flag on. Every password of a line is judged, and the work grows with the
+length of the line. Besides a space and the end of the line, `;` `|` `&` `)` end
+the password and are not part of it; inside quotes they are.
 
 Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
@@ -1658,6 +1661,8 @@ local path included.
   inside identifiers at all.
 - What is compressed or encoded inside a file is not seen, and neither is text
   stored as UTF-16. Text shown in a picture is not recognised.
+- A curl password whose flag is written together with others (`curl -sSu`) is
+  not seen.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
 - `Check`, and so `review`, cannot tell a real number of at most three

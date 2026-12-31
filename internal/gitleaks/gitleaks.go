@@ -10,6 +10,7 @@ import (
 	_ "embed" // the vendored default rule set
 	"encoding/hex"
 	"fmt"
+	"io"
 	"math"
 	"regexp"
 	"strings"
@@ -34,8 +35,7 @@ const (
 	azureRegex = `(?:^|[\\'"\x60\s>=:(,)<;/|])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?:$|[\\'"\x60\s<),:;=/|(>])`
 )
 
-// curlUserID is the rule of a password given to curl. It takes everything up to
-// the last -u of a line, so it is asked again for what is in front of each.
+// curlUserID is the rule of a password given to curl; see curlRegex.
 const curlUserID = "curl-auth-user"
 
 // Match is the span [Start,End) of a secret in a line and the id of the rule
@@ -230,8 +230,11 @@ func parse() (*Set, error) {
 	}
 	set := &Set{global: compileAllow(f.Allowlist)}
 	for _, tr := range f.Rules {
-		if tr.ID == azureID {
+		switch tr.ID {
+		case azureID:
 			tr.Regex = azureRegex
+		case curlUserID:
+			tr.Regex = curlRegex
 		}
 		r := &glRule{raw: tr, id: tr.ID, low: lowerAll(tr.Keywords)}
 		if tr.ID == genericID {
@@ -307,15 +310,7 @@ func (r *glRule) submatches(line string) [][]int {
 	if r.id != curlUserID {
 		return findall.Submatches(r.re, line, r.secretSpan, nil)
 	}
-	var out [][]int
-	for end := len(line); ; {
-		m := r.re.FindStringSubmatchIndex(line[:end])
-		if m == nil {
-			return out
-		}
-		out = append(out, m)
-		end, _ = r.secretSpan(m)
-	}
+	return r.curlSubmatches(line, func(s string) io.RuneReader { return strings.NewReader(s) })
 }
 
 // secretSpan is the span of the secret in one match: the rule's secret group,
