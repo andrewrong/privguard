@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/andrewrong/privguard/internal/escape"
 	"github.com/andrewrong/privguard/internal/findall"
 	"github.com/andrewrong/privguard/internal/gitleaks"
 )
@@ -126,6 +127,8 @@ type rule struct {
 	// numberSeparators.
 	needle  string
 	numeric bool
+	// wholeRuns: a match takes the whole run of bad bytes it cuts (badRuns).
+	wholeRuns bool
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -244,18 +247,34 @@ func (sc *Scanner) scanText(path, name, text string) []Finding {
 		return nil
 	}
 	var out []Finding
+	onCurl := false
 	for i, line := range strings.Split(text, "\n") {
-		out = append(out, sc.scanLine(path, name, i+1, line)...)
+		out = append(out, sc.within(onCurl).scanLine(path, name, i+1, line)...)
+		onCurl = gitleaks.GoesOnCurl(line, onCurl)
 	}
 	return out
 }
 
-// matching is sc keeping only the rules that match somewhere in text. No
+// within is sc for a line that goes on a curl command, when onCurl.
+func (sc *Scanner) within(onCurl bool) *Scanner {
+	if !onCurl {
+		return sc
+	}
+	cp := *sc
+	cp.gl = sc.gl.OnCurl()
+	return &cp
+}
+
+// matching is sc keeping only the rules that match somewhere in text, as it is
+// written or decoded. No
 // pattern can match across a newline (every class excludes it, and a newline
 // satisfies the start and end guards), so a rule matches some line exactly
 // when it matches the whole text: one pass per rule instead of one per line,
 // with the same findings.
 func (sc *Scanner) matching(text string) *Scanner {
+	if decoded := escape.Plain(text); decoded != text {
+		text += "\n" + decoded
+	}
 	cp := *sc
 	cp.rules = nil
 	for _, r := range sc.candidates(text) {
@@ -347,8 +366,10 @@ func (sc *Scanner) Redact(text string) string {
 		return text
 	}
 	lines := strings.Split(text, "\n")
+	onCurl := false
 	for i, line := range lines {
-		hs := sc.hits(line)
+		hs := sc.within(onCurl).hits(line)
+		onCurl = gitleaks.GoesOnCurl(line, onCurl)
 		if len(hs) == 0 {
 			continue
 		}
@@ -385,6 +406,11 @@ func (sc *Scanner) find(path, line string, scanning bool) []hit {
 // path is the file the line is from ("" for none); scanning applies the rules'
 // scan-only masks.
 func (sc *Scanner) matches(path, line string, scanning bool) []hit {
+	return bothReadings(line, func(read string) []hit { return sc.matchesIn(path, read, scanning) })
+}
+
+// matchesIn are the matches in one reading of a line.
+func (sc *Scanner) matchesIn(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.candidates(line) {
 		hs = append(hs, r.hits(line, scanning)...)
@@ -465,6 +491,14 @@ func (r rule) hitsIn(line, seen string, scanning bool) []hit {
 					continue
 				}
 			}
+			if r.wholeRuns {
+				// A match inside the run just taken is in it already: the run
+				// is not walked again for it.
+				if n := len(out); n > 0 && out[n-1].s <= s && e <= out[n-1].e {
+					continue
+				}
+				s, e = badRuns(seen, s, e)
+			}
 			out = append(out, hit{rule: r.rule, kind: r.kind, secret: r.secret, markable: r.markable, s: s, e: e})
 		}
 	}
@@ -536,8 +570,11 @@ func (sc *Scanner) Advise(name, text string) []Finding {
 		return nil
 	}
 	var out []Finding
+	onCurl := false
 	for i, line := range strings.Split(text, "\n") {
-		if !strings.Contains(line, gitleaksAllow) && sc.gl.Generic(line) && len(sc.find(name, line, true)) == 0 {
+		on := onCurl
+		onCurl = gitleaks.GoesOnCurl(line, on)
+		if !strings.Contains(line, gitleaksAllow) && sc.gl.Generic(line) && len(sc.within(on).find(name, line, true)) == 0 {
 			out = append(out, Finding{Rule: RuleSecrets, Kind: genericKind, File: name, Line: i + 1})
 		}
 	}

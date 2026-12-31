@@ -22,15 +22,17 @@ func builtinRules() []rule {
 	pathRe := `(?:^|[^\w.~-])((?:` + pathPrefixes + `|` + winPath + `)[^\s"'` + "`" + `<>)\]]*)`
 	prefixRe := regexp.MustCompile(`^(?:` + pathPrefixes + `|` + winPath + `)`)
 	ipv4 := `(?:\d{1,3}\.){3}\d{1,3}`
-	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
+	// The first line of a PEM or PGP private key, and of one in the SSH2 form.
+	keyBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY(?: BLOCK)?-----|---- BEG`, `IN SSH2 [A-Z ]*PRIV`, `ATE KEY ----`)
 
 	return append([]rule{
 		// P1: known credential formats are the gitleaks rules; here only the shapes they do not cover on one line.
 		// Where markers count, gitleaks:allow exempts all three; a registered
 		// "privguard:allow" reason exempts the password literal only.
-		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`), keep: keepPrivateKey},
+		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(keyBegin),
+			pre: containsAny(`-----BEG`, `---- BEG`), keep: keepPrivateKey},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
-			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
+			`://[^/\s:@]*:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
 		passwordRule(),
 
 		// P2: local identity.

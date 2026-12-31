@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/gitleaks"
 )
 
 // CommittedText is the lines of one committed file or commit message that a
@@ -28,6 +30,9 @@ type CommittedLine struct {
 	// InKey: the line is part of a private key that goes on over several lines
 	// of the whole text, whether or not the caller asked for the others.
 	InKey bool
+	// InCurl: the line goes on a curl command of the lines before it that end
+	// with a backslash, whether or not the caller asked for those.
+	InCurl bool
 }
 
 // ContextText is a CommittedText together with the lines around its own.
@@ -230,11 +235,11 @@ func textLines(text string) []CommittedLine {
 		return nil
 	}
 	var out []CommittedLine
-	inKey := false
+	inKey, onCurl := false, false
 	for i, l := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		after := keyOpen(l, inKey)
-		out = append(out, CommittedLine{Number: i + 1, Text: l, InKey: inKey || after})
-		inKey = after
+		out = append(out, CommittedLine{Number: i + 1, Text: l, InKey: inKey || after, InCurl: onCurl})
+		inKey, onCurl = after, gitleaks.GoesOnCurl(l, onCurl)
 	}
 	return out
 }

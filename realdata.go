@@ -135,9 +135,11 @@ func (sc *Scanner) realHits(line string) []hit {
 	if sc.vault == nil {
 		return nil
 	}
-	var hs []hit
-	for _, span := range sc.vault.FindValues(line) {
-		hs = append(hs, hit{rule: RuleIdentity, kind: realKind, s: span[0], e: span[1]})
-	}
-	return hs
+	return bothReadings(line, func(read string) []hit {
+		var hs []hit
+		for _, span := range sc.vault.FindValues(read) {
+			hs = append(hs, hit{rule: RuleIdentity, kind: realKind, s: span[0], e: span[1]})
+		}
+		return hs
+	})
 }

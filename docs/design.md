@@ -242,7 +242,10 @@ Values next to each other are each judged by themselves: an address that passes,
 or a separator that ends one value and starts the next, hides nothing behind it.
 A rule still wants its own characters around its value: most vendored secret
 rules end a token only at a quote, a space, `;`, a written line break or the end
-of the line, so with a colon or a comma behind it such a token is not found. The
+of the line. Those of them that block are read a second time with `&` `)` `]` `}`
+`,` `:` `|` `<` `>` `#`, a backslash, and a full stop before a space or the end
+of the line ending a token too; what either expression finds counts. The
+advisory rule and the vendored file do not change. The
 Azure AD client secret rule is read with more of them than the vendored file has:
 behind the secret `:` `;` `=` `/` `|` `(` `>` `<` also end it, and in front of it
 `<` `;` `/` `|` also start it. A rule that consumes the separator behind its value goes on
@@ -252,9 +255,21 @@ so that one long value is not cut in two. Digits after a colon that go on with a
 dot are no port: in `127.0.0.1:` followed by an address, the address is judged.
 The vendored curl password rule runs from `curl` to the last `-u` of a line, so
 it is read in two halves: the command once, then every `-u` or `--user` behind it
-from that flag on. Every password of a line is judged, and the work grows with the
-length of the line. Besides a space and the end of the line, `;` `|` `&` `)` end
-the password and are not part of it; inside quotes they are.
+from that flag on, `-u` at the end of short flags that take no value (`-sSu`)
+included. Every password of a line is judged, and the work grows with the length
+of the line. Besides a space and the end of the line, `;` `|` `&` `)` `<` `>`
+`,` `#`, a backslash and a quote (a backtick included) end the password and are
+not part of it; inside quotes they are. So a command inside the quotes of
+`sh -c`, a JSON string or backticks is read, as is an argument in the escaped
+quotes of a JSON string. A password without quotes may hold
+`! % ^ * + = ? ~ : / [ ]`. A line that ends with a backslash and holds `curl`
+(or goes on such a line) passes the command on to the next line, whose `-u` is
+judged; a push sees this up to 32 unchanged lines back.
+
+Keys and URLs: `private-key` is the first line of a private key in the PEM, PGP
+or SSH2 form; public keys pass. `url-credentials` is a password in a URL, with a
+user name or without one (`://:password@host`). Without a user name, a
+placeholder or a reference to a variable passes.
 
 Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
@@ -269,6 +284,13 @@ belong to it.
 Digits in front that read like the start of a number (`150 ` before one) do not
 take it along: a candidate that does not stand alone is looked at again from its
 second character.
+
+Written codes: a line that holds them is read as it is written and once more
+with `\n`, `\r`, `\t`, `%20`, `%09`, `%0A` and `%0D` as white space, `%40` as
+`@`, `%3A` as `:` and `%2F` as `/`. Every text rule, words list and vault reads
+both, and `review` withholds by both; what either reading finds counts. A finding
+and a mask are of the line as written, and a code before a value is no part of
+it.
 
 Escapes before a number: logs and JSON texts write a line break, a tab or `=`
 as an escape, whose last character is a letter or a digit. What reads as an
@@ -385,7 +407,7 @@ ASCII ones; any other character beside a word always ends it.
 | Latin letters, 4 or more letters and digits | what is no letter and no digit, `_` among them; a digit, unless the word's own side is one; a hump of camelCase (a lower-case letter, then a capital); the end of an acronym before a word (of two capitals the second starts it when a lower-case letter follows, as in `HTTPServer`) | other letters |
 | with Chinese, Japanese or Korean characters | what is no letter, `_` and digits among them | ASCII letters |
 | digits without letters | what is no letter and no digit, `_` among them | letters and digits |
-| any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_` |
+| any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_`; the Kelvin sign behind the word |
 
 For speed, the expression of a word runs only on a content that holds the word,
 case folded as the expression folds it, and for a numeric word with the ignored
@@ -1661,8 +1683,8 @@ local path included.
   inside identifiers at all.
 - What is compressed or encoded inside a file is not seen, and neither is text
   stored as UTF-16. Text shown in a picture is not recognised.
-- A curl password whose flag is written together with others (`curl -sSu`) is
-  not seen.
+- A curl command continued from a line before is not seen in a push when more
+  than 32 unchanged lines lie between `curl` and the changed line.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
 - `Check`, and so `review`, cannot tell a real number of at most three

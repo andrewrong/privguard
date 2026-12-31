@@ -70,6 +70,10 @@ func keepURLCredentials(line string, s, e int) bool {
 	if onlyVariables(line[s:e]) {
 		return false
 	}
+	// With no user name, a placeholder or a reference is a template.
+	if strings.HasSuffix(line[:s], "://:") && (placeholder(line[s:e]) || reference(line[s:e])) {
+		return false
+	}
 	rest, joined := joinHost(strings.TrimPrefix(line[e:], "@"))
 	var host string
 	if strings.HasPrefix(rest, "[") {
@@ -101,13 +105,16 @@ func keepURLCredentials(line string, s, e int) bool {
 // private keys are hundreds of characters long.
 const minKeyBody = 40
 
-// keepPrivateKey judges a PEM header match [s,e). When the same line also
+// keepPrivateKey judges a key header match [s,e). When the same line also
 // closes the block, the text between must be key material: a word or a
 // placeholder ("secret") is a test fixture. A header with nothing closing it on
 // the line opens a real multi-line block and always hits.
 func keepPrivateKey(line string, s, e int) bool {
 	rest := line[e:]
 	end := strings.Index(rest, "-----END")
+	if strings.HasPrefix(line[s:], "---- ") {
+		end = strings.Index(rest, "---- END")
+	}
 	if end < 0 {
 		return true
 	}

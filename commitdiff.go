@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/gitleaks"
 )
 
 // notes is what a scan says without refusing.
@@ -59,8 +61,8 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 			continue
 		}
 		at := sc.Redact(a.file) + "@" + short
-		out = append(out, sc.scanLine(a.file, at, a.line, a.text)...)
-		for _, adv := range sc.Advise(a.file, a.text) {
+		out = append(out, sc.within(a.onCurl).scanLine(a.file, at, a.line, a.text)...)
+		for _, adv := range sc.within(a.onCurl).Advise(a.file, a.text) {
 			adv.File, adv.Line = at, a.line
 			said.advice = append(said.advice, adv)
 		}
@@ -111,9 +113,28 @@ func newLines(ctx context.Context, dir, id string, parents []string) ([]addedLin
 			out = added
 			continue
 		}
-		out = common(out, added)
+		out = commonLines(out, added)
 	}
 	return out, nil
+}
+
+// commonLines keeps the lines of a that b adds too. What is read of the lines
+// before one is left out: it must not decide whether the line is new.
+func commonLines(a, b []addedLine) []addedLine {
+	in := make(map[addedLine]bool, len(b))
+	for _, l := range b {
+		l.onCurl = false
+		in[l] = true
+	}
+	var out []addedLine
+	for _, l := range a {
+		key := l
+		key.onCurl = false
+		if in[key] {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // common keeps the elements of a that are in b, in the order of a.
@@ -135,7 +156,13 @@ type addedLine struct {
 	file string
 	line int
 	text string
+	// onCurl: the line goes on a curl command (see gitleaks.GoesOnCurl).
+	onCurl bool
 }
+
+// diffContext is how many lines before an added one are shown: enough to see
+// the command a continued line belongs to.
+const diffContext = 32
 
 var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 
@@ -143,14 +170,15 @@ var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 // number in head. A removed line is never scanned: the gate is about what the
 // push publishes. --text: a .gitattributes entry cannot hide a file's lines.
 func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error) {
-	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-		"--no-renames", "--text", "--ignore-submodules=all", "--unified=0", "--src-prefix=a/", "--dst-prefix=b/", base, head, "--")
+	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "-c", "diff.suppressBlankEmpty=false",
+		"diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"--no-renames", "--text", "--ignore-submodules=all", "--unified="+strconv.Itoa(diffContext), "--src-prefix=a/", "--dst-prefix=b/", base, head, "--")
 	if err != nil {
 		return nil, err
 	}
 	var out []addedLine
 	var file string
-	inHunk := false
+	inHunk, onCurl := false, false
 	next := 0
 	for _, l := range strings.Split(string(raw), "\n") {
 		switch {
@@ -163,11 +191,15 @@ func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error
 			}
 		case hunkRE.MatchString(l):
 			n, _ := strconv.Atoi(hunkRE.FindStringSubmatch(l)[1])
-			inHunk, next = true, n
+			inHunk, next, onCurl = true, n, false
 		case inHunk && strings.HasPrefix(l, "+"):
 			if file != "" {
-				out = append(out, addedLine{file: file, line: next, text: l[1:]})
+				out = append(out, addedLine{file: file, line: next, text: l[1:], onCurl: onCurl})
 			}
+			onCurl = gitleaks.GoesOnCurl(l[1:], onCurl)
+			next++
+		case inHunk && strings.HasPrefix(l, " "):
+			onCurl = gitleaks.GoesOnCurl(l[1:], onCurl)
 			next++
 		}
 	}

@@ -6,6 +6,7 @@
 package gitleaks
 
 import (
+	"cmp"
 	"crypto/sha256"
 	_ "embed" // the vendored default rule set
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -33,6 +35,16 @@ const genericID = "generic-api-key"
 const (
 	azureID    = "azure-ad-client-secret"
 	azureRegex = `(?:^|[\\'"\x60\s>=:(,)<;/|])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?:$|[\\'"\x60\s<),:;=/|(>])`
+)
+
+// Most vendored rules end a token at a quote, a space, ";", a written line break
+// or the end of the line only. Those that block are read a second time with
+// punctuation ending it too, and a full stop before a space or the end.
+const (
+	sharedTail = `(?:[\x60'"\s;]|\\[nr]|$)`
+	widerTail  = `(?:[\x60'"\s;&)\]},:|<>#\\]|\.(?:\s|$)|$)`
+	// widerEnds are the characters only widerTail ends a token at.
+	widerEnds = `&)]},:|<>#\.`
 )
 
 // curlUserID is the rule of a password given to curl; see curlRegex.
@@ -154,6 +166,7 @@ type glRule struct {
 	low   []string
 	once  sync.Once
 	re    *regexp.Regexp
+	wide  *regexp.Regexp // re with widerTail; nil for a rule without sharedTail
 	path  *regexp.Regexp
 	allow []allow
 	err   error
@@ -164,6 +177,12 @@ func (r *glRule) compile() error {
 		if r.re, r.err = regexp.Compile(r.raw.Regex); r.err != nil {
 			r.err = fmt.Errorf("privguard: rule %s: %w", r.id, r.err)
 			return
+		}
+		if r.id != genericID && strings.Contains(r.raw.Regex, sharedTail) {
+			if r.wide, r.err = regexp.Compile(strings.ReplaceAll(r.raw.Regex, sharedTail, widerTail)); r.err != nil {
+				r.err = fmt.Errorf("privguard: rule %s: %w", r.id, r.err)
+				return
+			}
 		}
 		if r.raw.Path != "" {
 			if r.path, r.err = regexp.Compile(r.raw.Path); r.err != nil {
@@ -199,6 +218,15 @@ type Set struct {
 	blocking []*glRule
 	generic  *glRule
 	global   allow
+	// onCurl: the lines this set reads go on a curl command.
+	onCurl bool
+}
+
+// OnCurl is the set for a line that goes on a curl command (see GoesOnCurl).
+func (g *Set) OnCurl() *Set {
+	cp := *g
+	cp.onCurl = true
+	return &cp
 }
 
 // Digest is the SHA-256 of the embedded rule file, in hexadecimal.
@@ -287,8 +315,19 @@ func (g *Set) scan(r *glRule, path, line string) []Match {
 	if r.compile() != nil || (r.path != nil && path != "" && !r.path.MatchString(path)) {
 		return nil
 	}
+	out := g.accepted(r, line, r.submatches(line))
+	// Read both ways: an expression that ends a token at more characters may
+	// match elsewhere, and what the vendored one finds must stay.
+	if r.wide == nil || !strings.ContainsAny(line, widerEnds) {
+		return out
+	}
+	return union(out, g.accepted(r, line, findall.Submatches(r.wide, line, r.secretSpan, nil)))
+}
+
+// accepted are the secrets of the matches of r in line that no check clears.
+func (g *Set) accepted(r *glRule, line string, matches [][]int) []Match {
 	var out []Match
-	for _, m := range r.submatches(line) {
+	for _, m := range matches {
 		s, e := r.secretSpan(m)
 		if s < 0 || e <= s {
 			continue
@@ -301,6 +340,24 @@ func (g *Set) scan(r *glRule, path, line string) []Match {
 			continue
 		}
 		out = append(out, Match{ID: r.id, Start: s, End: e})
+	}
+	return out
+}
+
+// union is the matches of one rule in either list, those that overlap made one.
+func union(a, b []Match) []Match {
+	if len(b) == 0 {
+		return a
+	}
+	all := append(a, b...)
+	slices.SortFunc(all, func(x, y Match) int { return cmp.Compare(x.Start, y.Start) })
+	out := all[:1]
+	for _, m := range all[1:] {
+		if last := &out[len(out)-1]; m.Start < last.End {
+			last.End = max(last.End, m.End)
+		} else {
+			out = append(out, m)
+		}
 	}
 	return out
 }
@@ -343,7 +400,13 @@ func (g *Set) Blocking(path, line string) []Match {
 	low := strings.ToLower(line)
 	var out []Match
 	for _, r := range g.blocking {
-		if r.hasKeyword(low) {
+		switch {
+		case r.id == curlUserID && g.onCurl:
+			for _, m := range g.scan(r, path, curlPrefix+line) {
+				m.Start, m.End = m.Start-len(curlPrefix), m.End-len(curlPrefix)
+				out = append(out, m)
+			}
+		case r.hasKeyword(low):
 			out = append(out, g.scan(r, path, line)...)
 		}
 	}

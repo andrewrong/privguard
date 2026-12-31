@@ -1,6 +1,7 @@
 // Package escape knows the escapes and terminal colour codes a program writes
 // into a line: their last character is no part of the word that follows. The
-// scanner and the faker of plain text read lines with it.
+// scanner and the faker of plain text read lines with it, and the scanner reads
+// the codes that stand for a character as that character.
 package escape
 
 import (
