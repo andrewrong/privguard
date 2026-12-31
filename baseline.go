@@ -153,6 +153,7 @@ type scanJob struct {
 	name  string // the path in the repository; it decides path-limited rules
 	shown string // the path as findings name it: private words masked
 	text  []byte
+	asset bool // a binary asset: its raw bytes are searched
 }
 
 // scanWorkers starts one worker per CPU that scans the jobs into t; wait
@@ -165,6 +166,14 @@ func scanWorkers(base, termSc *Scanner, t *tally) (jobs chan scanJob, wait func(
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
+				if j.asset {
+					fs := base.scanAsset(j.name, j.shown, j.text)
+					if termSc != nil {
+						fs = append(fs, termSc.scanAsset(j.name, j.shown, j.text)...)
+					}
+					t.add(j.shown, fs)
+					continue
+				}
 				text := string(j.text)
 				fs := base.scanText(j.name, j.shown, text)
 				if termSc != nil {
@@ -181,7 +190,7 @@ func scanWorkers(base, termSc *Scanner, t *tally) (jobs chan scanJob, wait func(
 // P1/P2 text rules plus terms (matched as whole words, any case). Terms are
 // matched by their own scanner, so a term inside a longer match of another
 // rule still counts as a term hit. Binary and oversized files are counted in
-// Skipped. Every file is read through one git cat-file --batch process and
+// Skipped; of a binary asset the raw bytes are searched all the same. Every file is read through one git cat-file --batch process and
 // scanned by one worker per CPU. No inline allow marker is honoured, and a
 // term or other match that is part of a file name is masked in the result.
 func ScanTree(ctx context.Context, dir, ref string, terms []string) (Baseline, error) {
@@ -224,7 +233,10 @@ func scanTree(ctx context.Context, dir, ref string, terms []string, known ValueF
 	jobs, wait := scanWorkers(base, termSc, t)
 	rerr := readBlobs(ctx, dir, blobs, func(b blobRef, content []byte, tooBig bool) {
 		if tooBig || bytes.IndexByte(content[:min(len(content), 8000)], 0) >= 0 {
-			out.Skipped++
+			out.Skipped++ // not read line by line
+			if !tooBig && searchedRaw(b.name, content) {
+				jobs <- scanJob{name: b.name, shown: names.Redact(b.name), text: content, asset: true}
+			}
 			return
 		}
 		out.Files++
@@ -279,6 +291,12 @@ func askBlobs(ctx context.Context, dir, commit string) ([]blobRef, error) {
 // readBlobs streams the blobs through one git cat-file --batch. A blob over
 // MaxFileBytes is skipped without being read into memory (tooBig, no content).
 func readBlobs(ctx context.Context, dir string, blobs []blobRef, fn func(b blobRef, content []byte, tooBig bool)) error {
+	return readObjects(ctx, dir, "blob", blobs, fn)
+}
+
+// readObjects is readBlobs for objects of kind: one that is missing or of
+// another kind is an error.
+func readObjects(ctx context.Context, dir, kind string, blobs []blobRef, fn func(b blobRef, content []byte, tooBig bool)) error {
 	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch")
 	cmd.Dir = dir
 	cmd.Env = gitEnv(ctx)
@@ -312,8 +330,8 @@ func readBlobs(ctx context.Context, dir string, blobs []blobRef, fn func(b blobR
 			break
 		}
 		f := strings.Fields(header) // sha type size
-		if len(f) != 3 {
-			rerr = fmt.Errorf("privguard: git cat-file: unexpected answer for a tracked file")
+		if len(f) != 3 || f[1] != kind {
+			rerr = fmt.Errorf("privguard: git cat-file: unexpected answer for a %s", kind)
 			break
 		}
 		size, err := strconv.Atoi(f[2])

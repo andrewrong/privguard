@@ -249,8 +249,12 @@ func publishedState(ctx context.Context, dir string, tips, revs []string) ([]str
 	return boundary, known, nil
 }
 
-// tagObject is one annotated tag.
-type tagObject struct{ name, tagger, email, message string }
+// tagObject is one annotated tag: its name and tagger, its other headers and
+// its message.
+type tagObject struct {
+	name, tagger, email string
+	headers, message    signedText
+}
 
 // peel follows annotated tags from id to the commit they name, returning the
 // tags passed. A ref to anything else (a tree, a blob) cannot be checked.
@@ -278,40 +282,49 @@ func peel(ctx context.Context, dir, id string) (string, []tagObject, error) {
 	}
 }
 
-// parseTag reads a tag object: the id it names and the tag's own text. The
-// trailing signature block is not text anyone wrote.
+// parseTag reads a tag object: the id it names and the tag's own text.
 func parseTag(raw string) (target string, t tagObject) {
-	head, body, _ := strings.Cut(raw, "\n\n")
-	for _, l := range strings.Split(head, "\n") {
-		key, value, _ := strings.Cut(l, " ")
-		switch key {
-		case "object":
+	headers, lines, body, ok := splitObject(raw)
+	if !ok { // judged as a whole
+		return "", tagObject{message: signedText{text: raw}}
+	}
+	judged := newHeaderText(lines)
+	seen := map[string]bool{}
+	for _, h := range headers {
+		first := !seen[h.key]
+		seen[h.key] = true
+		value := h.single()
+		switch {
+		case h.key == "object" && first && objectID(value):
 			target = value
-		case "tag":
+		case h.key == "type" && slices.Contains([]string{"commit", "tag", "tree", "blob"}, value):
+		case h.key == "tag" && first && value != "":
 			t.name = value
-		case "tagger":
-			if i, j := strings.IndexByte(value, '<'), strings.LastIndexByte(value, '>'); i >= 0 && j > i {
-				t.tagger, t.email = strings.TrimSpace(value[:i]), value[i+1:j]
+		case h.key == "tagger" && first:
+			name, email, after, ok := identity(value)
+			if !ok {
+				judged.add(h)
+				continue
 			}
+			t.tagger, t.email, judged.text[h.line] = name, email, after
+		default:
+			judged.add(h)
 		}
 	}
-	for _, mark := range []string{"-----BEGIN PGP SIGNATURE-----", "-----BEGIN SSH SIGNATURE-----"} {
-		body, _, _ = strings.Cut(body, mark)
-	}
-	t.message = strings.TrimRight(body, "\n")
+	t.headers = judged.joined()
+	text, signature := splitSignature(strings.Split(strings.TrimRight(body, "\n"), "\n"))
+	t.message = signedText{strings.Join(text, "\n"), strings.Join(signature, "\n")}
 	return target, t
 }
 
 // checkTag applies P4 and the text rules to an annotated tag.
 func (sc *Scanner) checkTag(t tagObject) []Finding {
 	id := "tag:" + sc.Redact(t.name)
-	var out []Finding
-	if !isNoreply(t.email) {
-		out = append(out, Finding{Rule: RuleCommit, Kind: "tagger-email", File: id})
-	}
-	for _, f := range sc.ScanText(id, t.name+"\n"+t.tagger) {
+	out := sc.checkAddress(id, "tagger-email", t.email)
+	for _, f := range sc.scanObject(id, t.name+"\n"+t.tagger) {
 		f.Kind, f.Rule, f.Line = "name-"+f.Kind, RuleCommit, 0
 		out = append(out, f)
 	}
-	return append(out, sc.ScanText(id+" message", t.message)...)
+	out = append(out, sc.scanSigned(id+" header", t.headers)...)
+	return append(out, sc.scanSigned(id+" message", t.message)...)
 }

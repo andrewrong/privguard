@@ -53,8 +53,9 @@ first that no object is missing); the other commands do not.
 ref has: a new branch, a force push and a tag are all covered. For each commit
 it reads the lines and files that differ from every parent (so text written
 while resolving a merge is read), the names of those files, the author and
-committer identity and the message. An annotated tag adds its tagger, name and
-message; the remote ref names are checked too. A deletion publishes nothing.
+committer identity, the message and the other headers. An annotated tag adds its
+tagger, name, message and other headers; the remote ref names are checked too. A
+deletion publishes nothing (see Commits and tags).
 
 Because commits that any remote-tracking ref has are skipped, a commit already
 pushed to one remote is not judged again when it is pushed to another.
@@ -65,6 +66,52 @@ The registration, the words list, the markers and every git call follow it, so
 a work tree that lies inside another repository is not judged by the settings of
 that one. All other variables and the git configuration of the user are ignored.
 The other commands do not read `GIT_DIR`.
+
+## Commits and tags
+
+Commits and annotated tags are read as the objects git stores (`git cat-file`),
+not as git prints them, so that every byte of one is judged by some rule. `scan`
+and `check-push` read them the same way. A commit that is missing, is no commit,
+is over 1 MiB, cannot be parsed (no `tree` first, no `author` or `committer`
+line with an address in `<…>`), has an `encoding` header of several lines or
+names an encoding that is not known was not
+checked: the command ends with 2 and the library returns an error. Nothing of it
+is quoted.
+
+A control character, a NUL included, is ordinary content: what is before and
+after it is judged. A text that holds one is read a second time with every
+control character but a tab and a line end as a space, since most secret rules
+want one after a token.
+
+| Part | How it is judged |
+| --- | --- |
+| `tree`, `parent` | Not read when the value is a well-formed object id; anything else is text. |
+| `author`, `committer`, `tagger` | The name by the text rules; the address by P4; what follows the address, when it is no date (at most 10 digits and a time zone), as a header. |
+| message of a commit | The text rules; markers count as for lines. The `Step-Head: <40 hex>` trailer is left out. |
+| `tag` (the name), message of a tag | The text rules; no marker counts. |
+| every other header, unknown ones, `encoding` and the whole tag in a `mergetag` included | The text rules, the name of the header included; no marker counts. |
+| the signature: the value of `gpgsig`, `gpgsig-sha256` and `mergetag`, and the message of a tag | As text, but for the base64 lines of its last complete block, which are searched as the bytes of a binary asset are (see Binary assets). |
+
+A complete block is a `-----BEGIN …-----` line and the next `-----END …-----`
+line of the same label (`PGP SIGNATURE`, `PGP MESSAGE`, `SSH SIGNATURE`,
+`SIGNED MESSAGE`). Its armour headers, a line that is no base64, what follows the
+block and a block without an end are text.
+
+When the `encoding` header of a commit names another encoding than UTF-8, names,
+addresses and message are judged twice: converted to UTF-8 and as written. The
+names are those of the WHATWG encoding standard
+(`golang.org/x/text/encoding/htmlindex`).
+
+A noreply address passes the identity rules, so its part before the `@` is
+searched for secrets, values of the vault and the words of the words lists, and
+its domain for secrets and values of the vault. In an address of
+`users.noreply.github.com` of the form `account` or `number+account`, no word is
+looked for in the account: it is a public identity, and a words list that holds
+it would refuse every push. These findings are `name-<kind>` of P4.
+
+A finding in a header is named `commit:<id> header:<line>` or
+`tag:<name> header:<line>`, the line being that of the object as `git cat-file`
+prints it. A line of a message keeps the number it has in the message.
 
 ## Files of a later version
 
@@ -135,8 +182,45 @@ often hold exported data. A repository that needs one names it in `types`.
 
 The type is only the first question. Every file is still held to the size limit
 and the binary check (a file without an extension that is not text is `binary`),
-and every text rule, words list and vault applies to its content. Forbidden
-kinds stay forbidden.
+and every text rule, words list and vault applies to its content, except that of
+a binary asset (below). Forbidden kinds stay forbidden.
+
+### Binary assets
+
+A file of a small asset type other than `svg` (`png jpg jpeg gif webp ico mp3
+wav ogg m4a flac woff woff2 ttf otf`) with a zero byte in its first 8000 is a
+binary asset. It is not text, but what it holds is published, so its raw bytes
+are searched, for what rarely turns up by chance:
+
+- searched: every secret rule that refuses (the gitleaks rules, `private-key`,
+  `url-credentials`, `password-literal`), the caller's own secrets, the words of
+  the words lists and the values of the vault;
+- not searched: email addresses, phone numbers, IP addresses and hosts, paths,
+  chat ids, card numbers, project rules and the advisory `generic-secret`.
+  Compressed data holds bytes of such shapes by chance.
+
+A word is searched only when it is long enough: a numeric word of 6 digits or
+more, any other word of 4 bytes of UTF-8 or more (four letters, two Chinese
+characters). Shorter ones turn up in noise: measured on 1235 system asset files,
+a word was hit by chance, per thousand files, 422 times with 2 letters, 8 times
+with 3, 0.04 times with 4; 2 times with 4 digits and never with 6; 2 times with
+1 Chinese character and never with 2. A value of the vault has 6 digits or more
+by itself. Text files and code are searched for every word, as before. The
+refusing secret rules hit 2 of 822 system asset files, which is accepted.
+
+Most secret rules want a quote, a space, `;` or the end of the line after a
+token. In an asset any byte that is not printable ASCII counts as that too: the
+secrets are searched a second time with such bytes read as spaces. A token that
+runs into a letter or a digit by chance (the checksum after a PNG text chunk) is
+still missed by those rules.
+
+A finding names the file, the kind and the line, counted by the line feeds in
+the bytes; it never holds them. No inline marker counts in a binary asset. An
+approved image is searched like any other, and an asset over its cap is refused
+as `forbidden-file`. An asset that starts like a native program (ELF, Mach-O, or
+`MZ` as Windows programs do) is `binary`, whatever follows. What is compressed
+inside an asset (compressed text chunks of a PNG, the tables of a WOFF font) is
+not seen.
 
 The types a repository already tracks are those of what the remote has. A first
 push to an empty remote (a repository without any remote-tracking ref) takes what
@@ -274,6 +358,24 @@ grouped. Only the whole number counts, and no configuration changes the list:
 Words lists: a word matches as a whole word, ignoring case. A numeric word (at
 least four digits) also matches however it is written: thousands separators,
 spaces, dashes and a `+86` prefix are ignored.
+
+A words list is UTF-8 text, one word or phrase per line; blank lines and lines
+starting with `#` are ignored. Lines end with LF, CRLF or CR. Before a line is
+read, these characters of zero width are removed from it: U+200B, U+200C,
+U+200D, U+2060 and U+FEFF, the byte order mark of the start of a file among
+them. A list of only such characters, comments and blank lines holds no word.
+
+A list that is not UTF-8 (UTF-16, GBK, Latin-1, ...), or that holds a NUL byte
+as UTF-16 without a byte order mark does, cannot be read: the commands that
+check end with 2, `compare` too, the library returns an error
+(`ErrTermsNotUTF8`), and `doctor` reports a problem. The message names the file
+and says that it is not UTF-8; it quotes nothing of it.
+
+Still not handled in a list: a comment at the end of a line, quotes and commas
+as separators (all of them are part of the word). Nor are these differences
+between a word and the checked text: full-width and half-width forms, the NFC
+and NFD forms of Unicode, and, in the checked text, characters of zero width and
+the other kinds of space.
 
 ## Precise amounts in test data
 
@@ -606,8 +708,9 @@ hold a value.
 
 `scan`, `check-text` and `check-push` look for the values of every `[[vault]]`,
 in every repository, wherever the text rules look: lines, file names, messages,
-names of authors and tags, ref names, standard input. Files whose content the
-other rules do not read (binary, over 1 MiB) are not read for this either. A hit
+names of authors and tags, ref names, standard input, and the raw bytes of
+binary assets (see Binary assets). Other files that the text rules do not read
+(binary, over 1 MiB) are not read for this either. A hit
 is the finding `real-data` (P2; `path-real-data` and so on in a name), once per
 line. It tells the place only: not the value, its category or its vault. Where a
 name is printed, the value in it is masked.
@@ -1040,7 +1143,7 @@ A push starts git a number of times that grows with its commits and files:
 | where the repository is (`rev-parse --git-common-dir`) | once for each directory and `GIT_DIR` asked about: the pushed repository and the path of each `[[repo]]` |
 | what a pushed ref names | once per ref, and twice more per annotated tag it passes |
 | what the remotes have | twice; then once for each commit the new ones build on, twice in a private repository (the file types and the allow reasons there). Without a remote-tracking ref, the types are read once per pushed tip instead |
-| the list of the new commits and their messages | twice; once more for each new commit without a parent |
+| the list of the new commits and their objects | twice (one `cat-file --batch` for all objects); once more for each new commit without a parent |
 | each new commit | two per parent (names and lines that differ) and one per changed file (its content); for a merge the files that differ from every parent |
 | reminder of fake data | once per pushed tip to list its files. Only for a tip that holds a `*.fake.json` or `*.fake.jsonl`: once to list its new commits, once per parent of each, and twice per fake data file compared with its manifest |
 
@@ -1248,7 +1351,9 @@ the root package has says so in a comment.
 
 A push and a scan are asked about every input they judge by itself: file
 content, commit message, author, committer and tagger name, tag message and,
-for a push, ref names; inline markers in a public repository; identities that
+for a push, ref names; text behind a control character in a message, behind a
+signature in a tag or a commit, and in a header of a commit that git does not
+know; inline markers in a public repository; identities that
 only resemble a noreply address or are of an example domain; and content that is
 only advised about, which a push reminds of and a scan does not report. Both are
 asked about words and fingerprinted values in the names of files, and about the
@@ -1499,8 +1604,14 @@ local path included.
 
 ## Known limits
 
-- The content of small images (their metadata included), audio files and fonts
-  is not read: they are judged by type and size only.
+- A binary asset (image, audio, font) is searched for secrets, long words and
+  vault values only (see Binary assets). Addresses, numbers and paths in it, its
+  metadata included, pass.
+- A word of the words list that is shorter than 6 digits (a numeric word) or 4
+  bytes (any other) is not searched in a binary asset: it would be found by
+  chance far too often.
+- What is compressed or encoded inside a file is not seen, and neither is text
+  stored as UTF-16. Text shown in a picture is not recognised.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
 - `Check`, and so `review`, cannot tell a real number of at most three

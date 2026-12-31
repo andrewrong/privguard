@@ -36,7 +36,7 @@ func (e examination) words(entries []repoConfig) []remark {
 			states[i] += " is empty"
 		case privguard.TermsUnreadable:
 			unreadable = true
-			states[i] += " cannot be read"
+			states[i] += " cannot be read" + whyUnreadable(file)
 		}
 	}
 	said := "the " + strings.Join(states, ", the ")

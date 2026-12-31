@@ -25,8 +25,8 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 		return nil, notes{}, err
 	}
 	// P3 first: a file refused as too large or binary is not read line by line
-	// (it is refused anyway, and a huge line is slow to match). So is a small
-	// asset: it is not text.
+	// (it is refused anyway, and a huge line is slow to match). Nor is a binary
+	// asset: it is not text, and its raw bytes are searched instead.
 	var out []Finding
 	skip := map[string]bool{}
 	for _, name := range names {
@@ -44,6 +44,9 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 		for _, f := range found {
 			f.File = at
 			out = append(out, f)
+		}
+		if searchedRaw(name, blob) { // the whole file: it has no added lines
+			out = append(out, sc.scanAsset(name, at, blob)...)
 		}
 	}
 	added, err := newLines(ctx, dir, id, parents)

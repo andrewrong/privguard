@@ -1,0 +1,43 @@
+# Binary assets (a zero byte follows the lines): the raw bytes are searched for
+# secrets, long words and fingerprinted values, and for nothing else.
+- id: asset-push
+  op: push
+  words: [["zq", "vx"], ["zq", "v"]]
+  vault: ["8642135.7"]
+  approved: [f.gif]
+  commits:
+    - files:
+        - {path: a.png, lines: [["gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"]], binary: true}
+        - {path: b.wav, lines: [["-----BEG", "IN RSA PRIV", "ATE KEY-----"]], binary: true}
+        - {path: c.ttf, lines: [["zq", "vx"]], binary: true}
+        - {path: d.ogg, lines: ["8642135.7"], binary: true}
+        # Noise, and a word too short for raw bytes: none of it is a hit.
+        - {path: e.jpg, lines: [["qa", "@", "zqmail.zz"], ["10.", "20.", "30.", "40"], ["zq", "v"]], binary: true}
+        - {path: f.gif, lines: [["gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"]], binary: true}
+        - {path: g.png, lines: ["MZ"], binary: true}
+  want:
+    - {rule: P1, kind: github-pat, file: a.png, line: 1}
+    - {rule: P1, kind: private-key, file: b.wav, line: 1}
+    - {rule: P2, kind: owner-literal, file: c.ttf, line: 1}
+    - {rule: P2, kind: real-data, file: d.ogg, line: 1}
+    - {rule: P1, kind: github-pat, file: f.gif, line: 1}
+    - {rule: P3, kind: binary, file: g.png}
+# A scan reads the tree at HEAD and every commit: two hits of one content.
+- id: asset-scan
+  op: scan
+  words: [["zq", "vx"], ["zq", "v"]]
+  vault: ["8642135.7"]
+  commits:
+    - files:
+        - {path: a.png, lines: [["gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"]], binary: true}
+        - {path: b.wav, lines: [["-----BEG", "IN RSA PRIV", "ATE KEY-----"]], binary: true}
+        - {path: c.ttf, lines: [["zq", "vx"]], binary: true}
+        - {path: d.ogg, lines: ["8642135.7"], binary: true}
+        - {path: e.jpg, lines: [["qa", "@", "zqmail.zz"], ["10.", "20.", "30.", "40"], ["zq", "v"]], binary: true}
+        - {path: g.png, lines: ["MZ"], binary: true}
+  want:
+    - {rule: P1, kind: github-pat, file: a.png, line: 1, count: 2}
+    - {rule: P1, kind: private-key, file: b.wav, line: 1, count: 2}
+    - {rule: P2, kind: owner-literal, file: c.ttf, line: 1, count: 2}
+    - {rule: P2, kind: real-data, file: d.ogg, line: 1, count: 2}
+    - {rule: P3, kind: binary, file: g.png}

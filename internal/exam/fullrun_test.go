@@ -54,7 +54,7 @@ func fullRun(t *testing.T) Report {
 
 // covers: A5
 func TestExamGitStartsAreBounded(t *testing.T) {
-	const most = 600
+	const most = 650
 	if p := fullRun(t).Problems; len(p) > 0 {
 		t.Fatalf("problems: %q", p)
 	}

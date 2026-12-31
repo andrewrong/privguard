@@ -124,11 +124,18 @@ func (sc *Scanner) checkRevs(ctx context.Context, dir string, known map[string]b
 		said.advice = append(said.advice, n.advice...)
 		said.precise = append(said.precise, n.precise...)
 	}
-	meta, err := sc.CheckRange(ctx, dir, revs...)
+	ids := make([]string, len(commits))
+	for i, c := range commits {
+		ids[len(ids)-1-i] = c.id // the metadata is reported new commits first
+	}
+	read, err := readCommits(ctx, dir, ids)
 	if err != nil {
 		return nil, notes{}, err
 	}
-	return append(out, meta...), said, nil
+	for _, c := range read {
+		out = append(out, sc.CheckCommit(c)...)
+	}
+	return out, said, nil
 }
 
 // revision is a commit and what it is compared with.

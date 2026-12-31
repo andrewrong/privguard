@@ -180,3 +180,4 @@ type TermsState int
 type ValueFinder interface { FindValues }
 type Vault struct
 var ErrNoChecker error
+var ErrTermsNotUTF8 error

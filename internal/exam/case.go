@@ -105,6 +105,10 @@ type Commit struct {
 	Committer      Str    `yaml:"committer" json:"committer,omitempty"`
 	CommitterEmail Str    `yaml:"committer_email" json:"committer_email,omitempty"`
 	Message        Str    `yaml:"message" json:"message,omitempty"`
+	// Headers are further lines of the header of the commit object, one that
+	// continues the line above starting with a space. Only the last of the
+	// commits of a case without branches and tags has them.
+	Headers []Str `yaml:"headers" json:"headers,omitempty"`
 }
 
 // File is one file a commit writes.
