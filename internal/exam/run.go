@@ -45,11 +45,21 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 		return report, err
 	}
 	for i, c := range s.Cases {
-		got, err := c.hits(ctx, template, filepath.Join(root, fmt.Sprint(i)))
+		dir := filepath.Join(root, fmt.Sprint(i))
+		known, err := c.known(dir + "-home")
+		if err != nil {
+			return report, fmt.Errorf("exam %s: %s", c.ID, privguard.Redact(err.Error()))
+		}
+		got, err := c.hits(ctx, template, dir, known)
 		if err != nil {
 			return report, fmt.Errorf("exam %s: %s", c.ID, privguard.Redact(err.Error()))
 		}
 		report.Problems = append(report.Problems, c.differences(got)...)
+		redaction, err := c.redaction(known)
+		if err != nil {
+			return report, fmt.Errorf("exam %s: %s", c.ID, privguard.Redact(err.Error()))
+		}
+		report.Problems = append(report.Problems, redaction...)
 	}
 	// What was cut short may have looked like a difference.
 	if err := ctx.Err(); err != nil {
@@ -74,16 +84,21 @@ func (s Set) Run(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
-// hits takes one case in the directory dir, which it may create.
-func (c Case) hits(ctx context.Context, template, dir string) ([]Hit, error) {
-	var known privguard.ValueFinder
-	if len(c.Vault) > 0 {
-		v, err := c.loadVault(dir + "-home")
-		if err != nil {
-			return nil, err
-		}
-		known = v
+// known is the fingerprint store of the case, kept in home; nil when the case
+// has no values.
+func (c Case) known(home string) (privguard.ValueFinder, error) {
+	if len(c.Vault) == 0 {
+		return nil, nil
 	}
+	v, err := c.loadVault(home)
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// hits takes one case in the directory dir, which it may create.
+func (c Case) hits(ctx context.Context, template, dir string, known privguard.ValueFinder) ([]Hit, error) {
 	switch c.Op {
 	case opText:
 		return c.text(known)
@@ -117,21 +132,45 @@ func (c Case) loadVault(home string) (*privguard.Vault, error) {
 	return privguard.LoadVault(home)
 }
 
-func (c Case) text(known privguard.ValueFinder) ([]Hit, error) {
+// scanner is the scanner of a text case.
+func (c Case) scanner(known privguard.ValueFinder) (*privguard.Scanner, error) {
 	cfg := privguard.Config{Literals: texts(c.Words), ExtraPatterns: texts(c.Patterns), OwnSecrets: texts(c.Own),
 		AllowReasons: c.Reasons, NoMarkers: !c.Private, Vault: known}
 	for _, e := range c.Exempt {
 		cfg.Fingerprints = append(cfg.Fingerprints, e.Kind+":"+privguard.Fingerprint(string(e.Value)))
 	}
-	sc, err := privguard.New(cfg)
+	return privguard.New(cfg)
+}
+
+// input is what a text case is asked about.
+func (c Case) input() string { return strings.Join(texts(c.Lines), "\n") }
+
+func (c Case) text(known privguard.ValueFinder) ([]Hit, error) {
+	sc, err := c.scanner(known)
 	if err != nil {
 		return nil, err
 	}
-	input := strings.Join(texts(c.Lines), "\n")
+	input := c.input()
 	var t tally
 	t.add(false, sc.ScanText("stdin", input)...)
 	t.add(true, sc.Advise("stdin", input)...)
 	return t.hits, nil
+}
+
+// redaction says whether Redact makes of the lines what the case expects. The
+// line names the case only: what is left in the text may be what it hides.
+func (c Case) redaction(known privguard.ValueFinder) ([]string, error) {
+	if len(c.Redacted) == 0 {
+		return nil, nil
+	}
+	sc, err := c.scanner(known)
+	if err != nil {
+		return nil, err
+	}
+	if sc.Redact(c.input()) == strings.Join(texts(c.Redacted), "\n") {
+		return nil, nil
+	}
+	return []string{fmt.Sprintf("exam %s: the redacted text differs", c.ID)}, nil
 }
 
 // tally counts equal hits.

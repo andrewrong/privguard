@@ -237,17 +237,29 @@ library (`Scanner.Advise`): `scan` drops it and `check-text` does not check it,
 so a pass is not proof that a text holds no secret.
 
 Values next to each other are each judged by themselves: an address that passes,
-or one character such as a space, comma or colon between two values, hides
-nothing behind it. A rule that consumes the separator behind its value goes on
+or a separator that ends one value and starts the next, hides nothing behind it.
+A rule still wants its own characters around its value: most vendored secret
+rules end a token only at a quote, a space, `;`, a written line break or the end
+of the line, so with a colon or a comma behind it such a token is not found. The
+Azure AD client secret rule is read with more of them than the vendored file has:
+behind the secret `:` `;` `=` `/` `|` `(` `>` `<` also end it, and in front of it
+`<` `;` `/` `|` also start it. A rule that consumes the separator behind its value goes on
 searching from the end of the value, gitleaks rules included, and `Redact`
 masks both. A match found there with no separator in front of it does not count,
 so that one long value is not cut in two. Digits after a colon that go on with a
 dot are no port: in `127.0.0.1:` followed by an address, the address is judged.
+The curl password rule takes a line up to its last `-u`, so it is asked again for
+what is in front of each password found: every command of a line is judged.
 
 Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
 longer word or dotted number is not one. Exactly one fake number is allowed:
 138 0000 0000.
+
+A number with `+` ends in front of an IPv4 address, a mainland mobile number or a
+card number that follows it after one space or hyphen, so both are found; the
+card rule reads such a hyphen as a space. Ordinary digits behind a number still
+belong to it.
 
 Digits in front that read like the start of a number (`150 ` before one) do not
 take it along: a candidate that does not stand alone is looked at again from its
@@ -1335,7 +1347,8 @@ of its own (words list, project rules, own secrets, values of a fingerprint stor
 allowed file types, approved images, exemptions) and the complete list of hits
 expected: rule, kind, file, line, how often, and whether it refuses or is only a
 reminder. The list is compared as a whole: one hit more or less fails. A case
-that expects none is one that must pass. A case goes through the text rules, the
+that expects none is one that must pass. A text case can also give the lines as
+`Redact` returns them (`redacted`); any other result fails. A case goes through the text rules, the
 check of `scan` or that of `check-push`; a repository is made for it in the
 system's temporary directory, a copy of one empty repository filled by
 `git fast-import` and without a working tree, and removed afterwards, also when
@@ -1372,7 +1385,8 @@ The names that are reserved, so that an address or a host of one passes, are
 pinned as a whole: one more or less in the program fails.
 Of the gitleaks rules only common formats have a sample. All 222 are pinned: the
 exam holds the SHA-256 of the rule file and every id, and a rule that is missing,
-added or changed fails. So a rule without a sample is known not to have been
+added or changed fails. The wider characters around an Azure AD client secret are
+no part of that file; the cases hold them. So a rule without a sample is known not to have been
 removed or edited, not to hit. `pkcs12-file` has no expression and never hits;
 `generic-api-key` only advises (`generic-secret`). A rule has a sample when a
 case expects a hit of its kind and the rule itself matches the input: a hit of a

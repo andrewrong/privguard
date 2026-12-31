@@ -87,6 +87,9 @@ type Case struct {
 	Branches []Branch `yaml:"branches" json:"branches,omitempty"`
 	Tags     []Tag    `yaml:"tags" json:"tags,omitempty"` // annotated tags pushed along
 
+	// Redacted, when given, is what Redact makes of the lines of a text case.
+	Redacted []Str `yaml:"redacted" json:"redacted,omitempty"`
+
 	// Want is every hit expected; none means the input must pass.
 	Want []Hit `yaml:"want" json:"want,omitempty"`
 }
