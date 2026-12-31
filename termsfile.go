@@ -12,7 +12,8 @@ import (
 // (see EnsureTermsFile). It is read by the list's author, so it is Chinese.
 const GlobalTermsTemplate = `# 全局敏感词表：对所有项目的检查生效。
 # 每行一个词或短语；以 # 开头的行是注释，空行忽略。
-# 匹配整词，不区分大小写；与各项目自己的词表合并使用。
+# 词后面空一格再写 # 及其之后的内容也是注释。
+# 匹配整词（4 个字母以上的词在标识符里也匹配），不区分大小写；与各项目自己的词表合并使用。
 # 不要加入在公开代码里已广泛使用的词，否则正常提交也会被拦下。
 # 没有敏感词时保持本文件只有注释。
 `
@@ -20,7 +21,8 @@ const GlobalTermsTemplate = `# 全局敏感词表：对所有项目的检查生�
 // ProjectTermsTemplate is the comment-only content of a new project terms list.
 const ProjectTermsTemplate = `# 本项目敏感词表：只对本项目的检查生效，与全局词表合并使用。
 # 每行一个词或短语；以 # 开头的行是注释，空行忽略。
-# 匹配整词，不区分大小写。
+# 词后面空一格再写 # 及其之后的内容也是注释。
+# 匹配整词（4 个字母以上的词在标识符里也匹配），不区分大小写。
 # 不要加入在公开代码里已广泛使用的词，否则正常提交也会被拦下。
 # 本项目没有额外敏感词时保持本文件只有注释（表示已确认没有额外敏感词，全局词表照常生效）。
 `

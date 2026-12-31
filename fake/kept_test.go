@@ -28,13 +28,14 @@ func TestCheckRefusesDataLikeKeptValue(t *testing.T) {
 	for name, value := range map[string]string{
 		"digits": `"abc1"`, "number": `500`, "zero": `0`, "space": `"two words"`, "not ASCII": `"é"`,
 		"long": `"` + strings.Repeat("a", 25) + `"`, "empty": `""`, "word of the caller": `"Brambleton"`,
-		"escaped word": `"\u0042rambleton"`,
+		"escaped word":          `"\u0042rambleton"`,
+		"word in an identifier": `"Brambleton_x"`,
 	} {
 		if got := refused(t, `{"k":`+value+`}`, opt); !slices.Equal(got, []string{"$.k"}) {
 			t.Errorf("%s: problems %q", name, got)
 		}
 	}
-	for _, value := range []string{`null`, `true`, `false`, `"open"`, `"Brambleton_x"`, `"` + strings.Repeat("a", 24) + `"`,
+	for _, value := range []string{`null`, `true`, `false`, `"open"`, `"` + strings.Repeat("a", 24) + `"`,
 		`{"a":"open","b":[true,null,"shut"]}`, `[]`, `{}`} {
 		if err := fake.Check([]byte(`{"k":`+value+`}`), opt); err != nil {
 			t.Errorf("%s: %v", value, err)

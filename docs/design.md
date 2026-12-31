@@ -367,12 +367,26 @@ grouped. Only the whole number counts, and no configuration changes the list:
     36227206271667 3566002020360505 3530111333300000
     6200000000000005 6200000000000047 6205500000000000004
 
-Words lists: a word matches as a whole word, ignoring case. A numeric word (at
-least four digits) also matches however it is written: thousands separators,
-spaces, dashes and a `+86` prefix are ignored.
+Words lists: a word matches ignoring case, wherever it stands by itself. A
+numeric word (at least four digits) also matches however it is written:
+thousands separators, spaces, dashes and a `+86` prefix are ignored. The same
+rule holds everywhere a list is used: `check-text`, `check-push`, `scan`, the
+library, `Redact`, `fake`, commits, tags and binary assets. What a word may
+stand beside depends on what it is written with. A letter and a digit here are
+ASCII ones; any other character beside a word always ends it.
+
+| Word | Ends it | Does not |
+| --- | --- | --- |
+| Latin letters, 4 or more letters and digits | what is no letter and no digit, `_` among them; a digit, unless the word's own side is one; a hump of camelCase (a lower-case letter, then a capital); the end of an acronym before a word (of two capitals the second starts it when a lower-case letter follows, as in `HTTPServer`) | other letters |
+| with Chinese, Japanese or Korean characters | what is no letter, `_` and digits among them | ASCII letters |
+| digits without letters | what is no letter and no digit, `_` among them | letters and digits |
+| any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_` |
 
 A words list is UTF-8 text, one word or phrase per line; blank lines and lines
-starting with `#` are ignored. Lines end with LF, CRLF or CR. Before a line is
+starting with `#` are ignored. So is a comment behind a word: white space (a
+space, a tab, the full-width space) followed by `#`, and everything after it. A
+`#` with no white space in front is part of the word, as in `C#`. `Config.Literals`
+of the library is taken as it is. Lines end with LF, CRLF or CR. Before a line is
 read, these characters of zero width are removed from it: U+200B, U+200C,
 U+200D, U+2060 and U+FEFF, the byte order mark of the start of a file among
 them. A list of only such characters, comments and blank lines holds no word.
@@ -383,8 +397,8 @@ check end with 2, `compare` too, the library returns an error
 (`ErrTermsNotUTF8`), and `doctor` reports a problem. The message names the file
 and says that it is not UTF-8; it quotes nothing of it.
 
-Still not handled in a list: a comment at the end of a line, quotes and commas
-as separators (all of them are part of the word). Nor are these differences
+Still not handled in a list: quotes and commas as separators (both are part of
+the word). Nor are these differences
 between a word and the checked text: full-width and half-width forms, the NFC
 and NFD forms of Unicode, and, in the checked text, characters of zero width and
 the other kinds of space.
@@ -1624,6 +1638,10 @@ local path included.
 - A word of the words list that is shorter than 6 digits (a numeric word) or 4
   bytes (any other) is not searched in a binary asset: it would be found by
   chance far too often.
+- A word of the words list is not reported where it is joined directly to other
+  lower-case letters, to other capitals (the word and `ID`, all in capitals) or
+  to the `s` of a plural. A word of 2 or 3 letters and digits is not looked for
+  inside identifiers at all.
 - What is compressed or encoded inside a file is not seen, and neither is text
   stored as UTF-16. Text shown in a picture is not recognised.
 - `scan` does not read the configured `types`.

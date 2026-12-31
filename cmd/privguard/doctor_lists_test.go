@@ -87,3 +87,25 @@ func TestDoctorReportsWordsAndVault(t *testing.T) {
 	r.want(t, "paths", 1, "root 1: odd/[redacted:owner-literal]", "root 1: odd/[redacted:email]", "root 1: odd/[redacted:real-data]")
 	r.tellsNothing(t, "paths")
 }
+
+func TestDoctorNamesUnreadableTerms(t *testing.T) {
+	t.Parallel()
+	c := newCheckup(t)
+	c.enable()
+	c.config(entry("notes", c.project("notes"), "private"))
+	const title = "root 1: notes"
+	// Not UTF-8: a byte that starts no character.
+	bad := word + "\xff\n"
+
+	write(t, c.home, "words/global.txt", bad)
+	write(t, c.home, "words/notes.txt", word+"\n")
+	r := c.doctor()
+	r.want(t, "a global list that is not UTF-8", 1)
+	r.wantLine(t, title, "problem:", "global words list cannot be read (it is not UTF-8)", "own words list is filled")
+
+	write(t, c.home, "words/global.txt", word+"\n")
+	write(t, c.home, "words/notes.txt", bad)
+	r = c.doctor()
+	r.want(t, "an own list that is not UTF-8", 1)
+	r.wantLine(t, title, "problem:", "global words list is filled", "own words list cannot be read (it is not UTF-8)")
+}

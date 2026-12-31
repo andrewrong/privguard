@@ -121,6 +121,29 @@
   op: text
   words: [["zq", "alias"]]
   lines: [["by zq", "aliases today"]]
+- id: owner-literal-identifier
+  op: text
+  words: [["zq", "alias"]]
+  lines:
+    - ["zq", "alias_id"]
+    - ["db_zq", "alias"]
+    - ["newZq", "alias"]
+    - ["GetZq", "aliasName"]
+    - ["zq", "alias2"]
+    - ["xzq", "alias zq", "aliases"]
+  want:
+    - {rule: P2, kind: owner-literal, file: stdin, line: 1}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 3}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 4}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 5}
+  redacted:
+    - "[redacted:owner-literal]_id"
+    - "db_[redacted:owner-literal]"
+    - "new[redacted:owner-literal]"
+    - "Get[redacted:owner-literal]Name"
+    - "[redacted:owner-literal]2"
+    - ["xzq", "alias zq", "aliases"]
 - id: real-data-hit
   op: text
   vault: [["7310", "4829", "15"]]
