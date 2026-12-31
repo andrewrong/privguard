@@ -24,8 +24,9 @@ func NewMasker(own []string) (*Masker, error) {
 func (m *Masker) Mask(text string) (string, []string) {
 	var kinds []string
 	lines := strings.Split(text, "\n")
+	found := m.sc.lineHits(lines)
 	for i, line := range lines {
-		hs := m.sc.hits(line)
+		hs := found[i]
 		if len(hs) == 0 {
 			continue
 		}

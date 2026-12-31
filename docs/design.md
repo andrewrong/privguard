@@ -150,7 +150,7 @@ directory you give it and the `core.hooksPath` that was set before.
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
 | P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, bank card numbers, the words lists, real values of the vault. |
-| P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, `.env`). |
+| P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, env files). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
 
 ### File types
@@ -175,8 +175,10 @@ with `PushCheck.WarnNewTypes` (off by default) and receives the reminder through
   graphql proto tf gradle cmake mk sh bash zsh fish ps1 bat vim el`.
 - Text and configuration: `md rst adoc txt json jsonl yaml yml toml lock plist
   ini cfg conf`.
-- Names: `.gitignore`, `.gitattributes`, `.editorconfig`, `.python-version`,
-  `.rgignore`, `.keep`, `.gitkeep`.
+- Names: `.gitignore`, `.gitattributes`, `.gitmodules`, `.dockerignore`,
+  `.editorconfig`, `.python-version`, `.rgignore`, `.keep`, `.gitkeep`,
+  `go.work` (`go.work.sum` passes as `sum`), and every name that starts with
+  `Dockerfile.`. `.npmrc` is not listed: it often holds a token.
 - A name without a dot (`Makefile`, `LICENSE`, `bin/run`) has no type to refuse.
 
 `xml`, `csv`, `tsv`, `ipynb`, `pdf`, `log` and `ndjson` are not listed: they
@@ -186,6 +188,10 @@ The type is only the first question. Every file is still held to the size limit
 and the binary check (a file without an extension that is not text is `binary`),
 and every text rule, words list and vault applies to its content, except that of
 a binary asset (below). Forbidden kinds stay forbidden.
+
+An env file is `.env`, a name that starts with `.env.` or ends in `.env`
+(`prod.env`), or `.envrc`. A template (a name that ends in `.env.example`,
+`.env.sample` or `.env.template`) is none.
 
 ### Binary assets
 
@@ -232,6 +238,16 @@ accepts the types tracked at HEAD.
 
 Addresses in the domains reserved for examples, and noreply addresses, are not
 findings. Neither are image names with a scale suffix (`@2x`).
+Neither is the SSH login of a public code hosting site, `git@` followed by
+`github.com`, `gitlab.com`, `bitbucket.org`, `gitee.com` or `codeberg.org`: it
+is the same for everyone. The account and repository behind it are read like any
+other text, and `git@` of any other host is an email address.
+
+A file name with a line number is not a host and port: a source or text file
+(`util.go:42`), a file that ends in `.tf`, `.tfvars`, `.gradle`, `.lock`,
+`.conf`, `.xml` or `.mm` (in either case, though `tf` and `mm` are country
+domains too), and a variant of `Dockerfile` or `Makefile`
+(such as `Dockerfile.prod`). The `fake` command keeps to the source and text files.
 
 The gitleaks `generic-api-key` rule (a random-looking value after key, secret,
 token or password context) does not block. It only advises a caller of the
@@ -242,7 +258,10 @@ Values next to each other are each judged by themselves: an address that passes,
 or a separator that ends one value and starts the next, hides nothing behind it.
 A rule still wants its own characters around its value: most vendored secret
 rules end a token only at a quote, a space, `;`, a written line break or the end
-of the line, so with a colon or a comma behind it such a token is not found. The
+of the line. Those of them that block are read a second time with `&` `)` `]` `}`
+`,` `:` `|` `<` `>` `#`, a backslash, and a full stop before a space or the end
+of the line ending a token too; what either expression finds counts. The
+advisory rule and the vendored file do not change. The
 Azure AD client secret rule is read with more of them than the vendored file has:
 behind the secret `:` `;` `=` `/` `|` `(` `>` `<` also end it, and in front of it
 `<` `;` `/` `|` also start it. A rule that consumes the separator behind its value goes on
@@ -252,9 +271,50 @@ so that one long value is not cut in two. Digits after a colon that go on with a
 dot are no port: in `127.0.0.1:` followed by an address, the address is judged.
 The vendored curl password rule runs from `curl` to the last `-u` of a line, so
 it is read in two halves: the command once, then every `-u` or `--user` behind it
-from that flag on. Every password of a line is judged, and the work grows with the
-length of the line. Besides a space and the end of the line, `;` `|` `&` `)` end
-the password and are not part of it; inside quotes they are.
+from that flag on, `-u` at the end of short flags that take no value (`-sSu`)
+included. Every password of a line is judged, and the work grows with the length
+of the line. Besides a space and the end of the line, `;` `|` `&` `)` `<` `>`
+`,` `#`, a backslash and a quote (a backtick included) end the password and are
+not part of it; inside quotes they are. So a command inside the quotes of
+`sh -c`, a JSON string or backticks is read, as is an argument in the escaped
+quotes of a JSON string. A password without quotes may hold
+`! % ^ * + = ? ~ : / [ ]`. A line that ends with a backslash and holds `curl`
+(or goes on such a line) passes the command on to the next line, whose `-u` is
+judged; a push sees this up to 32 unchanged lines back.
+
+Without quotes. The rule `password-literal` also refuses a value that has none, in
+configuration files only: env files and their templates, `yaml yml ini conf cfg
+toml properties`. The key stands at the start of a line (indented, commented
+out, behind `-` or `export`) or of an entry of a flow mapping, and `=` or `:`
+follows it. What counts is its last part (parts are split at `.`, `_`, `-` and
+camelCase):
+
+- `password`, `passwd`, `pwd`, `pass`: a value of 8 characters or more;
+- `secret`, `token`, `api_key`, `apikey`: such a value that also has both
+  letters and digits.
+
+It passes: variables and references (`$NAME`, `${…}`, `{{…}}`, `<…>`; in YAML a
+tag `!…` and an alias `*…`), placeholders (those of the quoted rule, and a value
+that holds `changeme`, `example` or `xxxx`, starts with `your-`, or is made of
+words such as `test`, `password`, `secret` only), numbers, paths, URLs and text
+with spaces, in a flow mapping too. A comment behind the value is no part of it. The markers are those
+of the quoted form. Every check that knows the name of the file judges it
+(`check-push`, `scan`, `Scan`, `PushGate`, `ScanPublication`), and `review`
+withholds such a line. `check-text`, `ScanText` and `Redact` know no name and do
+not look for it.
+
+Keys and URLs: `private-key` is the first line of a private key in the PEM, PGP
+or SSH2 form; public keys pass. A key written in one line, its line breaks as
+`\n`, is one too. `url-credentials` is a password in a URL, with a
+user name or without one (`://:password@host`). Without a user name, a
+placeholder or a reference to a variable passes.
+
+What hides text (`Redact`, `Mask`, `LineRedactor`, `SecretsChecker`) hides a
+private key as a whole, from its first line to its last one, and the number of
+lines stays. A key without a last line takes only what reads as its body with
+it: base64, headers such as `Proc-Type` and empty lines, up to the first other
+text. A piece that was cut off, the body and the last line, is hidden too; the
+checks report the first line only.
 
 Phone numbers: mainland China mobile numbers (with or without the country code,
 written together or in 3-4-4 groups) and E.164 numbers. A number inside a
@@ -269,6 +329,13 @@ belong to it.
 Digits in front that read like the start of a number (`150 ` before one) do not
 take it along: a candidate that does not stand alone is looked at again from its
 second character.
+
+Written codes: a line that holds them is read as it is written and once more
+with `\n`, `\r`, `\t`, `%20`, `%09`, `%0A` and `%0D` as white space, `%40` as
+`@`, `%3A` as `:` and `%2F` as `/`. Every text rule, words list and vault reads
+both, and `review` withholds by both; what either reading finds counts. A finding
+and a mask are of the line as written, and a code before a value is no part of
+it.
 
 Escapes before a number: logs and JSON texts write a line break, a tab or `=`
 as an escape, whose last character is a letter or a digit. What reads as an
@@ -385,7 +452,7 @@ ASCII ones; any other character beside a word always ends it.
 | Latin letters, 4 or more letters and digits | what is no letter and no digit, `_` among them; a digit, unless the word's own side is one; a hump of camelCase (a lower-case letter, then a capital); the end of an acronym before a word (of two capitals the second starts it when a lower-case letter follows, as in `HTTPServer`) | other letters |
 | with Chinese, Japanese or Korean characters | what is no letter, `_` and digits among them | ASCII letters |
 | digits without letters | what is no letter and no digit, `_` among them | letters and digits |
-| any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_` |
+| any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_`; the Kelvin sign behind the word |
 
 For speed, the expression of a word runs only on a content that holds the word,
 case folded as the expression folds it, and for a numeric word with the ignored
@@ -1436,7 +1503,8 @@ gone, changed or not listed. Old lines of the ledger are never removed or
 changed; what a change of the ledger does is seen in review. When the program is
 meant to judge an input differently, that is a change of the exam that the review
 has to agree to. In the case files a value a rule matches is written in
-fragments, joined when the exam runs.
+fragments, joined when the exam runs. A text case with a `file` is judged as the
+content of a file of that name.
 
 ## Compare
 
@@ -1463,6 +1531,14 @@ with them exactly one directory is given. Such a file is read more strictly than
 by `check-push`: an empty argument or file, no entry, a key other than
 `reasons`, `id` and `why`, a second document or an entry without `id` or `why`
 (also a `why` of spaces only) is exit 2, as is a file that is missing.
+
+Apart from that, each mode lists, as `unregistered marker: <file and line>`,
+what `PushGate` would refuse in the commits of HEAD, the branches and the tags
+only because a `gitleaks:allow` has no registered reason beside it, and says
+their number. The words, vaults, images and allow entries are those of the new
+side (with `--old-program`: of `--home` and of a remote). It does so for every
+repository, public or private, since `PushGate` does not know which it is. This
+is nothing refused less: it does not change the exit code.
 
 Also reported, since content may come that they would let pass: a words list
 with fewer words (global and the repository's apart, only the number; words are
@@ -1641,6 +1717,16 @@ registered in `.privguard/allow.yaml` as a remote already has it:
       - id: rule-definition
         why: the line defines a rule
 
+The library's `PushGate` asks more: there `gitleaks:allow` counts only on a line
+that also has `privguard:allow <id>` with a registered reason, so the code being
+gated cannot let its own password through. A line with an unregistered
+`gitleaks:allow` is judged as if it had no marker (and what the marker alone
+would still have refused is refused too); the refusal names the file, line and
+kind and says how to register, never the matched text. Without `gitleaks:allow`
+a registered `privguard:allow <id>` does what it does elsewhere. The reminder of
+`generic-secret` is not given on a line with `gitleaks:allow`, there as
+elsewhere.
+
 Neither exempts a real value of the vault.
 
 A fingerprint of `Config.Fingerprints` is of what overlapping matches merge into,
@@ -1661,8 +1747,8 @@ local path included.
   inside identifiers at all.
 - What is compressed or encoded inside a file is not seen, and neither is text
   stored as UTF-16. Text shown in a picture is not recognised.
-- A curl password whose flag is written together with others (`curl -sSu`) is
-  not seen.
+- A curl command continued from a line before is not seen in a push when more
+  than 32 unchanged lines lie between `curl` and the changed line.
 - `scan` does not read the configured `types`.
 - `generic-api-key` hits never block (see Rules).
 - `Check`, and so `review`, cannot tell a real number of at most three

@@ -1,0 +1,62 @@
+# Unquoted passwords of configuration files, and private keys over lines. A
+# value a rule matches is written in fragments.
+- id: unquoted-password-hit-yaml
+  op: text
+  file: app.yaml
+  lines: ["user: zq", ["pass", "word: ", "zq0000", "made-up"]]
+  want:
+    - {rule: P1, kind: password-literal, file: app.yaml, line: 2}
+- id: unquoted-password-hit-env-template
+  op: text
+  file: app.env.example
+  lines: [["DB_PASS", "WORD=", "zq0000", "made-up"], ["API_TO", "KEN=", "zq0000", "made-up"]]
+  want:
+    - {rule: P1, kind: password-literal, file: app.env.example, line: 1}
+    - {rule: P1, kind: password-literal, file: app.env.example, line: 2}
+- id: unquoted-password-hit-ini
+  op: text
+  file: app.ini
+  lines: [["p", "wd = ", "zq0000", "made-up", " ; old"]]
+  want:
+    - {rule: P1, kind: password-literal, file: app.ini, line: 1}
+- id: unquoted-password-pass
+  op: text
+  file: app.yaml
+  lines:
+    - ["pass", "word: ${DB_", "PASSWORD}"]
+    - ["pass", "word: change", "me123"]
+    - ["pass", "word: 1234", "567890"]
+    - ["pass", "word: /run/", "secrets/db"]
+    - ["pass", "word: set it ", "in the environment"]
+    - ["to", "ken: abcde", "fghijk"]
+- id: private-key-body-hit
+  op: text
+  lines:
+    - ["-----BEG", "IN PRIV", "ATE KEY-----"]
+    - ["Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x"]
+    - ["-----E", "ND PRIV", "ATE KEY-----"]
+  redacted: ["[redacted:private-key]", "[redacted:private-key]", "[redacted:private-key]"]
+  want:
+    - {rule: P1, kind: private-key, file: stdin, line: 1}
+- id: private-key-one-line-hit
+  op: text
+  lines: [["-----BEG", "IN PRIV", "ATE KEY-----\\n", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "\\n-----E", "ND PRIV", "ATE KEY-----"]]
+  redacted: ["[redacted:private-key]"]
+  want:
+    - {rule: P1, kind: private-key, file: stdin, line: 1}
+- id: private-key-without-end-hit
+  op: text
+  lines:
+    - ["-----BEG", "IN PRIV", "ATE KEY-----"]
+    - ["Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x"]
+    - "upload done"
+  redacted: ["[redacted:private-key]", "[redacted:private-key]", "upload done"]
+  want:
+    - {rule: P1, kind: private-key, file: stdin, line: 1}
+# Only what hides text finds the body of a key whose first line was cut off.
+- id: private-key-cut-pass
+  op: text
+  lines:
+    - ["Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x", "Zq9xZq9xZq9xZq9x"]
+    - ["-----E", "ND PRIV", "ATE KEY-----"]
+  redacted: ["[redacted:private-key]", "[redacted:private-key]"]

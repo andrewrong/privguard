@@ -1,0 +1,119 @@
+# Tokens before punctuation, values behind written escapes and percent codes,
+# further forms of keys and passwords. Values a rule matches are in fragments.
+- id: token-before-punctuation-hit
+  op: text
+  lines:
+    - ["np", "m_", "q7Rk2mXv9LpT4wZs8NcB", "1hJd6FgY3aQe5UoI", "&"]
+    - ["np", "m_", "q7Rk2mXv9LpT4wZs8NcB", "1hJd6FgY3aQe5UoI", ")"]
+    - ["np", "m_", "q7Rk2mXv9LpT4wZs8NcB", "1hJd6FgY3aQe5UoI", ","]
+    - ["np", "m_", "q7Rk2mXv9LpT4wZs8NcB", "1hJd6FgY3aQe5UoI", "."]
+  redacted:
+    - "[redacted:npm-access-token]&"
+    - "[redacted:npm-access-token])"
+    - "[redacted:npm-access-token],"
+    - "[redacted:npm-access-token]."
+  want:
+    - {rule: P1, kind: npm-access-token, file: stdin, line: 1}
+    - {rule: P1, kind: npm-access-token, file: stdin, line: 2}
+    - {rule: P1, kind: npm-access-token, file: stdin, line: 3}
+    - {rule: P1, kind: npm-access-token, file: stdin, line: 4}
+- id: address-behind-escape-hit
+  op: text
+  lines:
+    - ['h=\n', "10.", "20.30.40"]
+    - ['h=\t', "10.", "20.30.40"]
+    - ["h=%20", "10.", "20.30.40"]
+    - ["h=%0A", "10.", "20.30.40"]
+    - ["h=%2F", "10.", "20.30.40"]
+  redacted:
+    - 'h=\n[redacted:ipv4]'
+    - 'h=\t[redacted:ipv4]'
+    - "h=%20[redacted:ipv4]"
+    - "h=%0A[redacted:ipv4]"
+    - "h=%2F[redacted:ipv4]"
+  want:
+    - {rule: P2, kind: ipv4, file: stdin, line: 1}
+    - {rule: P2, kind: ipv4, file: stdin, line: 2}
+    - {rule: P2, kind: ipv4, file: stdin, line: 3}
+    - {rule: P2, kind: ipv4, file: stdin, line: 4}
+    - {rule: P2, kind: ipv4, file: stdin, line: 5}
+- id: value-behind-escape-hit
+  op: text
+  words: [["zq", "marmot"]]
+  vault: [["86421", "357"]]
+  lines:
+    - ['say \n', "zq", "marmot"]
+    - ["sum=%20", "86421", "357"]
+    - ["to=%20alice", "%40", "zqmail.zz"]
+    - ['key:\n', "AK", "IA", "Q7RK2MXV", "5LPT4WZS"]
+  redacted:
+    - 'say \n[redacted:owner-literal]'
+    - "sum=%20[redacted:real-data]"
+    - "to=%20[redacted:email]"
+    - 'key:\n[redacted:aws-access-token]'
+  want:
+    - {rule: P2, kind: owner-literal, file: stdin, line: 1}
+    - {rule: P2, kind: real-data, file: stdin, line: 2}
+    - {rule: P2, kind: email, file: stdin, line: 3}
+    - {rule: P1, kind: aws-access-token, file: stdin, line: 4}
+- id: more-private-key-headers-hit
+  op: text
+  lines:
+    - ["-----BEG", "IN PGP PRIV", "ATE KEY BLOCK-----"]
+    - ["---- BEG", "IN SSH2 ENCRYPTED PRIV", "ATE KEY ----"]
+  want:
+    - {rule: P1, kind: private-key, file: stdin, line: 1}
+    - {rule: P1, kind: private-key, file: stdin, line: 2}
+- id: url-password-without-user-hit
+  op: text
+  lines: [["redis", "://:", "made-up-pw", "@", "db.zqhost.zz/0"]]
+  want:
+    - {rule: P1, kind: url-credentials, file: stdin, line: 1}
+- id: url-password-without-user-pass
+  op: text
+  lines: [["redis", "://:", "${REDIS_PASSWORD}", "@", "db.zqhost.zz/0"]]
+- id: curl-forms-hit
+  op: text
+  lines:
+    - ["cu", "rl -u ", "admin", ":", "Zq7w", "!%^*+=?~:/[]", "Vx3n"]
+    - ["sh -c '", "cu", "rl -u ", "admin", ":", "Zq7wVx", "3nRk9t", "'"]
+    - ['{"cmd": "', "cu", "rl -u ", "admin", ":", "Zq7wVx", "3nRk9t", '"}']
+    - ["`", "cu", "rl -u ", "admin", ":", "Zq7wVx", "3nRk9t", "`"]
+    - ["cu", "rl -su ", "admin", ":", "Zq7wVx", "3nRk9t"]
+    - ["cu", "rl -u ", "admin", ":", "Zq7wVx", "3nRk9t", ","]
+    - ["cu", "rl -u ", "admin", ":", "Zq7wVx", "3nRk9t", "#"]
+    - ["cu", "rl -u ", "admin", ":", "Zq7wVx", "3nRk9t", ">"]
+    - ["cu", 'rl https://example.com/a \']
+    - ["  -u ", "admin", ":", "Zq7wVx", "3nRk9t"]
+  redacted:
+    - "curl -u [redacted:curl-auth-user]"
+    - "sh -c 'curl -u [redacted:curl-auth-user]'"
+    - '{"cmd": "curl -u [redacted:curl-auth-user]"}'
+    - "`curl -u [redacted:curl-auth-user]`"
+    - "curl -su [redacted:curl-auth-user]"
+    - "curl -u [redacted:curl-auth-user],"
+    - "curl -u [redacted:curl-auth-user]#"
+    - "curl -u [redacted:curl-auth-user]>"
+    - 'curl https://example.com/a \'
+    - "  -u [redacted:curl-auth-user]"
+  want:
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 1}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 2}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 3}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 4}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 5}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 6}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 7}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 8}
+    - {rule: P1, kind: curl-auth-user, file: stdin, line: 10}
+- id: repeated-prefix-number-word-hit
+  op: text
+  words: [["8686", "86"]]
+  lines: [["no ", "8686", "86 86x"]]
+  redacted: ["no [redacted:owner-literal] 86x"]
+  want:
+    - {rule: P2, kind: owner-literal, file: stdin, line: 1}
+- id: short-word-before-kelvin-pass
+  op: text
+  words: [["z", "q"]]
+  lines: ["zq\u212A"]

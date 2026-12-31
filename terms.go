@@ -106,8 +106,8 @@ func (r *LineRedactor) Redact(text string) (string, int) {
 	}
 	lines := strings.Split(text, "\n")
 	n := 0
-	for i, line := range lines {
-		if len(r.sc.hits(line)) > 0 {
+	for i, hs := range r.sc.lineHits(lines) {
+		if len(hs) > 0 {
 			lines[i] = Placeholder
 			n++
 		}

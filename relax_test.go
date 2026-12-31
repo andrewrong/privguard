@@ -206,7 +206,7 @@ func TestPrivguardPemWithoutKeyMaterialIsNotAHit(t *testing.T) {
 
 func TestPrivguardRelaxedRulesThroughPushGate(t *testing.T) {
 	t.Parallel()
-	r := newGateRepo(t, map[string]string{"a.txt": "keep\n"})
+	r := newGateRepo(t, map[string]string{"a.txt": "keep\n", ".privguard/allow.yaml": "reasons:\n  - id: fixture\n    why: a test value\n"})
 	r.commit("fixtures", noreplyAddr, map[string]string{
 		"web/.env.example":   "API=http://localhost:3000\nDB=postgres://app:" + j("pw", "pw") + "@db:5432/x\n",
 		"web/logo.png":       "\x89PNG\x00\x01\x02",
@@ -214,7 +214,7 @@ func TestPrivguardRelaxedRulesThroughPushGate(t *testing.T) {
 		"web/font.woff2":     "wOF2\x00\x01",
 		"docs/run.md":        "call api.example.com:443 and 0.0.0.0:80 and host.docker.internal:5432\n",
 		"src/redact_test.go": "x := \"" + j("-----BEG", "IN PRIV", "ATE KEY-----") + "\\nsecret\\n" + j("-----E", "ND PRIV", "ATE KEY-----") + "\"\n",
-		"src/token.go":       "var t = \"" + ghToken() + "\" // gitleaks:allow\n",
+		"src/token.go":       "var t = \"" + ghToken() + "\" // gitleaks:allow " + j("privguard:", "allow fixture") + "\n",
 	})
 	if err := r.check(""); err != nil {
 		t.Fatalf("relaxed inputs must pass the push gate: %v", err)

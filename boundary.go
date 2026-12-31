@@ -15,14 +15,20 @@ const minIdentifierWord = 4
 // order, and next is what follows after.
 type boundary func(outer, inner, before, after, next rune) bool
 
-// asciiLetter includes the two other characters that fold to ASCII letters.
+// kelvin is the Kelvin sign, which folds to "k".
+const kelvin = '\u212a'
+
+// asciiLetter includes the long s, which folds to "s".
 func asciiLetter(r rune) bool {
-	return r < utf8.RuneSelf && unicode.IsLetter(r) || r == 'ſ' || r == 'K'
+	return r < utf8.RuneSelf && unicode.IsLetter(r) || r == 'ſ'
 }
 
 func asciiAlnum(r rune) bool { return asciiLetter(r) || r >= '0' && r <= '9' }
 
-func wholeWord(outer, _, _, _, _ rune) bool { return !asciiAlnum(outer) && outer != '_' }
+// wholeWord takes the Kelvin sign behind a word for the letter it folds to.
+func wholeWord(outer, _, _, after, _ rune) bool {
+	return !asciiAlnum(outer) && outer != '_' && !(outer == kelvin && after == kelvin)
+}
 
 func besideCJK(outer, _, _, _, _ rune) bool { return !asciiLetter(outer) }
 

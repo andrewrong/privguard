@@ -109,6 +109,34 @@ func (c PublicationCheck) Judge(ctx context.Context, dir string, at PinnedRefs, 
 	return judged(out, grant), nil
 }
 
+// Unregistered is what PushGate, with the registered reasons, would refuse in
+// the commits of at only because a gitleaks:allow has no registered reason
+// beside it. A file is named as PushGate names it.
+func (c PublicationCheck) Unregistered(ctx context.Context, dir string, at PinnedRefs, reasons []string) ([]Finding, error) {
+	ctx = withNoLazyFetch(ctx)
+	sc, err := New(Config{Literals: c.Terms, AllowReasons: reasons, Approved: c.Approved, Vault: c.Vault})
+	if err != nil {
+		return nil, err
+	}
+	sc.needReason = true
+	known, err := typesAt(ctx, dir, at.head)
+	if err != nil {
+		return nil, err
+	}
+	history, _, err := sc.checkRevs(ctx, dir, known, at.commits...)
+	if err != nil {
+		return nil, err
+	}
+	var out []Finding
+	for _, f := range history {
+		if f.unregistered {
+			f.unregistered, f.Image = false, ApprovedImage{}
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
 func judged(found []Finding, grant Leniency) []Judged {
 	out := make([]Judged, len(found))
 	for i, f := range found {

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/andrewrong/privguard/internal/gitleaks"
 )
 
 // notes is what a scan says without refusing.
@@ -59,8 +61,8 @@ func (sc *Scanner) scanCommit(ctx context.Context, dir, id string, parents []str
 			continue
 		}
 		at := sc.Redact(a.file) + "@" + short
-		out = append(out, sc.scanLine(a.file, at, a.line, a.text)...)
-		for _, adv := range sc.Advise(a.file, a.text) {
+		out = append(out, sc.within(a.onCurl).scanLine(a.file, at, a.line, a.text)...)
+		for _, adv := range sc.within(a.onCurl).Advise(a.file, a.text) {
 			adv.File, adv.Line = at, a.line
 			said.advice = append(said.advice, adv)
 		}
@@ -84,12 +86,12 @@ func changedNames(ctx context.Context, dir, id string, parents []string) ([]stri
 func differingNames(ctx context.Context, dir, id string, parents []string, filter string) ([]string, error) {
 	var out []string
 	for i, parent := range parents {
-		raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--name-only", "-z",
-			"--diff-filter="+filter, "--no-renames", "--ignore-submodules=all", parent, id, "--")
+		raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--raw", "-z",
+			"--diff-filter="+filter, "--no-relative", "--no-renames", "--ignore-submodules=all", parent, id, "--")
 		if err != nil {
 			return nil, err
 		}
-		names := strings.FieldsFunc(string(raw), func(r rune) bool { return r == 0 })
+		names := rawNames(string(raw))
 		if i == 0 {
 			out = names
 			continue
@@ -97,6 +99,23 @@ func differingNames(ctx context.Context, dir, id string, parents []string, filte
 		out = common(out, names)
 	}
 	return out, nil
+}
+
+// gitlinkMode is the mode of a submodule link: a commit id, no file.
+const gitlinkMode = "160000"
+
+// rawNames are the names of "diff --raw -z" output, ":<old mode> <new mode> ..."
+// and the name for each, without those that are a submodule link now.
+// --ignore-submodules does not leave out a file that became one.
+func rawNames(raw string) []string {
+	fields := strings.Split(raw, "\x00")
+	var out []string
+	for i := 0; i+1 < len(fields); i += 2 {
+		if meta := strings.Fields(fields[i]); len(meta) < 2 || meta[1] != gitlinkMode {
+			out = append(out, fields[i+1])
+		}
+	}
+	return out
 }
 
 // newLines lists the lines of commit id that no parent has.
@@ -111,9 +130,28 @@ func newLines(ctx context.Context, dir, id string, parents []string) ([]addedLin
 			out = added
 			continue
 		}
-		out = common(out, added)
+		out = commonLines(out, added)
 	}
 	return out, nil
+}
+
+// commonLines keeps the lines of a that b adds too. What is read of the lines
+// before one is left out: it must not decide whether the line is new.
+func commonLines(a, b []addedLine) []addedLine {
+	in := make(map[addedLine]bool, len(b))
+	for _, l := range b {
+		l.onCurl = false
+		in[l] = true
+	}
+	var out []addedLine
+	for _, l := range a {
+		key := l
+		key.onCurl = false
+		if in[key] {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // common keeps the elements of a that are in b, in the order of a.
@@ -135,39 +173,53 @@ type addedLine struct {
 	file string
 	line int
 	text string
+	// onCurl: the line goes on a curl command (see gitleaks.GoesOnCurl).
+	onCurl bool
 }
+
+// diffContext is how many lines before an added one are shown: enough to see
+// the command a continued line belongs to.
+const diffContext = 32
 
 var hunkRE = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 
 // addedLines lists the lines added between base and head, with their line
 // number in head. A removed line is never scanned: the gate is about what the
 // push publishes. --text: a .gitattributes entry cannot hide a file's lines.
+// --no-relative: diff.relative cannot leave out what is outside dir.
 func addedLines(ctx context.Context, dir, base, head string) ([]addedLine, error) {
-	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-		"--no-renames", "--text", "--ignore-submodules=all", "--unified=0", "--src-prefix=a/", "--dst-prefix=b/", base, head, "--")
+	raw, err := gitOut(ctx, dir, "-c", "core.quotepath=off", "-c", "diff.suppressBlankEmpty=false",
+		"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+		"--no-renames", "--text", "--ignore-submodules=all", "--unified="+strconv.Itoa(diffContext), "--src-prefix=a/", "--dst-prefix=b/", base, head, "--")
 	if err != nil {
 		return nil, err
 	}
 	var out []addedLine
 	var file string
-	inHunk := false
+	inHunk, onCurl, link := false, false, false
 	next := 0
 	for _, l := range strings.Split(string(raw), "\n") {
 		switch {
 		case strings.HasPrefix(l, "diff --git "):
-			inHunk, file = false, ""
+			inHunk, file, link = false, "", false
+		case !inHunk && l == "new file mode "+gitlinkMode:
+			link = true // its one line names a commit, not text of a file
 		case !inHunk && strings.HasPrefix(l, "+++ "):
 			file = strings.TrimPrefix(diffName(strings.TrimPrefix(l, "+++ ")), "b/")
-			if strings.HasPrefix(l, "+++ /dev/null") {
+			if link || strings.HasPrefix(l, "+++ /dev/null") {
 				file = ""
 			}
 		case hunkRE.MatchString(l):
 			n, _ := strconv.Atoi(hunkRE.FindStringSubmatch(l)[1])
-			inHunk, next = true, n
+			inHunk, next, onCurl = true, n, false
 		case inHunk && strings.HasPrefix(l, "+"):
 			if file != "" {
-				out = append(out, addedLine{file: file, line: next, text: l[1:]})
+				out = append(out, addedLine{file: file, line: next, text: l[1:], onCurl: onCurl})
 			}
+			onCurl = gitleaks.GoesOnCurl(l[1:], onCurl)
+			next++
+		case inHunk && strings.HasPrefix(l, " "):
+			onCurl = gitleaks.GoesOnCurl(l[1:], onCurl)
 			next++
 		}
 	}

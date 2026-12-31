@@ -128,7 +128,7 @@ func TestPushGatePasswordLiteralAllowMarker(t *testing.T) {
 	t.Parallel()
 	line := assign("password", " = ", `"`, pwValue())
 	r := newGateRepo(t, map[string]string{".privguard/allow.yaml": "reasons:\n  - id: fixture\n    why: a test value\n", "a.go": "x\n"})
-	r.commit("marked", noreplyAddr, map[string]string{"a.go": line + " // gitleaks:allow\n" + line + " // " + j("privguard:", "allow fixture") + "\n"})
+	r.commit("marked", noreplyAddr, map[string]string{"a.go": line + " // gitleaks:allow " + j("privguard:", "allow fixture") + "\n" + line + " // " + j("privguard:", "allow fixture") + "\n"})
 	if err := r.check(""); err != nil {
 		t.Fatalf("marked test values refused: %v", err)
 	}

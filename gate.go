@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -17,7 +18,32 @@ import (
 type Refusal struct{ Findings []Finding }
 
 func (r *Refusal) Error() string {
-	return fmt.Sprintf("privguard: push refused, %d finding(s)", len(r.Findings))
+	text := fmt.Sprintf("privguard: push refused, %d finding(s)", len(r.Findings))
+	return strings.Join(append([]string{text}, r.unregisteredNote()...), "\n")
+}
+
+// unregisteredNote says where a gitleaks:allow was not counted for want of a
+// registered reason, and how to register one; nothing when nowhere. Its lines
+// are not finding lines of a report (see ParseReport).
+func (r *Refusal) unregisteredNote() []string {
+	var at []string
+	for _, f := range r.Findings {
+		if !f.unregistered {
+			continue
+		}
+		where := f.File
+		if f.Line > 0 {
+			where += ":" + strconv.Itoa(f.Line)
+		}
+		at = append(at, "  "+where+" ("+f.Kind+")")
+	}
+	if len(at) == 0 {
+		return nil
+	}
+	note := "The gitleaks:allow marker on these lines is not registered, so it does not count:"
+	how := "To register it, add an entry with id and why under reasons in .privguard/allow.yaml and get it into the base commit " +
+		"(a change cannot register its own reason), then write privguard:allow <id> on the line, beside gitleaks:allow."
+	return append(append([]string{note}, slices.Compact(at)...), how)
 }
 
 // Report is the finding text shown to the author: one "file@commit:line: kind
@@ -31,6 +57,7 @@ func (r *Refusal) Report(what string) string {
 			lines = append(lines, l)
 		}
 	}
+	lines = append(lines, r.unregisteredNote()...)
 	lines = append(lines, ImageNotes(r.Findings)...)
 	if hints := hintLines(r.Findings); len(hints) > 0 {
 		lines = append(lines, "What the rules match and how to fix it:")
@@ -47,9 +74,11 @@ func (r *Refusal) Report(what string) string {
 // lines no parent has, i.e. the conflict resolution) with P1, P2 and the terms
 // list at TermsPath, the files it adds or changes (P3: type, size, binary), and
 // every commit's metadata (P4). Run it before changes are integrated and again
-// before a push. Inline allow markers are honoured only for reasons registered
-// in .privguard/allow.yaml as it is at base, so the code being scanned cannot
-// exempt itself. A zero TermsPath is a configuration error, not "no terms".
+// before a push. An inline allow marker is honoured only with a reason
+// registered in .privguard/allow.yaml as it is at base, so the code being
+// scanned cannot exempt itself: "privguard:allow <id>" exempts what it does in
+// PushCheck, and gitleaks:allow counts only on a line that has such a
+// registered "privguard:allow <id>" too. A zero TermsPath is a configuration error, not "no terms".
 type PushGate struct {
 	TermsPath string
 	// ProjectTermsPath is the project's own list; empty means none.
@@ -91,6 +120,7 @@ func (g PushGate) Check(ctx context.Context, dir, base, head string) error {
 	if err != nil {
 		return err
 	}
+	sc.needReason = true
 	known, err := typesAt(ctx, dir, base)
 	if err != nil {
 		return err

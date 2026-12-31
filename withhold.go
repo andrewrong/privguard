@@ -24,7 +24,7 @@ func (sc *Scanner) Withheld(t CommittedText) []bool {
 	strict := sc.matching(strings.Join(texts, "\n"))
 	strict.noMarks, strict.prints = true, nil
 	for i, text := range texts {
-		out[i] = forbidden || t.Lines[i].InKey || len(strict.scanLine("", "", 0, text)) > 0 ||
+		out[i] = forbidden || t.Lines[i].InKey || unquotedIn(t.Path, text) || len(strict.within(t.Lines[i].InCurl).scanLine("", "", 0, text)) > 0 ||
 			strict.gl.MayBeGeneric(text) && strict.gl.Generic(text) ||
 			testPath(t.Path) && preciseAmount(text)
 	}

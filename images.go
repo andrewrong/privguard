@@ -20,7 +20,7 @@ func imageExts() []string {
 // env file that merely ends like one.
 func approvable(name string) bool {
 	base := strings.ToLower(path.Base(strings.ReplaceAll(name, `\`, "/")))
-	if base == ".env" || strings.HasPrefix(base, ".env.") {
+	if envFile(base) {
 		return false
 	}
 	for _, e := range imageExts() {

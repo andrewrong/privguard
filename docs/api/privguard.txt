@@ -29,6 +29,7 @@ field Commit.CommitterEmail string
 field Commit.CommitterName string
 field Commit.ID string
 field Commit.Message string
+field CommittedLine.InCurl bool
 field CommittedLine.InKey bool
 field CommittedLine.Number int
 field CommittedLine.Text string

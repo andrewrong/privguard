@@ -35,7 +35,7 @@ func TestPublicAPIOnlyGrows(t *testing.T) {
 		{dir: ".", list: "docs/api/privguard.txt",
 			unstable: []string{"AddedTextsWithContext", "TreeTexts", "Scanner.Withheld",
 				"TermPattern", "Scanner.CheckTagObject",
-				"PinnedRefs", "PinRefs", "PublicationCheck.Judge",
+				"PinnedRefs", "PinRefs", "PublicationCheck.Judge", "PublicationCheck.Unregistered",
 				"Verdict", "Refused", "Allowed", "Reminded", "Judged", "Leniency", "RemoteAllowReasons"}},
 		{dir: "fake", list: "docs/api/fake.txt", unstable: []string{"Forms"}},
 	} {

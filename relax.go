@@ -67,65 +67,74 @@ func notReservedHostPort(line string, s, e int) bool {
 // host. A password made of variables only is no credential, and a host that
 // starts in the next string literal is read from there.
 func keepURLCredentials(line string, s, e int) bool {
+	keep, _ := judgeURLCredentials(line, s, e)
+	return keep
+}
+
+// judgeURLCredentials is keepURLCredentials; read is how many bytes behind the
+// password it read to find the host.
+func judgeURLCredentials(line string, s, e int) (keep bool, read int) {
 	if onlyVariables(line[s:e]) {
-		return false
+		return false, 0
 	}
-	rest, joined := joinHost(strings.TrimPrefix(line[e:], "@"))
-	var host string
-	if strings.HasPrefix(rest, "[") {
-		end := strings.IndexByte(rest, ']')
-		if end < 0 {
-			return true
+	// With no user name, a placeholder or a reference is a template.
+	if strings.HasSuffix(line[:s], "://:") && (placeholder(line[s:e]) || reference(line[s:e])) {
+		return false, 0
+	}
+	rest := strings.TrimPrefix(line[e:], "@")
+	joined := seam(rest) > 0
+	var host, after string
+	front := rest
+	if joined {
+		front = pastSeams(rest)
+	}
+	if strings.HasPrefix(front, "[") {
+		// A "/" is in no such host, so one that never closes is kept without
+		// reading past the next URL.
+		var closed bool
+		host, after, closed = readHost(rest, "]/", joined)
+		read = len(rest) - len(after)
+		if !closed || after[0] != ']' {
+			return true, read
 		}
-		host = rest[:end+1]
+		host += "]"
 	} else {
-		end := strings.IndexAny(rest, ":/?#\"'`<>)] \t")
-		if end < 0 {
-			end = len(rest)
-		}
-		host = rest[:end]
-		if joined && concatenates(rest[end:]) {
-			return true // the host goes on in a variable
+		host, after, _ = readHost(rest, hostEnd, joined)
+		read = len(rest) - len(after)
+		if joined && concatenates(after) {
+			return true, read // the host goes on in a variable
 		}
 	}
 	if host == "" {
-		return true
+		return true, read
 	}
 	if reservedHost(host) {
-		return false
+		return false, read
 	}
-	return strings.Contains(host, ".") || strings.Contains(host, ":")
+	return strings.Contains(host, ".") || strings.Contains(host, ":"), read
 }
+
+// hostEnd are the bytes that end the host of a URL.
+const hostEnd = ":/?#\"'`<>)] \t"
 
 // minKeyBody is the shortest base64 body that counts as key material; real
 // private keys are hundreds of characters long.
 const minKeyBody = 40
 
-// keepPrivateKey judges a PEM header match [s,e). When the same line also
+// keepPrivateKey judges a key header match [s,e). When the same line also
 // closes the block, the text between must be key material: a word or a
 // placeholder ("secret") is a test fixture. A header with nothing closing it on
 // the line opens a real multi-line block and always hits.
 func keepPrivateKey(line string, s, e int) bool {
 	rest := line[e:]
 	end := strings.Index(rest, "-----END")
+	if strings.HasPrefix(line[s:], "---- ") {
+		end = strings.Index(rest, "---- END")
+	}
 	if end < 0 {
 		return true
 	}
-	body := rest[:end]
-	for _, esc := range []string{`\r`, `\n`} {
-		body = strings.ReplaceAll(body, esc, "")
-	}
-	body = strings.Join(strings.Fields(body), "")
-	if len(body) < minKeyBody {
-		return false
-	}
-	for i := 0; i < len(body); i++ {
-		c := body[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || isDigit(c) || c == '+' || c == '/' || c == '=') {
-			return false
-		}
-	}
-	return true
+	return keyBody(rest[:end])
 }
 
 // gitleaksAllow is the inline marker gitleaks itself honours; a line that
@@ -145,6 +154,14 @@ func envTemplate(base string) bool {
 		}
 	}
 	return false
+}
+
+// envFile reports whether base names a file of environment variables, which is
+// never committed: .env, one of its variants, *.env or .envrc. A template is
+// none.
+func envFile(base string) bool {
+	b := strings.ToLower(base)
+	return !envTemplate(b) && (b == ".envrc" || strings.HasPrefix(b, ".env.") || strings.HasSuffix(b, ".env"))
 }
 
 // assetCaps are the small assets P3 lets through, with their size caps:

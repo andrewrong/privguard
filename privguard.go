@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/andrewrong/privguard/internal/escape"
 	"github.com/andrewrong/privguard/internal/findall"
 	"github.com/andrewrong/privguard/internal/gitleaks"
 )
@@ -32,6 +33,9 @@ type Finding struct {
 	Image ApprovedImage // Set on an image refusal the owner can approve
 	// allowed: a marker exempts the match; only Judge reports such a one.
 	allowed bool
+	// unregistered: only a gitleaks:allow without a registered reason would
+	// exempt the match, which counts everywhere but in PushGate.
+	unregistered bool
 }
 
 func (f Finding) String() string {
@@ -85,6 +89,9 @@ const genericKind = "generic-secret"
 // ownKind is the kind of an own-secret finding.
 const ownKind = "own-secret"
 
+// keyKind is the kind of a private key.
+const keyKind = "private-key"
+
 // pathKind is the kind of a local path.
 const pathKind = "abs-path"
 
@@ -93,7 +100,10 @@ type rule struct {
 	kind string
 	re   *regexp.Regexp
 	// pre is a necessary condition for re to match; nil means always.
-	pre    func(string) bool
+	pre func(string) bool
+	// files: the rule judges only lines of a file whose path it accepts; nil:
+	// every text, one of no file included.
+	files  func(path string) bool
 	secret bool // true: gitleaks:allow exempts it, a "privguard:allow" reason only if markable
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
@@ -126,6 +136,8 @@ type rule struct {
 	// numberSeparators.
 	needle  string
 	numeric bool
+	// wholeRuns: a match takes the whole run of bad bytes it cuts (badRuns).
+	wholeRuns bool
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -142,6 +154,9 @@ type Scanner struct {
 	vault    ValueFinder // nil: none
 	// each: one finding for every match and names as they are (see Judge).
 	each bool
+	// needReason: gitleaks:allow counts only on a line that also has a
+	// "privguard:allow" of a registered reason (PushGate).
+	needReason bool
 }
 
 // New compiles cfg.
@@ -244,18 +259,34 @@ func (sc *Scanner) scanText(path, name, text string) []Finding {
 		return nil
 	}
 	var out []Finding
+	onCurl := false
 	for i, line := range strings.Split(text, "\n") {
-		out = append(out, sc.scanLine(path, name, i+1, line)...)
+		out = append(out, sc.within(onCurl).scanLine(path, name, i+1, line)...)
+		onCurl = gitleaks.GoesOnCurl(line, onCurl)
 	}
 	return out
 }
 
-// matching is sc keeping only the rules that match somewhere in text. No
+// within is sc for a line that goes on a curl command, when onCurl.
+func (sc *Scanner) within(onCurl bool) *Scanner {
+	if !onCurl {
+		return sc
+	}
+	cp := *sc
+	cp.gl = sc.gl.OnCurl()
+	return &cp
+}
+
+// matching is sc keeping only the rules that match somewhere in text, as it is
+// written or decoded. No
 // pattern can match across a newline (every class excludes it, and a newline
 // satisfies the start and end guards), so a rule matches some line exactly
 // when it matches the whole text: one pass per rule instead of one per line,
 // with the same findings.
 func (sc *Scanner) matching(text string) *Scanner {
+	if decoded := escape.Plain(text); decoded != text {
+		text += "\n" + decoded
+	}
 	cp := *sc
 	cp.rules = nil
 	for _, r := range sc.candidates(text) {
@@ -279,8 +310,17 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 	if sc.each {
 		return sc.occurrences(path, name, lineNo, line)
 	}
-	var out []Finding
 	m := sc.marks(line)
+	found := sc.judgeLine(path, name, lineNo, line, m)
+	if !sc.needReason || !m.gitleaks || m.reason {
+		return found
+	}
+	return unregistered(sc.judgeLine(path, name, lineNo, line, marks{}), found)
+}
+
+// judgeLine is scanLine with the markers m of the line.
+func (sc *Scanner) judgeLine(path, name string, lineNo int, line string, m marks) []Finding {
+	var out []Finding
 	hs := sc.matches(path, line, true)
 	if m.any() {
 		// Either marker exempts the password rule's own match, before it
@@ -305,39 +345,6 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 	return out
 }
 
-// marks are the inline markers of a line that count.
-type marks struct{ reason, gitleaks bool }
-
-func (m marks) any() bool { return m.reason || m.gitleaks }
-
-func (sc *Scanner) marks(line string) marks {
-	if sc.noMarks {
-		return marks{}
-	}
-	m := allowMarker.FindStringSubmatch(line)
-	return marks{reason: m != nil && sc.reasons[m[1]], gitleaks: strings.Contains(line, gitleaksAllow)}
-}
-
-// exempts reports whether a marker or a fingerprint exempts h, a merged match
-// of line.
-func (sc *Scanner) exempts(line string, h hit, m marks) bool {
-	return m.reason && !h.secret ||
-		m.gitleaks && h.secret && !h.own ||
-		sc.printed(line, h)
-}
-
-// printed reports whether a fingerprint exempts h, a merged match of line.
-func (sc *Scanner) printed(line string, h hit) bool {
-	return h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])]
-}
-
-// passes reports whether h, a match of line that is merged into g, is exempt.
-// It is when g is, except a local path: gitleaks:allow alone, without a
-// registered reason, passes none, whatever it overlaps.
-func (sc *Scanner) passes(line string, g, h hit, m marks) bool {
-	return sc.exempts(line, g, m) && (h.kind != pathKind || !m.gitleaks || m.reason || sc.printed(line, g))
-}
-
 // covers reports whether h lies within g.
 func (g hit) covers(h hit) bool { return g.s <= h.s && h.e <= g.e }
 
@@ -347,8 +354,9 @@ func (sc *Scanner) Redact(text string) string {
 		return text
 	}
 	lines := strings.Split(text, "\n")
+	found := sc.lineHits(lines)
 	for i, line := range lines {
-		hs := sc.hits(line)
+		hs := found[i]
 		if len(hs) == 0 {
 			continue
 		}
@@ -385,9 +393,16 @@ func (sc *Scanner) find(path, line string, scanning bool) []hit {
 // path is the file the line is from ("" for none); scanning applies the rules'
 // scan-only masks.
 func (sc *Scanner) matches(path, line string, scanning bool) []hit {
+	return bothReadings(line, func(read string) []hit { return sc.matchesIn(path, read, scanning) })
+}
+
+// matchesIn are the matches in one reading of a line.
+func (sc *Scanner) matchesIn(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.candidates(line) {
-		hs = append(hs, r.hits(line, scanning)...)
+		if r.files == nil || path != "" && r.files(path) {
+			hs = append(hs, r.hits(line, scanning)...)
+		}
 	}
 	for _, m := range sc.gl.Blocking(path, line) {
 		hs = append(hs, hit{rule: RuleSecrets, kind: m.ID, secret: true, s: m.Start, e: m.End})
@@ -465,6 +480,14 @@ func (r rule) hitsIn(line, seen string, scanning bool) []hit {
 					continue
 				}
 			}
+			if r.wholeRuns {
+				// A match inside the run just taken is in it already: the run
+				// is not walked again for it.
+				if n := len(out); n > 0 && out[n-1].s <= s && e <= out[n-1].e {
+					continue
+				}
+				s, e = badRuns(seen, s, e)
+			}
 			out = append(out, hit{rule: r.rule, kind: r.kind, secret: r.secret, markable: r.markable, s: s, e: e})
 		}
 	}
@@ -536,8 +559,11 @@ func (sc *Scanner) Advise(name, text string) []Finding {
 		return nil
 	}
 	var out []Finding
+	onCurl := false
 	for i, line := range strings.Split(text, "\n") {
-		if !strings.Contains(line, gitleaksAllow) && sc.gl.Generic(line) && len(sc.find(name, line, true)) == 0 {
+		on := onCurl
+		onCurl = gitleaks.GoesOnCurl(line, on)
+		if !strings.Contains(line, gitleaksAllow) && sc.gl.Generic(line) && len(sc.within(on).find(name, line, true)) == 0 {
 			out = append(out, Finding{Rule: RuleSecrets, Kind: genericKind, File: name, Line: i + 1})
 		}
 	}

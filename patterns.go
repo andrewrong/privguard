@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/andrewrong/privguard/internal/escape"
 	"github.com/andrewrong/privguard/internal/lookalike"
 )
 
@@ -22,30 +23,35 @@ func builtinRules() []rule {
 	pathRe := `(?:^|[^\w.~-])((?:` + pathPrefixes + `|` + winPath + `)[^\s"'` + "`" + `<>)\]]*)`
 	prefixRe := regexp.MustCompile(`^(?:` + pathPrefixes + `|` + winPath + `)`)
 	ipv4 := `(?:\d{1,3}\.){3}\d{1,3}`
-	pemBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY-----`)
+	// The first line of a PEM or PGP private key, and of one in the SSH2 form.
+	keyBegin := join(`-----BEG`, `IN [A-Z ]*PRIV`, `ATE KEY(?: BLOCK)?-----|---- BEG`, `IN SSH2 [A-Z ]*PRIV`, `ATE KEY ----`)
 
-	return append([]rule{
+	return slices.Concat([]rule{
 		// P1: known credential formats are the gitleaks rules; here only the shapes they do not cover on one line.
 		// Where markers count, gitleaks:allow exempts all three; a registered
 		// "privguard:allow" reason exempts the password literal only.
-		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`), keep: keepPrivateKey},
+		{rule: RuleSecrets, kind: keyKind, secret: true, re: regexp.MustCompile(keyBegin),
+			pre: containsAny(`-----BEG`, `---- BEG`), keep: keepPrivateKey},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
-			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
+			`://[^/\s:@]*:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
 		passwordRule(),
 
 		// P2: local identity.
 		{rule: RuleIdentity, kind: pathKind, re: regexp.MustCompile(pathRe), keep: namedPath(prefixRe),
 			pre: containsAny(join(`/Us`, `ers/`), join(`/ho`, `me/`), join(`/Vol`, `umes/`), join(`/priv`, `ate/tmp`), join(`:\Us`, `ers\`))},
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
-			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
+			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`),
+			keep: func(l string, s, e int) bool { return notPlaceholderEmail(l, s, e) && !forgeSSH(l, s, e) }},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
 			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: lookalike.MaskBrowserVersions, span: ipv4Span},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
-			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
+			pre: hasColonDigits, keep: func(l string, s, e int) bool {
+				return notFileLine(l, s, e) && notReservedHostPort(l, s, e) && !forgeSSHPath(l, s, e)
+			}},
 		{rule: RuleIdentity, kind: "chat-id", re: regexp.MustCompile(`(?:^|[^\w])(-100\d{9,})\b`), pre: contains(`-100`), keep: notZeroChatID},
 		cardRule(),
-	}, phoneRules()...)
+	}, unquotedRules(), phoneRules())
 }
 
 // The prefilters are cheap necessary conditions for a rule's regexp: when one
@@ -112,6 +118,33 @@ func notPlaceholderEmail(line string, s, e int) bool {
 	return !reservedHost(host) && !lookalike.ScaledAsset(host)
 }
 
+// forgeHosts are the public code hosting sites whose SSH user is "git".
+var forgeHosts = []string{"github.com", "gitlab.com", "bitbucket.org", "gitee.com", "codeberg.org"}
+
+// forgeSSH reports that the email match [s,e) is the SSH login of a public
+// forge, "git@host": the same for everyone, so it names nobody. An escape in
+// front of it ("\n", "%20") is no part of the user.
+func forgeSSH(line string, s, e int) bool {
+	at := s + strings.LastIndexByte(line[s:e], '@')
+	if !slices.Contains(forgeHosts, strings.ToLower(line[at+1:e])) {
+		return false
+	}
+	if strings.EqualFold(line[s:at], "git") {
+		return true
+	}
+	read := escape.BeforeNumber(line[max(0, s-1):at])
+	end := strings.LastIndexByte(read, escape.Blank(" ")[0])
+	return end >= 0 && strings.EqualFold(read[end+1:], "git")
+}
+
+// forgeSSHPath reports that the host-port match [s,e) is a forge's SSH login
+// followed by a port or a numbered account and then a path.
+func forgeSSHPath(line string, s, e int) bool {
+	host, _, _ := strings.Cut(line[s:e], ":")
+	return strings.HasSuffix(line[:s], "git@") && slices.Contains(forgeHosts, strings.ToLower(host)) &&
+		strings.HasPrefix(line[e:], "/")
+}
+
 // dottedOn reports that a dot and a digit follow at e.
 func dottedOn(line string, e int) bool {
 	return e+1 < len(line) && line[e] == '.' && isDigit(line[e+1])
@@ -152,5 +185,5 @@ func validIPv4(line string, s, e int) bool {
 // notFileLine rejects "name.go:12" style file:line references.
 func notFileLine(line string, s, e int) bool {
 	host, _, _ := strings.Cut(line[s:e], ":")
-	return !lookalike.SourceFile(host)
+	return !lookalike.FileLine(host)
 }

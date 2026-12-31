@@ -38,6 +38,9 @@ func TestManyCurlPasswordsLinearWork(t *testing.T) {
 		"passwords":          command + " && ",
 		"one command":        " -u " + "admin" + ":" + password,
 		"flags of no value":  " -u x",
+		"flags together":     " -sSu x",
+		"escaped quotes":     ` -u \"abc:`,
+		"long passwords":     " -u a:/~!+=",
 		"double quotes open": ` -u "`,
 		"single quotes open": " --user 'abc:",
 	} {

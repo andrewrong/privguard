@@ -40,6 +40,7 @@ func allowedBases() map[string]bool {
 		"Makefile": true, "LICENSE": true, "CODEOWNERS": true, "Dockerfile": true,
 		".gitignore": true, ".gitattributes": true, ".editorconfig": true,
 		".python-version": true, ".rgignore": true, ".keep": true, ".gitkeep": true,
+		".gitmodules": true, ".dockerignore": true, "go.work": true,
 	}
 }
 
@@ -80,7 +81,7 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 	limit, isAsset := caps[ext]
 	switch {
 	case envTemplate(base):
-	case base == ".env" || strings.HasPrefix(base, ".env."):
+	case envFile(base):
 		add("forbidden-file")
 	case isAsset:
 		if screenshotName(name) || len(content) > limit {
@@ -88,7 +89,7 @@ func checkFileKnown(name string, content []byte, known map[string]bool) []Findin
 		}
 	case forbiddenExts()[ext]:
 		add("forbidden-file")
-	case ext != "" && !allowedExts()[ext] && !allowedBases()[base] && !known[ext] && !known[base]:
+	case ext != "" && !allowedExts()[ext] && !allowedBases()[base] && !strings.HasPrefix(base, "Dockerfile.") && !known[ext] && !known[base]:
 		add(kindNewType)
 	}
 	if len(content) > MaxFileBytes {
