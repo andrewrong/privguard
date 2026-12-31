@@ -334,6 +334,7 @@ repository. A later 1.x may change or remove them:
 - `AddedTextsWithContext`
 - `TreeTexts`
 - `Scanner.Withheld`
+- `TermPattern`
 - `PinnedRefs`
 - `PinRefs`
 - `PublicationCheck.Judge`

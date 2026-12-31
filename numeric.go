@@ -14,6 +14,10 @@ const minNumericDigits = 4
 
 var numericWordRE = regexp.MustCompile(`^(?:\+86[ -]?)?([0-9][0-9 ,-]*)(\.[0-9]+)?$`)
 
+// TermPattern is the expression a word of the terms list is matched with: two
+// words with the same one, case aside, match the same text.
+func TermPattern(word string) string { return termRE(word).String() }
+
 // termRE is the pattern of one word of the terms list: a case-insensitive
 // whole-word match, group 1 being the match.
 func termRE(word string) *regexp.Regexp {
