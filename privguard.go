@@ -82,6 +82,12 @@ const genericKind = "generic-secret"
 // ownKind is the kind of an own-secret finding.
 const ownKind = "own-secret"
 
+// The kinds that exempted tells apart.
+const (
+	emailKind = "email"
+	urlKind   = "url-credentials"
+)
+
 type rule struct {
 	rule string // P1 or P2
 	kind string
@@ -266,10 +272,15 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 		// merges: what overlaps it is judged as without that rule.
 		hs = slices.DeleteFunc(hs, func(h hit) bool { return h.markable })
 	}
-	for _, h := range mergeHits(hs) {
-		if !sc.exempts(line, h, m) {
-			out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
+	exempt := sc.exempted(line, hs, m)
+	var kept []hit
+	for i, h := range hs {
+		if !exempt[i] {
+			kept = append(kept, h)
 		}
+	}
+	for _, h := range mergeHits(kept) {
+		out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
 	}
 	// Judged on their own: merged with a match that a marker exempts, a real
 	// value would be exempt too.
@@ -292,12 +303,37 @@ func (sc *Scanner) marks(line string) marks {
 	return marks{reason: m != nil && sc.reasons[m[1]], gitleaks: strings.Contains(line, gitleaksAllow)}
 }
 
-// exempts reports whether a marker or a fingerprint exempts h, a merged match
-// of line.
-func (sc *Scanner) exempts(line string, h hit, m marks) bool {
-	return m.reason && !h.secret ||
-		m.gitleaks && h.secret && !h.own ||
-		h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])]
+// exempted reports for each of hs, the matches of line, whether a marker or a
+// fingerprint exempts it. Secrets and identity matches are judged apart: what
+// exempts one never exempts the other that overlaps it.
+func (sc *Scanner) exempted(line string, hs []hit, m marks) []bool {
+	part := make([]bool, len(hs)) // of a secret
+	var secrets []hit
+	for i, h := range hs {
+		if part[i] = h.secret || inURLCredentials(line, h, hs); part[i] {
+			secrets = append(secrets, h)
+		}
+	}
+	merged := mergeHits(secrets)
+	out := make([]bool, len(hs))
+	for i, h := range hs {
+		if !part[i] {
+			out[i] = m.reason
+			continue
+		}
+		g := merged[slices.IndexFunc(merged, func(g hit) bool { return g.s <= h.s && h.e <= g.e })]
+		out[i] = m.gitleaks && !g.own || sc.prints[g.kind+":"+Fingerprint(line[g.s:g.e])]
+	}
+	return out
+}
+
+// inURLCredentials reports whether h is the address that the password of a URL
+// and the host behind it read as: "password@host" is part of that secret.
+func inURLCredentials(line string, h hit, hs []hit) bool {
+	return h.kind == emailKind && slices.ContainsFunc(hs, func(u hit) bool {
+		return u.kind == urlKind && u.s <= h.s && u.e < h.e && line[u.e] == '@' &&
+			strings.IndexByte(line[h.s:h.e], '@') == u.e-h.s
+	})
 }
 
 // Redact is Redact with this scanner's config. Inline markers are ignored.

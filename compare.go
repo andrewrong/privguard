@@ -172,7 +172,7 @@ func (sc *Scanner) judgeTree(ctx context.Context, dir, commit string) ([]Finding
 
 // occurrences is one finding for every match in a line, exempt ones marked; a
 // span that two equal rules match counts once. A match is exempt when scanLine
-// would exempt what it is merged into.
+// would exempt it.
 func (sc *Scanner) occurrences(path, name string, lineNo int, line string) []Finding {
 	type span struct {
 		kind string
@@ -195,10 +195,9 @@ func (sc *Scanner) occurrences(path, name string, lineNo int, line string) []Fin
 		}
 		rest = append(rest, h)
 	}
-	merged := mergeHits(slices.Clone(rest))
-	for _, h := range rest {
-		in := slices.IndexFunc(merged, func(g hit) bool { return g.s <= h.s && h.e <= g.e })
-		add(h, sc.exempts(line, merged[in], m))
+	exempt := sc.exempted(line, rest, m)
+	for i, h := range rest {
+		add(h, exempt[i])
 	}
 	for _, h := range sc.realHits(line) {
 		add(h, false)

@@ -29,14 +29,14 @@ func builtinRules() []rule {
 		// Where markers count, gitleaks:allow exempts all three; a registered
 		// "privguard:allow" reason exempts the password literal only.
 		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`), keep: keepPrivateKey},
-		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
+		{rule: RuleSecrets, kind: urlKind, secret: true, re: regexp.MustCompile(
 			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
 		passwordRule(),
 
 		// P2: local identity.
 		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe), keep: namedPath(prefixRe),
 			pre: containsAny(join(`/Us`, `ers/`), join(`/ho`, `me/`), join(`/Vol`, `umes/`), join(`/priv`, `ate/tmp`), join(`:\Us`, `ers\`))},
-		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
+		{rule: RuleIdentity, kind: emailKind, re: regexp.MustCompile(
 			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
 			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: lookalike.MaskBrowserVersions},
