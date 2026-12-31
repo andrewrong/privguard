@@ -88,7 +88,7 @@ type rule struct {
 	re   *regexp.Regexp
 	// pre is a necessary condition for re to match; nil means always.
 	pre    func(string) bool
-	secret bool // true: the inline marker cannot exempt it
+	secret bool // true: gitleaks:allow exempts it, a "privguard:allow" reason only if markable
 	// keep decides on a candidate span [s,e) of line; nil keeps all.
 	keep func(line string, s, e int) bool
 	// read blanks what may be no part of a match, keeping offsets. The line is

@@ -51,3 +51,21 @@ func TestSampledMeansRuleItselfFired(t *testing.T) {
 		}
 	}
 }
+
+// A rule that a case hits in passing, without expecting it, has no sample.
+func TestSampledIgnoresUnexpectedRule(t *testing.T) {
+	t.Parallel()
+	token := "ghp_" + "Qm7Rk2Vx9Tb4Ln8Wc3Hp6Zd1Fs5Jg0Yv7Ae2"
+	key := "AKIA" + "Q3MZ7KPTX5RW2NBD"
+	generic := "api_" + "key = " + "Zq8vN2" + "mK5xR9" + "tB3wL7"
+	gl, err := gitleaks.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := Set{Cases: []Case{{ID: "q", Op: opText, Lines: []Str{Str(token), Str(key), Str(generic)},
+		Want: []Hit{{Rule: "P1", Kind: "github-pat", File: "stdin", Line: 1}}}}}
+	got := set.sampled(gl)
+	if len(got) != 1 || !got["github-pat"] {
+		t.Errorf("sampled %v, want github-pat alone", got)
+	}
+}

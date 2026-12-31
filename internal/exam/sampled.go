@@ -1,7 +1,6 @@
 package exam
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/andrewrong/privguard/internal/gitleaks"
@@ -36,7 +35,7 @@ func (s Set) sampled(gl *gitleaks.Set) map[string]bool {
 // path of the file it is from ("" for none).
 func (c Case) inputLines(line func(path, text string)) {
 	other := append(texts(c.Lines), string(c.Ref))
-	for _, commit := range slices.Concat(c.Base, c.Commits) {
+	for _, commit := range c.allCommits() {
 		for _, f := range commit.Files {
 			for _, l := range f.Lines {
 				line(string(f.Path), string(l))
@@ -44,7 +43,7 @@ func (c Case) inputLines(line func(path, text string)) {
 		}
 		other = append(other, string(commit.Author), string(commit.Committer), string(commit.Message))
 	}
-	for _, t := range c.Tags {
+	for _, t := range c.allTags() {
 		other = append(other, t.Name, string(t.Tagger), string(t.Message))
 	}
 	for _, text := range other {

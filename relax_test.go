@@ -237,3 +237,32 @@ func TestPrivguardRelaxedRulesThroughPushGate(t *testing.T) {
 		}
 	}
 }
+
+// A reserved name is the whole name, one under a reserved domain, or one with a
+// listed last label: characters stuck to it make another name.
+func TestReservedHostNeedsWholeLabels(t *testing.T) {
+	t.Parallel()
+	for host, want := range map[string]bool{
+		j("example", ".com"):          true,
+		j("api.", "example", ".net"):  true,
+		j("a.b.", "example", ".org"):  true,
+		j("svc.", "test"):             true,
+		j("app.", "localhost"):        true,
+		j("host.docker.", "internal"): true,
+
+		j("zq", "example", ".com"):          false,
+		j("zq", "example", ".net"):          false,
+		j("zq", "example", ".org"):          false,
+		j("example", ".com.zz"):             false,
+		j("zqhost.docker.", "internal"):     false,
+		j("a.host.docker.", "internal"):     false,
+		j("svc.zq", "test"):                 false,
+		j("svc.zq", "localhost"):            false,
+		j("svc.", "local"):                  false,
+		j("host.docker.", "internal", "zq"): false,
+	} {
+		if got := reservedHost(host); got != want {
+			t.Errorf("%q: reserved %t, want %t", host, got, want)
+		}
+	}
+}

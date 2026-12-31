@@ -66,7 +66,7 @@ func (c Case) mayName(file string) bool {
 	if !plainPath.MatchString(file) || slices.ContainsFunc(hidden, func(v string) bool { return strings.Contains(file, v) }) {
 		return false
 	}
-	for _, commit := range slices.Concat(c.Base, c.Commits) {
+	for _, commit := range c.allCommits() {
 		if slices.ContainsFunc(commit.Files, func(f File) bool { return string(f.Path) == file }) {
 			return true
 		}

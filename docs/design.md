@@ -1212,7 +1212,16 @@ A push and a scan are asked about every input they judge by itself: file
 content, commit message, author, committer and tagger name, tag message and,
 for a push, ref names; inline markers in a public repository; identities that
 only resemble a noreply address or are of an example domain; and content that is
-only advised about, which a push reminds of and a scan does not report.
+only advised about, which a push reminds of and a scan does not report. Both are
+asked about words and fingerprinted values in the names of files, and about the
+message of a tag that another tag points to. A scan is also asked about another
+branch, a commit that only a tag reaches and the name of a tag. A push to a
+private repository is asked what each marker excuses, and that a reason counts
+only when the remote has it registered.
+
+Not asked about, among others: merge commits; the name a tag object gives itself
+in a push; more than one level of nested tags, or anything of an inner tag but
+its message; and markers of a private repository outside the lines of files.
 
 Every kind the program's own rules report, those in names of files and refs and
 in commit identities included, has a case that must hit and one that must pass.
@@ -1380,6 +1389,9 @@ repository no `[[repo]]` names is public.
 | public or unregistered | exit 2 | ignored |
 | private | warning | honoured |
 
+Ignored markers excuse nothing that refuses. A line with `gitleaks:allow` still
+gets no `generic-secret` reminder, in a public repository too.
+
 `require_terms = true` in a `[[repo]]` (default `false`) asks for a word in
 `words/<name>.txt`, public or private. When the file is missing, cannot be read
 or holds only empty lines and comments, `scan`, `check-push`, `check-text`,
@@ -1414,9 +1426,13 @@ the project, or that no project list was there; never a word.
 It does not read the `types` key: besides the allow list, it accepts the file
 types already tracked at HEAD.
 
-Where markers are honoured there are two. `gitleaks:allow` on a line exempts it
-from the secret rules. `privguard:allow <id>` exempts it, with the id registered
-in `.privguard/allow.yaml` as a remote already has it:
+Where markers are honoured there are two, each for its own sort of match on the
+line, not for the whole line. `gitleaks:allow` exempts the secrets: the matches
+of the gitleaks rules, `private-key`, `url-credentials` and `password-literal`;
+not the words list, addresses or the other identity matches. `privguard:allow
+<id>` exempts those identity matches and `password-literal`, but no other
+secret. A match that overlaps another secret counts as that secret. The id has
+to be registered in `.privguard/allow.yaml` as a remote already has it:
 
     reasons:
       - id: rule-definition
