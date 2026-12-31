@@ -25,7 +25,14 @@ func Collect(ctx context.Context, req Request) (*Material, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Material{End: Position{Done: start.Target}, start: start}
+	own, err := originAddress(ctx, req.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if sc.Withheld(oneText(ownerWord))[0] {
+		own = address{} // the last check would refuse every line with the word
+	}
+	m := &Material{End: Position{Done: start.Target}, start: start, own: own}
 	unread := map[string]bool{}
 	for _, t := range texts {
 		switch {
@@ -111,22 +118,24 @@ func (m *Material) has(p Position) bool {
 
 // addBlock appends t without the lines sc matches. A block of added lines has
 // up to radius lines of context around them, from which they are taken too.
+// The other lines hold ownerWord for the account of the own address.
 func (m *Material) addBlock(sc *privguard.Scanner, t privguard.ContextText, radius int) {
 	b := Block{Number: len(m.Blocks) + 1, Commit: t.Commit, Message: t.Path == "", Name: shownName(sc, t.Path), path: t.Path}
-	b.Lines = linesOf(t.Lines, sc.Withheld(t.CommittedText))
+	b.Lines = linesOf(t.Lines, sc.Withheld(t.CommittedText), m.own)
 	if m.start.Done != "" && !b.Message {
 		b.radius = radius
 		around := privguard.CommittedText{Commit: t.Commit, Path: t.Path, Lines: t.Context}
-		b.around = linesOf(around.Lines, sc.Withheld(around))
+		b.around = linesOf(around.Lines, sc.Withheld(around), m.own)
 	}
 	m.Blocks = append(m.Blocks, b)
 }
 
-// linesOf are lines as a block holds them, the withheld ones without text.
-func linesOf(lines []privguard.CommittedLine, withheld []bool) []Line {
+// linesOf are lines as a block holds them, the withheld ones without text. The
+// rules judged them as they are, before the own address is hidden.
+func linesOf(lines []privguard.CommittedLine, withheld []bool, own address) []Line {
 	var out []Line
 	for i, l := range lines {
-		line := Line{Number: l.Number, Text: l.Text, raw: l.Text}
+		line := Line{Number: l.Number, Text: own.hide(l.Text), raw: l.Text}
 		if withheld[i] {
 			line.Text = WithheldLine
 		}
@@ -146,9 +155,13 @@ func (m *Material) addUnread(why, name string) {
 
 // shownName is path, or WithheldName when a rule matches it.
 func shownName(sc *privguard.Scanner, path string) string {
-	name := privguard.CommittedText{Lines: []privguard.CommittedLine{{Number: 1, Text: path}}}
-	if sc.Withheld(name)[0] {
+	if sc.Withheld(oneText(path))[0] {
 		return WithheldName
 	}
 	return path
+}
+
+// oneText is line as a text of its own, for the rules.
+func oneText(line string) privguard.CommittedText {
+	return privguard.CommittedText{Lines: []privguard.CommittedLine{{Number: 1, Text: line}}}
 }

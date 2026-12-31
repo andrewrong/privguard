@@ -46,6 +46,7 @@ type Material struct {
 	End Position
 
 	start Position // of the first line that was not read
+	own   address  // of the repository, as origin names it
 }
 
 // Block is the new lines of one file in one commit, or one commit message.
@@ -66,7 +67,8 @@ type Block struct {
 }
 
 // Line is one line with its number in the file or message. Text is
-// WithheldLine when a rule matches the line.
+// WithheldLine when a rule matches the line, and else the line with "owner" for
+// the account of the repository's own address.
 type Line struct {
 	Number int
 	Text   string
