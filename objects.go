@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/htmlindex"
 )
 
@@ -159,6 +161,12 @@ func parseCommit(id, raw string) (Commit, error) {
 				}
 				encoding = h.single()
 			}
+			if h.key == "mergetag" {
+				var address string
+				if h, address = blankTagger(h); address != "" {
+					c.mergeTaggers = append(c.mergeTaggers, address)
+				}
+			}
 			judged.add(h)
 		}
 	}
@@ -172,6 +180,29 @@ func parseCommit(id, raw string) (Commit, error) {
 	return c, nil
 }
 
+// blankTagger takes the address of the tagger out of h, a mergetag, when it is
+// a noreply one: that is judged as the address of an identity is. h is returned
+// as it is, with "", otherwise.
+func blankTagger(h header) (header, string) {
+	for i, l := range h.values {
+		if l == "" { // the message follows
+			break
+		}
+		value, ok := strings.CutPrefix(l, "tagger ")
+		if !ok {
+			continue
+		}
+		_, email, _, ok := identity(value)
+		if !ok || !isNoreply(email) {
+			break
+		}
+		h.values = slices.Clone(h.values)
+		h.values[i] = strings.Replace(l, "<"+email+">", "<>", 1)
+		return h, email
+	}
+	return h, ""
+}
+
 // commitMessage is message as "git log --format=%B" starts and ends it.
 func commitMessage(message string) string {
 	for {
@@ -183,21 +214,15 @@ func commitMessage(message string) string {
 	}
 }
 
-// decode turns names, addresses and message of c from encoding into UTF-8,
-// keeping them as written beside. False: the encoding is not known.
-func (c *Commit) decode(encoding string) bool {
-	if encoding == "" {
+// decode turns names, addresses and message of c from the encoding name into
+// UTF-8, keeping them as written beside. False: the name is not known.
+func (c *Commit) decode(name string) bool {
+	if name == "" {
 		return true
 	}
-	enc, err := htmlindex.Get(encoding)
-	if err != nil {
-		return false
-	}
-	switch name, err := htmlindex.Name(enc); {
-	case err != nil || name == "replacement":
-		return false
-	case name == "utf-8":
-		return true
+	enc, ok := encodingNamed(name)
+	if !ok || enc == nil {
+		return ok
 	}
 	written := *c
 	c.written = &written
@@ -209,6 +234,35 @@ func (c *Commit) decode(encoding string) bool {
 		*s = decoded
 	}
 	return true
+}
+
+// iconvNames are names that git and iconv take and the WHATWG standard does not,
+// with the name of the standard for each.
+var iconvNames = map[string]string{
+	"cp932": "shift_jis", "cp936": "gbk", "cp949": "euc-kr", "cp950": "big5", "eucjp": "euc-jp",
+}
+
+// encodingNamed is the encoding of name, nil for UTF-8. False: it is not known,
+// or nothing of a text can be read back from it.
+func encodingNamed(name string) (encoding.Encoding, bool) {
+	lower := strings.ToLower(name)
+	if lower == "cp850" { // not among those of the standard
+		return charmap.CodePage850, true
+	}
+	if standard, ok := iconvNames[lower]; ok {
+		name = standard
+	}
+	enc, err := htmlindex.Get(name)
+	if err != nil {
+		return nil, false
+	}
+	switch name, err := htmlindex.Name(enc); {
+	case err != nil || name == "replacement":
+		return nil, false
+	case name == "utf-8":
+		return nil, true
+	}
+	return enc, true
 }
 
 // readCommits reads the commit objects ids through one git process. Every one
@@ -273,4 +327,12 @@ func (sc *Scanner) scanObject(name, text string) []Finding {
 func (sc *Scanner) scanSigned(name string, t signedText) []Finding {
 	strict := sc.Strict()
 	return append(strict.scanObject(name, t.text), strict.scanAsset("", name, []byte(t.signature))...)
+}
+
+// CheckTagObject judges the bytes of an annotated tag object as the checks of a
+// repository do. It serves the exam of "privguard selftest" and is not part of
+// what docs/compatibility.md promises.
+func (sc *Scanner) CheckTagObject(raw []byte) []Finding {
+	_, tag := parseTag(string(raw))
+	return sc.checkTag(tag)
 }

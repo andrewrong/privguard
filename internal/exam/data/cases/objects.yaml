@@ -1,0 +1,66 @@
+# Text cases of a tag object (tag_object) and of the content of a binary asset
+# (asset, a zero byte follows the lines): they start no git.
+
+# Most secret rules want a space or the end of the line behind a token: a
+# control character there hides nothing.
+- id: text-tag-control-hit
+  op: text
+  tag_object: true
+  lines:
+    - ["object ", "abababababababababab", "abababababababababab"]
+    - type commit
+    - tag v1
+    - "tagger t <t@users.noreply.example> 946684800 +0000"
+    - ""
+    - ["np", "m_", "r7kq2mx9vl4tp8wz3bn6", "cd1fg5hj0sa2yu9a", "\x01"]
+  want:
+    - {rule: P1, kind: npm-access-token, file: "tag:v1 message", line: 1}
+# What follows a signature block is text.
+- id: text-tag-after-signature-hit
+  op: text
+  tag_object: true
+  lines:
+    - ["object ", "abababababababababab", "abababababababababab"]
+    - type commit
+    - tag v1
+    - "tagger t <t@users.noreply.example> 946684800 +0000"
+    - ""
+    - "-----BEGIN PGP SIGNATURE-----"
+    - ""
+    - "-----END PGP SIGNATURE-----"
+    - ["qa", "@", "zqmail.zz"]
+  want:
+    - {rule: P2, kind: email, file: "tag:v1 message", line: 4}
+# A block without an end is no signature: a phone number in it, base64 too, is
+# read as text.
+- id: text-tag-unended-signature-hit
+  op: text
+  tag_object: true
+  lines:
+    - ["object ", "abababababababababab", "abababababababababab"]
+    - type commit
+    - tag v1
+    - "tagger t <t@users.noreply.example> 946684800 +0000"
+    - ""
+    - "-----BEGIN PGP SIGNATURE-----"
+    - ""
+    - ["139", "0000", "0000"]
+  want:
+    - {rule: P2, kind: phone, file: "tag:v1 message", line: 3}
+# No marker counts in an asset, in a private repository either.
+- id: text-asset-marker-hit
+  op: text
+  private: true
+  asset: a.png
+  lines:
+    - ["gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a", " gitleaks", ":allow"]
+  want:
+    - {rule: P1, kind: github-pat, file: a.png, line: 1}
+# A numeric word is searched in an asset from six digits on.
+- id: text-asset-digits
+  op: text
+  asset: a.png
+  words: ["7391", "58213", "739150"]
+  lines: ["7391", "58213", "739150"]
+  want:
+    - {rule: P2, kind: owner-literal, file: a.png, line: 3}

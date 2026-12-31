@@ -335,6 +335,7 @@ repository. A later 1.x may change or remove them:
 - `TreeTexts`
 - `Scanner.Withheld`
 - `TermPattern`
+- `Scanner.CheckTagObject`
 - `PinnedRefs`
 - `PinRefs`
 - `PublicationCheck.Judge`

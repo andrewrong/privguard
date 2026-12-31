@@ -78,6 +78,10 @@ type Case struct {
 	Exempt   []Exempt `yaml:"exempt" json:"exempt,omitempty"`     // exempted matches (text)
 
 	Lines []Str `yaml:"lines" json:"lines,omitempty"` // the input of a text case
+	// What the lines of a text case are, if not plain text: a tag object, or
+	// the content of the binary asset named here.
+	TagObject bool   `yaml:"tag_object" json:"tag_object,omitempty"`
+	Asset     string `yaml:"asset" json:"asset,omitempty"`
 
 	// The repository of a scan or push case.
 	Base    []Commit `yaml:"base" json:"base,omitempty"`       // what the remote already has
