@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,19 +13,20 @@ func TestCompareVaultRenamedCaseOnly(t *testing.T) {
 	repo := newRepo(t)
 	value := "90000" + "00001"
 	old := keyedHome(t, "", value)
-	renamed := keyedHome(t, readFile(t, filepath.Join(old, "vault", "key")), value)
 	upper := strings.ToUpper(ledgerName)
-	// The fingerprint file is named as the config writes the vault, and not every
-	// file system finds it under another case: it is renamed with the vault.
-	dir := filepath.Join(renamed, "vault")
-	if err := os.Rename(filepath.Join(dir, ledgerName+".fp"), filepath.Join(dir, upper+".fp")); err != nil {
-		t.Fatal(err)
-	}
 	config := strings.Replace(ledger, ledgerName, upper, 1)
-	write(t, renamed, "config.toml", strings.Replace(config, "export-values", "other-values", 1))
+	renamed := newHome(t, strings.Replace(config, "export-values", "other-values", 1), word+"\n")
+	write(t, renamed, "vault/key", readFile(t, filepath.Join(old, "vault", "key")))
+	// The fingerprint file is named as the config writes the vault, and not every
+	// file system finds it under another case: the new side has its own, of the
+	// new name and with the old content.
+	write(t, renamed, "vault/"+upper+".fp", readFile(t, filepath.Join(old, "vault", ledgerName+".fp")))
 
-	compareHomes(t, old, renamed, repo).want(t, "renamed and replaced", 1,
-		"loosened: the command of 1 [[vault]](s) changed")
+	got := compareHomes(t, old, renamed, repo)
+	got.want(t, "renamed and replaced", 1, "loosened: the command of 1 [[vault]](s) changed")
+	if strings.Contains(got.out+got.err, "fingerprint") {
+		t.Errorf("fingerprints are reported missing:\n%s%s", got.out, got.err)
+	}
 }
 
 // Every entry of an allow file needs a why, not only the first one.
