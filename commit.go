@@ -21,6 +21,8 @@ type Commit struct {
 	// in another encoding the fields above as they are written.
 	headers signedText
 	written *Commit
+	// The noreply addresses of the taggers of merged tags.
+	mergeTaggers []string
 }
 
 // CheckCommit applies P4: author and committer addresses must be noreply
@@ -31,6 +33,9 @@ func (sc *Scanner) CheckCommit(c Commit) []Finding {
 	out := sc.checkWritten(id, c)
 	if c.written != nil {
 		out = addNew(out, sc.checkWritten(id, *c.written))
+	}
+	for _, address := range c.mergeTaggers {
+		out = addNew(out, sc.checkAddress(id, "tagger-email", address))
 	}
 	return append(out, sc.scanSigned(id+" header", c.headers)...)
 }

@@ -152,8 +152,15 @@ func (c Case) text(known privguard.ValueFinder) ([]Hit, error) {
 	}
 	input := c.input()
 	var t tally
-	t.add(false, sc.ScanText("stdin", input)...)
-	t.add(true, sc.Advise("stdin", input)...)
+	switch {
+	case c.TagObject:
+		t.add(false, sc.CheckTagObject([]byte(input))...)
+	case c.Asset != "":
+		t.add(false, sc.Scan(c.Asset, File{Lines: c.Lines, Binary: true}.content())...)
+	default:
+		t.add(false, sc.ScanText("stdin", input)...)
+		t.add(true, sc.Advise("stdin", input)...)
+	}
 	return t.hits, nil
 }
 

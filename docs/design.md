@@ -89,7 +89,7 @@ want one after a token.
 | `author`, `committer`, `tagger` | The name by the text rules; the address by P4; what follows the address, when it is no date (at most 10 digits and a time zone), as a header. |
 | message of a commit | The text rules; markers count as for lines. The `Step-Head: <40 hex>` trailer is left out. |
 | `tag` (the name), message of a tag | The text rules; no marker counts. |
-| every other header, unknown ones, `encoding` and the whole tag in a `mergetag` included | The text rules, the name of the header included; no marker counts. |
+| every other header, unknown ones, `encoding` and the whole tag in a `mergetag` included | The text rules, the name of the header included; no marker counts. A noreply address on the `tagger` line of a `mergetag` is judged by P4 as that of an identity, not as this text. |
 | the signature: the value of `gpgsig`, `gpgsig-sha256` and `mergetag`, and the message of a tag | As text, but for the base64 lines of its last complete block, which are searched as the bytes of a binary asset are (see Binary assets). |
 
 A complete block is a `-----BEGIN …-----` line and the next `-----END …-----`
@@ -100,7 +100,9 @@ block and a block without an end are text.
 When the `encoding` header of a commit names another encoding than UTF-8, names,
 addresses and message are judged twice: converted to UTF-8 and as written. The
 names are those of the WHATWG encoding standard
-(`golang.org/x/text/encoding/htmlindex`).
+(`golang.org/x/text/encoding/htmlindex`), and `CP932`, `CP936`, `CP949`,
+`CP950`, `eucJP` and `CP850`, which git takes too. An encoding of which only
+replacement characters can be read counts as unknown.
 
 A noreply address passes the identity rules, so its part before the `@` is
 searched for secrets, values of the vault and the words of the words lists, and
@@ -381,6 +383,11 @@ ASCII ones; any other character beside a word always ends it.
 | with Chinese, Japanese or Korean characters | what is no letter, `_` and digits among them | ASCII letters |
 | digits without letters | what is no letter and no digit, `_` among them | letters and digits |
 | any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_` |
+
+For speed, the expression of a word runs only on a content that holds the word,
+case folded as the expression folds it, and for a numeric word with the ignored
+spaces, commas and dashes taken out. This only rules words out: it changes no
+finding and no mask.
 
 A words list is UTF-8 text, one word or phrase per line; blank lines and lines
 starting with `#` are ignored. So is a comment behind a word: white space (a
@@ -1362,7 +1369,9 @@ allowed file types, approved images, exemptions) and the complete list of hits
 expected: rule, kind, file, line, how often, and whether it refuses or is only a
 reminder. The list is compared as a whole: one hit more or less fails. A case
 that expects none is one that must pass. A text case can also give the lines as
-`Redact` returns them (`redacted`); any other result fails. A case goes through the text rules, the
+`Redact` returns them (`redacted`); any other result fails. The lines of a text
+case may instead be a tag object (`tag_object`) or the content of a binary asset
+(`asset`, its file name). A case goes through the text rules, the
 check of `scan` or that of `check-push`; a repository is made for it in the
 system's temporary directory, a copy of one empty repository filled by
 `git fast-import` and without a working tree, and removed afterwards, also when
@@ -1388,6 +1397,11 @@ message of a tag that another tag points to. A scan is also asked about another
 branch, a commit that only a tag reaches and the name of a tag. A push to a
 private repository is asked what each marker excuses, and that a reason counts
 only when the remote has it registered.
+
+Text cases, which start no git, ask what is read of a tag object (behind a
+control character, behind a signature block, in a block without an end) and of
+a binary asset (that no marker counts, and from how many digits on a numeric
+word is searched).
 
 Not asked about, among others: merge commits; the name a tag object gives itself
 in a push; more than one level of nested tags, or anything of an inner tag but
