@@ -381,9 +381,9 @@ func TestReviewStopsAtLimitAndResumesWithUnreadFiles(t *testing.T) {
 	}
 }
 
-// An answer of nothing and one in a code fence say nothing about the material:
-// the whole command must not take either for a review without findings. Each is
-// run once; the other forms are given to the function that reads the answer.
+// An answer of nothing, a blank one and one in a code fence say nothing about the
+// material: the whole command must not take any of them for a review without
+// findings. Each is run once; the other forms are given to the function that reads the answer.
 func wholeCommandRefuses(t *testing.T, setting, text string) {
 	t.Helper()
 	m := newModel(t)
@@ -398,6 +398,12 @@ func wholeCommandRefuses(t *testing.T, setting, text string) {
 func TestReviewEmptyAnswerWholeCommand(t *testing.T) {
 	t.Parallel()
 	wholeCommandRefuses(t, "silent", "yes")
+}
+
+// covers: A1
+func TestReviewBlankAnswerWholeCommand(t *testing.T) {
+	t.Parallel()
+	wholeCommandRefuses(t, "answer", " ")
 }
 
 // covers: A2
