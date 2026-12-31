@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -12,7 +13,8 @@ import (
 
 // allowFile reads the file of --allow or --old-allow. Unlike check-push it
 // takes no file that may stand for other than what it says: one without an
-// entry, with a key it does not know or with a second document.
+// entry, with a key it does not know, with a second document or with a why of
+// spaces only.
 func allowFile(data []byte) ([]string, error) {
 	var f struct {
 		Reasons []struct {
@@ -30,6 +32,11 @@ func allowFile(data []byte) ([]string, error) {
 	}
 	if len(f.Reasons) == 0 {
 		return nil, errors.New("no entry")
+	}
+	for _, r := range f.Reasons {
+		if strings.TrimSpace(r.Why) == "" {
+			return nil, errors.New("an entry without why")
+		}
 	}
 	return privguard.ParseAllowReasons(data)
 }

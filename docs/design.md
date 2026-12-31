@@ -1274,12 +1274,12 @@ remote-tracking ref there is none, which standard error says. `--old-allow` or
 with them exactly one directory is given. Such a file is read more strictly than
 by `check-push`: an empty argument or file, no entry, a key other than
 `reasons`, `id` and `why`, a second document or an entry without `id` or `why`
-is exit 2, as is a file that is missing.
+(also a `why` of spaces only) is exit 2, as is a file that is missing.
 
 Also reported, since content may come that they would let pass: a words list
 with fewer words (global and the repository's apart, only the number; words are
-equal when they match the same text, so case does not count and a look-alike
-letter does), a repository now private that was judged as public, a new entry of
+equal when they match the same text, so case does not count, nor how a number of
+4 or more digits is separated, and a look-alike letter does), a repository now private that was judged as public, a new entry of
 `types`, a new or changed `approved_image`, a repository no longer registered
 whose project words list is not loaded any more, `require_terms` that was true
 and is not, and:
@@ -1291,7 +1291,18 @@ and is not, and:
   side does not have, also when no line uses them (only the number);
 - review turned off: `review` of the `[[repo]]` was true and is not, or the
   repository could be reviewed and now cannot; or the `command` of `[review]`
-  is gone.
+  is gone;
+- the `command` of `[review]` or of a `[[vault]]` of the same name with any
+  argument different: compare cannot tell whether that is weaker, and counts it
+  as weaker;
+- a lower `max_calls` of `[review]`, a higher `max_age_days` of a `[[vault]]`, a
+  new entry of `exclude` or an entry of `roots` less in `[doctor]`. The values in
+  effect are compared, so a default written out is no change. Paths are compared
+  as written, cleaned: a root replaced by its parent is one root less.
+
+Only the setting is named, with the numbers of `max_calls`: no command, path or
+name. Not compared: `timeout_seconds` (of `[review]` and `[[vault]]`),
+`max_prompt_bytes` and `context_lines`.
 
 **Two programs** (`--old-program`). Both are started without a shell or run as
 `scan --home <home> <dir>`, and the lines of findings the old program prints are

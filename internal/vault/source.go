@@ -34,14 +34,19 @@ func (s Source) Timeout() time.Duration {
 	return time.Duration(*s.TimeoutSeconds) * time.Second
 }
 
-// Stale reports whether the last refresh was longer before now than the source
-// allows.
-func (s Source) Stale(refreshed, now time.Time) bool {
+// MaxAge is how old the last refresh may be: max_age_days, or its default.
+func (s Source) MaxAge() time.Duration {
 	days := int64(defaultMaxAgeDays)
 	if s.MaxAgeDays != nil {
 		days = min(*s.MaxAgeDays, int64(math.MaxInt64/day))
 	}
-	return now.Sub(refreshed) > time.Duration(days)*day
+	return time.Duration(days) * day
+}
+
+// Stale reports whether the last refresh was longer before now than the source
+// allows.
+func (s Source) Stale(refreshed, now time.Time) bool {
+	return now.Sub(refreshed) > s.MaxAge()
 }
 
 // CheckSources reports the first source that is not usable.

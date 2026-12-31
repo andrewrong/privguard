@@ -19,6 +19,8 @@ type ruleSettings struct {
 	settings
 	global, project []string                // the words lists
 	vaults          map[string]*vault.Vault // by name, in lower case
+	sources         map[string]vault.Source // the [[vault]] of each, likewise
+	doctor          doctorConfig
 }
 
 // ruleSettingsOf reads what else of home applies to the repository of s.
@@ -28,8 +30,10 @@ func ruleSettingsOf(home string, s settings) (ruleSettings, error) {
 	if err != nil {
 		return out, err
 	}
-	out.vaults = map[string]*vault.Vault{}
+	out.doctor = cfg.Doctor
+	out.vaults, out.sources = map[string]*vault.Vault{}, map[string]vault.Source{}
 	for _, v := range cfg.Vaults {
+		out.sources[strings.ToLower(v.Name)] = v
 		if out.vaults[strings.ToLower(v.Name)], err = vault.Open(home, v.Name); err != nil {
 			return out, namelessVault(err)
 		}
@@ -52,12 +56,12 @@ func loosened(before, now ruleSettings) []string {
 			out = append(out, fmt.Sprintf(format, n))
 		}
 	}
-	say(missing(folded(before.global), folded(now.global)), "the global words list has %d word(s) fewer")
+	say(missing(matched(before.global), matched(now.global)), "the global words list has %d word(s) fewer")
 	switch {
 	case before.Name != "" && now.Name == "":
 		say(len(before.project), "no longer registered: its project words list is not loaded (%d word(s))")
 	default:
-		say(missing(folded(before.project), folded(now.project)), "the project words list has %d word(s) fewer")
+		say(missing(matched(before.project), matched(now.project)), "the project words list has %d word(s) fewer")
 	}
 	if before.strict() && !now.strict() {
 		out = append(out, "registered as private, was judged as public")
@@ -89,6 +93,62 @@ func loosened(before, now ruleSettings) []string {
 	if len(before.review.Command) > 0 && len(now.review.Command) == 0 {
 		out = append(out, "the command of [review] is gone")
 	}
+	out = append(out, changedCommands(before, now)...)
+	return append(out, loosenedLimits(before, now)...)
+}
+
+// loosenedLimits says which limits are weaker than they were, by the values in
+// effect: a default written out is no change.
+func loosenedLimits(before, now ruleSettings) []string {
+	var out []string
+	if old, calls := before.review.maxCalls(), now.review.maxCalls(); calls < old {
+		out = append(out, fmt.Sprintf("[review] max_calls is lower: %d, now %d", old, calls))
+	}
+	older := 0
+	for name, old := range before.sources {
+		if kept, ok := now.sources[name]; ok && kept.MaxAge() > old.MaxAge() {
+			older++
+		}
+	}
+	if older > 0 {
+		out = append(out, fmt.Sprintf("max_age_days of %d [[vault]](s) is higher", older))
+	}
+	// The paths as doctor takes them.
+	cleaned := func(paths []string) []string {
+		out := make([]string, len(paths))
+		for i, p := range paths {
+			out[i] = filepath.Clean(p)
+		}
+		return out
+	}
+	if n := missing(cleaned(now.doctor.Exclude), cleaned(before.doctor.Exclude)); n > 0 {
+		out = append(out, fmt.Sprintf("[doctor] exclude has %d new entry(s)", n))
+	}
+	if n := missing(cleaned(before.doctor.Roots), cleaned(now.doctor.Roots)); n > 0 {
+		out = append(out, fmt.Sprintf("[doctor] roots has %d entry(s) fewer", n))
+	}
+	return out
+}
+
+// changedCommands says which commands are not the ones they were. Nothing tells
+// what another program or argument does, so each change counts as weaker.
+func changedCommands(before, now ruleSettings) []string {
+	var out []string
+	const unknown = "changed: cannot tell whether that is weaker"
+	// A command that is new or gone is judged by what it turns on or off.
+	old, review := before.review.Command, now.review.Command
+	if len(old) > 0 && len(review) > 0 && !slices.Equal(old, review) {
+		out = append(out, "the command of [review] "+unknown)
+	}
+	changed := 0
+	for name, old := range before.sources {
+		if kept, ok := now.sources[name]; ok && !slices.Equal(old.Command, kept.Command) {
+			changed++
+		}
+	}
+	if changed > 0 {
+		out = append(out, fmt.Sprintf("the command of %d [[vault]](s) %s", changed, unknown))
+	}
 	return out
 }
 
@@ -112,10 +172,10 @@ func missing[T comparable](want, have []T) int {
 	return len(seen)
 }
 
-// folded is words as termRE matches them: the runes that Unicode simple case
-// folding holds equal become one. Lower-casing would also join runes that do
-// not match each other.
-func folded(words []string) []string {
+// matched is what each of words matches: its pattern, where the runes that
+// Unicode simple case folding holds equal become one. Lower-casing would also
+// join runes that do not match each other.
+func matched(words []string) []string {
 	least := func(r rune) rune {
 		out := r
 		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
@@ -125,7 +185,7 @@ func folded(words []string) []string {
 	}
 	out := make([]string, len(words))
 	for i, w := range words {
-		out[i] = strings.Map(least, w)
+		out[i] = strings.Map(least, privguard.TermPattern(w))
 	}
 	return out
 }
