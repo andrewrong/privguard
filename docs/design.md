@@ -1532,6 +1532,14 @@ by `check-push`: an empty argument or file, no entry, a key other than
 `reasons`, `id` and `why`, a second document or an entry without `id` or `why`
 (also a `why` of spaces only) is exit 2, as is a file that is missing.
 
+Apart from that, each mode lists, as `unregistered marker: <file and line>`,
+what `PushGate` would refuse in the commits of HEAD, the branches and the tags
+only because a `gitleaks:allow` has no registered reason beside it, and says
+their number. The words, vaults, images and allow entries are those of the new
+side (with `--old-program`: of `--home` and of a remote). It does so for every
+repository, public or private, since `PushGate` does not know which it is. This
+is nothing refused less: it does not change the exit code.
+
 Also reported, since content may come that they would let pass: a words list
 with fewer words (global and the repository's apart, only the number; words are
 equal when they match the same text, so case does not count, nor how a number of
@@ -1708,6 +1716,16 @@ registered in `.privguard/allow.yaml` as a remote already has it:
     reasons:
       - id: rule-definition
         why: the line defines a rule
+
+The library's `PushGate` asks more: there `gitleaks:allow` counts only on a line
+that also has `privguard:allow <id>` with a registered reason, so the code being
+gated cannot let its own password through. A line with an unregistered
+`gitleaks:allow` is judged as if it had no marker (and what the marker alone
+would still have refused is refused too); the refusal names the file, line and
+kind and says how to register, never the matched text. Without `gitleaks:allow`
+a registered `privguard:allow <id>` does what it does elsewhere. The reminder of
+`generic-secret` is not given on a line with `gitleaks:allow`, there as
+elsewhere.
 
 Neither exempts a real value of the vault.
 

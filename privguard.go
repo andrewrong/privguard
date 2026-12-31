@@ -33,6 +33,9 @@ type Finding struct {
 	Image ApprovedImage // Set on an image refusal the owner can approve
 	// allowed: a marker exempts the match; only Judge reports such a one.
 	allowed bool
+	// unregistered: only a gitleaks:allow without a registered reason would
+	// exempt the match, which counts everywhere but in PushGate.
+	unregistered bool
 }
 
 func (f Finding) String() string {
@@ -151,6 +154,9 @@ type Scanner struct {
 	vault    ValueFinder // nil: none
 	// each: one finding for every match and names as they are (see Judge).
 	each bool
+	// needReason: gitleaks:allow counts only on a line that also has a
+	// "privguard:allow" of a registered reason (PushGate).
+	needReason bool
 }
 
 // New compiles cfg.
@@ -304,8 +310,17 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 	if sc.each {
 		return sc.occurrences(path, name, lineNo, line)
 	}
-	var out []Finding
 	m := sc.marks(line)
+	found := sc.judgeLine(path, name, lineNo, line, m)
+	if !sc.needReason || !m.gitleaks || m.reason {
+		return found
+	}
+	return unregistered(sc.judgeLine(path, name, lineNo, line, marks{}), found)
+}
+
+// judgeLine is scanLine with the markers m of the line.
+func (sc *Scanner) judgeLine(path, name string, lineNo int, line string, m marks) []Finding {
+	var out []Finding
 	hs := sc.matches(path, line, true)
 	if m.any() {
 		// Either marker exempts the password rule's own match, before it
@@ -328,39 +343,6 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 		out = append(out, Finding{Rule: RuleIdentity, Kind: realKind, File: name, Line: lineNo})
 	}
 	return out
-}
-
-// marks are the inline markers of a line that count.
-type marks struct{ reason, gitleaks bool }
-
-func (m marks) any() bool { return m.reason || m.gitleaks }
-
-func (sc *Scanner) marks(line string) marks {
-	if sc.noMarks {
-		return marks{}
-	}
-	m := allowMarker.FindStringSubmatch(line)
-	return marks{reason: m != nil && sc.reasons[m[1]], gitleaks: strings.Contains(line, gitleaksAllow)}
-}
-
-// exempts reports whether a marker or a fingerprint exempts h, a merged match
-// of line.
-func (sc *Scanner) exempts(line string, h hit, m marks) bool {
-	return m.reason && !h.secret ||
-		m.gitleaks && h.secret && !h.own ||
-		sc.printed(line, h)
-}
-
-// printed reports whether a fingerprint exempts h, a merged match of line.
-func (sc *Scanner) printed(line string, h hit) bool {
-	return h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])]
-}
-
-// passes reports whether h, a match of line that is merged into g, is exempt.
-// It is when g is, except a local path: gitleaks:allow alone, without a
-// registered reason, passes none, whatever it overlaps.
-func (sc *Scanner) passes(line string, g, h hit, m marks) bool {
-	return sc.exempts(line, g, m) && (h.kind != pathKind || !m.gitleaks || m.reason || sc.printed(line, g))
 }
 
 // covers reports whether h lies within g.

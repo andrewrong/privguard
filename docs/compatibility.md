@@ -257,7 +257,20 @@ a file that is missing there or cannot be read registers nothing.
 `privguard:allow <id>` exempts identity matches (P2, except a real value of a
 vault) and `password-literal`, no other secret. The marker `gitleaks:allow`, for
 the secret rules, `password-literal` included, needs no registration and counts
-in the same repositories. `privguard:computed` only keeps a line out of the reminder of
+in the same repositories, except in the library's `PushGate`.
+
+`PushGate` is stricter than it was, a change of behaviour: there `gitleaks:allow`
+counts only on a line that also has `privguard:allow <id>` with a registered
+reason. Before, `gitleaks:allow` alone passed, so whoever wrote a password could
+let it through. To register, add an entry with `id` and `why` under `reasons`
+in `.privguard/allow.yaml`, get it into the base commit (`PushGate` reads the
+file of the base only, so a change cannot register its own reason), and write
+both markers on the line:
+
+    <the line>  # gitleaks:allow privguard:allow <id>
+
+`compare` lists the lines that only the old rule passed. `check-push`, `Scan`
+and the other library functions count markers as before. `privguard:computed` only keeps a line out of the reminder of
 precise amounts.
 
 ## Commands you configure
@@ -338,7 +351,7 @@ repository. A later 1.x may change or remove them:
 - `Scanner.CheckTagObject`
 - `PinnedRefs`
 - `PinRefs`
-- `PublicationCheck.Judge`
+- `PublicationCheck.Judge`, `PublicationCheck.Unregistered`
 - `Verdict`, `Refused`, `Allowed`, `Reminded`
 - `Judged`
 - `Leniency`

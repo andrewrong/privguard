@@ -61,7 +61,11 @@ func (a app) compare(ctx context.Context, args []string) int {
 			return exitError
 		}
 		return a.compareEach(flags.Args(), mask, "%d line(s) of scan are new", func(dir string) (judgement, error) {
-			return a.comparePrograms(ctx, *oldProgram, *home, dir)
+			got, err := a.comparePrograms(ctx, *oldProgram, *home, dir)
+			if err == nil {
+				got.unregistered, err = a.unregisteredIn(ctx, *home, dir)
+			}
+			return got, err
 		})
 	}
 	old, err := a.side(*oldHome, "--old-allow", *oldAllow, given["old-allow"])
@@ -95,7 +99,7 @@ func (w *onceWriter) Write(p []byte) (int, error) {
 // compareEach prints what judge says about each repository, and then, in the
 // words of counted, how much is stricter; that changes no exit code.
 func (a app) compareEach(dirs []string, mask *privguard.Scanner, counted string, judge func(dir string) (judgement, error)) int {
-	code, stricter := exitClean, 0
+	code, stricter, unregistered := exitClean, 0, 0
 	for i, dir := range dirs {
 		dir = a.path(dir)
 		got, err := judge(dir)
@@ -105,6 +109,11 @@ func (a app) compareEach(dirs []string, mask *privguard.Scanner, counted string,
 			fmt.Fprintf(a.stdout, "%s: %s\n", label, maskPlace(mask, line.place)+line.what)
 			code = max(code, exitFinding)
 		}
+		// Not looser: it changes no exit code.
+		for _, place := range got.unregistered {
+			fmt.Fprintf(a.stdout, "%s: unregistered marker: %s\n", label, maskPlace(mask, place))
+		}
+		unregistered += len(got.unregistered)
 		if err != nil {
 			fmt.Fprintf(a.stderr, "privguard compare: %s: not checked: %s\n", label, mask.Redact(err.Error()))
 			code = exitError
@@ -112,6 +121,9 @@ func (a app) compareEach(dirs []string, mask *privguard.Scanner, counted string,
 	}
 	if stricter > 0 {
 		fmt.Fprintf(a.stdout, "privguard compare: "+counted+"\n", stricter)
+	}
+	if unregistered > 0 {
+		fmt.Fprintf(a.stdout, "privguard compare: %d hit(s) pass only by an unregistered gitleaks:allow; PushGate refuses them\n", unregistered)
 	}
 	return code
 }
@@ -147,6 +159,9 @@ func (a app) side(home, flag, file string, given bool) (comparison, error) {
 type judgement struct {
 	weaker   []weakening
 	stricter int
+	// unregistered are the places PushGate refuses for want of a registered
+	// reason beside a gitleaks:allow.
+	unregistered []string
 }
 
 // weakening is a line about what is refused less: the place of a finding, whose
@@ -204,6 +219,45 @@ func (a app) judgeBoth(ctx context.Context, old, now comparison, dir string) (ju
 	out.weaker = append(out.weaker, weaker(before, after)...)
 	for f, n := range after {
 		out.stricter += max(0, n[privguard.Refused]-before[f][privguard.Refused])
+	}
+	out.unregistered, err = a.unregistered(ctx, sides[1], rules[1].settings, dir, at)
+	return out, err
+}
+
+// unregisteredIn is unregistered for the config directory home and the allow
+// entries a remote of dir has.
+func (a app) unregisteredIn(ctx context.Context, home, dir string) ([]string, error) {
+	at, err := privguard.PinRefs(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	reasons, _, err := privguard.RemoteAllowReasons(ctx, dir, at.Head())
+	if err != nil {
+		return nil, err
+	}
+	s, err := a.resolve(ctx, home, location{dir: dir})
+	if err != nil {
+		return nil, err
+	}
+	return a.unregistered(ctx, comparison{home: home, reasons: reasons}, s, dir, at)
+}
+
+// unregistered are the places of dir that PushGate refuses with the rules and
+// allow entries of c only for want of a registered reason, whether the
+// repository is public or private: PushGate does not know.
+func (a app) unregistered(ctx context.Context, c comparison, s settings, dir string, at privguard.PinnedRefs) ([]string, error) {
+	known, err := a.loadVault(c.home, true)
+	if err != nil {
+		return nil, err
+	}
+	check := privguard.PublicationCheck{Terms: s.words, Approved: s.approved(), Vault: known}
+	found, err := check.Unregistered(ctx, dir, at, c.reasons)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range found {
+		out = append(out, f.String())
 	}
 	return out, nil
 }

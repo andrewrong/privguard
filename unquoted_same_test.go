@@ -51,7 +51,8 @@ func TestUnquotedPasswordSameEverywhere(t *testing.T) {
 	check("Scan", lines(sc.Scan(name, []byte(body))), marked)
 	check("Scan, strict", lines(sc.Strict().Scan(name, []byte(body))), strict)
 	gate := PushGate{TermsPath: filepath.Join(t.TempDir(), "absent.txt")}
-	check("PushGate", lines(refusal(t, gate.Check(ctx, r.dir, "base", "HEAD")).Findings), marked)
+	// PushGate wants a registered reason beside gitleaks:allow.
+	check("PushGate", lines(refusal(t, gate.Check(ctx, r.dir, "base", "HEAD")).Findings), []int{1, 2, 4})
 	push := func(c PushCheck) []int {
 		return lines(refusal(t, c.Check(ctx, r.dir, []PushRef{{"refs/heads/main", r.rev("HEAD"), "refs/heads/main", strings.Repeat("0", 40)}})).Findings)
 	}
