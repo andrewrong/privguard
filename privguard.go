@@ -82,13 +82,8 @@ const genericKind = "generic-secret"
 // ownKind is the kind of an own-secret finding.
 const ownKind = "own-secret"
 
-// The kinds that exempted tells apart.
-const (
-	emailKind    = "email"
-	ipv4Kind     = "ipv4"
-	hostPortKind = "host-port"
-	urlKind      = "url-credentials"
-)
+// pathKind is the kind of a local path.
+const pathKind = "abs-path"
 
 type rule struct {
 	rule string // P1 or P2
@@ -274,15 +269,15 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 		// merges: what overlaps it is judged as without that rule.
 		hs = slices.DeleteFunc(hs, func(h hit) bool { return h.markable })
 	}
-	exempt := sc.exempted(line, hs, m)
-	var kept []hit
-	for i, h := range hs {
-		if !exempt[i] {
-			kept = append(kept, h)
+	for _, g := range mergeHits(hs) {
+		refused := []hit{g}
+		if sc.exempts(line, g, m) {
+			// What is left of it: the paths gitleaks:allow does not pass.
+			refused = slices.DeleteFunc(slices.Clone(hs), func(h hit) bool { return !g.covers(h) || sc.passes(line, g, h, m) })
 		}
-	}
-	for _, h := range mergeHits(kept) {
-		out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
+		for _, h := range refused {
+			out = append(out, Finding{Rule: h.rule, Kind: h.kind, File: name, Line: lineNo})
+		}
 	}
 	// Judged on their own: merged with a match that a marker exempts, a real
 	// value would be exempt too.
@@ -305,61 +300,28 @@ func (sc *Scanner) marks(line string) marks {
 	return marks{reason: m != nil && sc.reasons[m[1]], gitleaks: strings.Contains(line, gitleaksAllow)}
 }
 
-// exempted reports for each of hs, the matches of line, whether a marker or a
-// fingerprint exempts it.
-//
-// A fingerprint is of what overlapping matches merge into, a secret among them,
-// and exempts all of it. For a marker, secrets and identity matches are judged
-// apart: what exempts one never exempts the other that overlaps it. The one
-// exception is the address of a URL with credentials, which gitleaks:allow
-// takes as a whole.
-func (sc *Scanner) exempted(line string, hs []hit, m marks) []bool {
-	part := make([]bool, len(hs)) // of a secret
-	var secrets []hit
-	for i, h := range hs {
-		if part[i] = h.secret || inURLCredentials(line, h, hs); part[i] {
-			secrets = append(secrets, h)
-		}
-	}
-	merged := mergeHits(secrets)
-	printed := sc.fingerprinted(line, hs)
-	var addresses []urlAddress
-	if m.gitleaks {
-		addresses = secretAddresses(line, hs)
-	}
-	out := make([]bool, len(hs))
-	for i, h := range hs {
-		switch {
-		case slices.ContainsFunc(printed, func(g hit) bool { return g.covers(h) }):
-			out[i] = true
-		case part[i]:
-			g := merged[slices.IndexFunc(merged, func(g hit) bool { return g.covers(h) })]
-			out[i] = m.gitleaks && !g.own
-		default:
-			out[i] = m.reason || slices.ContainsFunc(addresses, func(a urlAddress) bool { return a.reads(h) })
-		}
-	}
-	return out
+// exempts reports whether a marker or a fingerprint exempts h, a merged match
+// of line.
+func (sc *Scanner) exempts(line string, h hit, m marks) bool {
+	return m.reason && !h.secret ||
+		m.gitleaks && h.secret && !h.own ||
+		sc.printed(line, h)
 }
 
-// fingerprinted are the merged matches of hs that a fingerprint exempts.
-func (sc *Scanner) fingerprinted(line string, hs []hit) []hit {
-	if len(sc.prints) == 0 {
-		return nil
-	}
-	return slices.DeleteFunc(mergeHits(slices.Clone(hs)), func(g hit) bool {
-		return !g.secret || !sc.prints[g.kind+":"+Fingerprint(line[g.s:g.e])]
-	})
+// printed reports whether a fingerprint exempts h, a merged match of line.
+func (sc *Scanner) printed(line string, h hit) bool {
+	return h.secret && sc.prints[h.kind+":"+Fingerprint(line[h.s:h.e])]
 }
 
-// inURLCredentials reports whether h is the address that the password of a URL
-// and the host behind it read as: "password@host" is part of that secret.
-func inURLCredentials(line string, h hit, hs []hit) bool {
-	return h.kind == emailKind && slices.ContainsFunc(hs, func(u hit) bool {
-		return u.kind == urlKind && u.s <= h.s && u.e < h.e && line[u.e] == '@' &&
-			strings.IndexByte(line[h.s:h.e], '@') == u.e-h.s
-	})
+// passes reports whether h, a match of line that is merged into g, is exempt.
+// It is when g is, except a local path: gitleaks:allow alone, without a
+// registered reason, passes none, whatever it overlaps.
+func (sc *Scanner) passes(line string, g, h hit, m marks) bool {
+	return sc.exempts(line, g, m) && (h.kind != pathKind || !m.gitleaks || m.reason || sc.printed(line, g))
 }
+
+// covers reports whether h lies within g.
+func (g hit) covers(h hit) bool { return g.s <= h.s && h.e <= g.e }
 
 // Redact is Redact with this scanner's config. Inline markers are ignored.
 func (sc *Scanner) Redact(text string) string {
@@ -501,9 +463,6 @@ func (r rule) matched(line string, m []int) (int, int, bool) {
 	}
 	return m[0], m[1], true
 }
-
-// covers reports whether h lies within g.
-func (g hit) covers(h hit) bool { return g.s <= h.s && h.e <= g.e }
 
 // mergeHits sorts by start and merges overlapping matches: the earlier start
 // names the result, except that a specific secret names it over the password

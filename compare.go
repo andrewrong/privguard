@@ -195,9 +195,10 @@ func (sc *Scanner) occurrences(path, name string, lineNo int, line string) []Fin
 		}
 		rest = append(rest, h)
 	}
-	exempt := sc.exempted(line, rest, m)
-	for i, h := range rest {
-		add(h, exempt[i])
+	merged := mergeHits(slices.Clone(rest))
+	for _, h := range rest {
+		in := slices.IndexFunc(merged, func(g hit) bool { return g.s <= h.s && h.e <= g.e })
+		add(h, sc.passes(line, merged[in], h, m))
 	}
 	for _, h := range sc.realHits(line) {
 		add(h, false)
