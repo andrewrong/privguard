@@ -16,6 +16,8 @@ import (
 	"sync"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/andrewrong/privguard/internal/findall"
 )
 
 //go:embed gitleaks.toml
@@ -268,7 +270,7 @@ func (g *Set) scan(r *glRule, path, line string) []Match {
 		return nil
 	}
 	var out []Match
-	for _, m := range r.re.FindAllStringSubmatchIndex(line, -1) {
+	for _, m := range findall.Submatches(r.re, line, r.secretSpan, nil) {
 		s, e := r.secretSpan(m)
 		if s < 0 || e <= s {
 			continue

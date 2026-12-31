@@ -38,6 +38,39 @@
 - id: ipv4-pass
   op: text
   lines: ["server 192.0.2.10 and 127.0.0.1"]
+# An allowed address hides no private one behind it.
+- id: ipv4-hit-beside-allowed
+  op: text
+  lines:
+    - ["127.0.0.1 10.0", ".0.1"]
+    - ["127.0.0.1,10.0", ".0.1"]
+    - ["127.0.0.1;10.0", ".0.1"]
+    - ["127.0.0.1/10.0", ".0.1"]
+    - ["127.0.0.1-10.0", ".0.1"]
+    - ["127.0.0.1\t10.0", ".0.1"]
+    - ["127.0.0.1|10.0", ".0.1"]
+    - ["127.0.0.1=10.0", ".0.1"]
+    - ["127.0.0.1\"10.0", ".0.1"]
+    - ["127.0.0.1 192.0.2.10 127.0.0.1 10.0", ".0.1"]
+    - ["NO_PROXY=localhost,127.0.0.1,10.0", ".0.1"]
+    - ["127.0.0.1\t10.0", ".0.1\tzqbox"]
+    - ["127.0.0.1:10.0", ".0.1"]
+    - ["127.0.0.1:8080:10.0", ".0.1"]
+  want:
+    - {rule: P2, kind: ipv4, file: stdin, line: 1}
+    - {rule: P2, kind: ipv4, file: stdin, line: 2}
+    - {rule: P2, kind: ipv4, file: stdin, line: 3}
+    - {rule: P2, kind: ipv4, file: stdin, line: 4}
+    - {rule: P2, kind: ipv4, file: stdin, line: 5}
+    - {rule: P2, kind: ipv4, file: stdin, line: 6}
+    - {rule: P2, kind: ipv4, file: stdin, line: 7}
+    - {rule: P2, kind: ipv4, file: stdin, line: 8}
+    - {rule: P2, kind: ipv4, file: stdin, line: 9}
+    - {rule: P2, kind: ipv4, file: stdin, line: 10}
+    - {rule: P2, kind: ipv4, file: stdin, line: 11}
+    - {rule: P2, kind: ipv4, file: stdin, line: 12}
+    - {rule: P2, kind: ipv4, file: stdin, line: 13}
+    - {rule: P2, kind: ipv4, file: stdin, line: 14}
 - id: host-port-hit
   op: text
   lines: [["connect db.zqhost", ".zz:5432"]]
@@ -57,6 +90,11 @@
 - id: phone-hit
   op: text
   lines: [["call 139 ", "0000 ", "0000"]]
+  want:
+    - {rule: P2, kind: phone, file: stdin, line: 1}
+- id: phone-hit-after-digits
+  op: text
+  lines: [["150 139", "00000000"]]
   want:
     - {rule: P2, kind: phone, file: stdin, line: 1}
 - id: phone-pass

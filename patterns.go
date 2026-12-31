@@ -39,7 +39,7 @@ func builtinRules() []rule {
 		{rule: RuleIdentity, kind: "email", re: regexp.MustCompile(
 			`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), pre: contains(`@`), keep: notPlaceholderEmail},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
-			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: lookalike.MaskBrowserVersions},
+			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: lookalike.MaskBrowserVersions, span: ipv4Span},
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			pre: hasColonDigits, keep: func(l string, s, e int) bool { return notFileLine(l, s, e) && notReservedHostPort(l, s, e) }},
@@ -112,11 +112,27 @@ func notPlaceholderEmail(line string, s, e int) bool {
 	return !reservedHost(host) && !lookalike.ScaledAsset(host)
 }
 
+// dottedOn reports that a dot and a digit follow at e.
+func dottedOn(line string, e int) bool {
+	return e+1 < len(line) && line[e] == '.' && isDigit(line[e+1])
+}
+
+// ipv4Span is the address of an ipv4 match and its port. Digits after the
+// colon that go on with a dot are no port: they start what follows, which is
+// then judged by itself.
+func ipv4Span(line string, m []int) (int, int, bool) {
+	s, e := m[2], m[3]
+	if colon := strings.LastIndexByte(line[s:e], ':'); colon >= 0 && dottedOn(line, e) {
+		e = s + colon
+	}
+	return s, e, true
+}
+
 // validIPv4 keeps well-formed addresses except the reserved ones (reservedHost:
 // loopback, 0.0.0.0, RFC 5737) and network ranges. RFC 1918 and CGNAT
 // host addresses stay hits.
 func validIPv4(line string, s, e int) bool {
-	if e+1 < len(line) && line[e] == '.' && line[e+1] >= '0' && line[e+1] <= '9' {
+	if dottedOn(line, e) {
 		return false // part of a longer dotted number, e.g. a version
 	}
 	host, _, hasPort := strings.Cut(line[s:e], ":")
