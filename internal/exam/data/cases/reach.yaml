@@ -128,3 +128,15 @@
             - ["/ho", "me/zq/", "ghp_", "Qm7R", "k2Vx", "9Tb4", "Ln8W", "c3Hp", "6Zd1", "Fs5J", "g0Yv", "7Ae2", " gitleaks", ":allow"]
   want:
     - {rule: P2, kind: abs-path, file: a.txt, line: 1}
+
+# In a private repository the marker passes a URL with credentials as a whole,
+# its host and port too, and nothing beside it. A text case, so that it starts
+# no git: the marker is honoured as in a private push.
+- id: text-private-marked-url
+  op: text
+  private: true
+  lines:
+    - ["https://zq:", "made-up-pw", "@", "db.zqhost.zz", ":5432/x", " gitleaks", ":allow"]
+    - ["https://zq:", "made-up-pw", "@", "db.zqhost.zz", ":5432/x qa", "@", "zqmail.zz", " gitleaks", ":allow"]
+  want:
+    - {rule: P2, kind: email, file: stdin, line: 2}

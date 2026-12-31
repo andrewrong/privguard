@@ -1469,19 +1469,33 @@ of the gitleaks rules, `private-key`, `url-credentials` and `password-literal`;
 not the words list, addresses or the other identity matches. `privguard:allow
 <id>` exempts those identity matches and `password-literal`, but no other
 secret. Where matches of the two sorts overlap, each is judged by itself:
-`gitleaks:allow`, and a fingerprint, exempt the secret and never the identity
-match over it, such as a path or a words list entry that holds a token; a
-registered reason exempts the identity match and leaves the secret refused. A
-line that no marker excuses is reported as one match, as named by the earlier
-one. The password of a URL with the host behind it reads like an email address:
-that is part of `url-credentials`, not an identity match. Secrets that overlap
-one another are judged as one secret. The id has to be registered in `.privguard/allow.yaml` as a remote already has it:
+`gitleaks:allow` exempts the secret and never the identity match over it, such
+as a path or a words list entry that holds a token; a registered reason exempts
+the identity match and leaves the secret refused. A line that no marker excuses
+is reported as one match, as named by the earlier one. Secrets that overlap one
+another are judged as one secret. The id has to be registered in
+`.privguard/allow.yaml` as a remote already has it.
+
+The one exception is the address of a URL with credentials: where
+`url-credentials` matches, or a token is the whole user information or a whole
+part of it between colons. `gitleaks:allow` takes the user information, the host
+and the port as one address: "credentials@host" read as an email address, "host:port" and a host
+that is an IP address are not refused on their own. The words list and the
+values of the vault still refuse what is in the host, and whatever stands
+outside the address is judged as ever, directly behind it too. So is
+"token@domain" that is not in a URL. The password of a URL with the host behind
+it is part of `url-credentials` for a registered reason too.
+
+The file reads:
 
     reasons:
       - id: rule-definition
         why: the line defines a rule
 
 Neither exempts a real value of the vault.
+
+A fingerprint of `Config.Fingerprints` is of what overlapping matches merge into,
+named by the earlier one, and exempts all of it when a secret is among them.
 
 ## Known limits
 
