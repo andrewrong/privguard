@@ -748,8 +748,8 @@ sent as before.
 The address is `remote.origin.url` of the local git config of the repository, as
 written there (no `insteadOf` applies): `https://`, `ssh://` or
 `git@host:account/name`, without a closing `.git` and slashes. Without origin, with
-a local path, or with anything but a host, an account and a name, nothing is
-replaced. `go.mod` and all other content are never the source: whoever writes into
+a local path, with anything but a host, an account and a name, or with one of the
+three not valid UTF-8 or holding a control character, nothing is replaced. `go.mod` and all other content are never the source: whoever writes into
 a repository could otherwise name an address there and hide a name from the review.
 
 The rules that withhold a line judge it as it is, before the account is replaced,
