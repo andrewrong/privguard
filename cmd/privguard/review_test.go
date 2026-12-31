@@ -380,3 +380,28 @@ func TestReviewStopsAtLimitAndResumesWithUnreadFiles(t *testing.T) {
 		t.Errorf("a binary file counts as not finished:\n%s", got.out)
 	}
 }
+
+// An answer of nothing and one in a code fence say nothing about the material:
+// the whole command must not take either for a review without findings. Each is
+// run once; the other forms are given to the function that reads the answer.
+func wholeCommandRefuses(t *testing.T, setting, text string) {
+	t.Helper()
+	m := newModel(t)
+	m.review().want(t, "first", 0)
+	done := m.head()
+	commit(t, m.repo, "b.txt", "two\n")
+	m.says(setting, text)
+	m.failed("the bad answer", m.review(), done, "not finished")
+}
+
+// covers: A1
+func TestReviewEmptyAnswerWholeCommand(t *testing.T) {
+	t.Parallel()
+	wholeCommandRefuses(t, "silent", "yes")
+}
+
+// covers: A2
+func TestReviewFencedAnswerWholeCommand(t *testing.T) {
+	t.Parallel()
+	wholeCommandRefuses(t, "answer", "```json\n{\"findings\":[]}\n```")
+}
