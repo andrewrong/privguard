@@ -261,7 +261,13 @@ rules end a token only at a quote, a space, `;`, a written line break or the end
 of the line. Those of them that block are read a second time with `&` `)` `]` `}`
 `,` `:` `|` `<` `>` `#`, a backslash, and a full stop before a space or the end
 of the line ending a token too; what either expression finds counts. The
-advisory rule and the vendored file do not change. The
+advisory rule and the vendored file do not change. One value is not taken from
+the second reading: `s.` with 24 characters of `vault-service-token` that hold
+one run of digits and otherwise letters is read as a method name
+(`s.ReadUint16LengthPrefixed)`). With two runs or more it is a token, and with
+one it still is where the vendored rule ends it (a quote, a space, `;`, a
+written line break, the end of the line). So a real token with one run in front
+of the other punctuation is missed. The
 Azure AD client secret rule is read with more of them than the vendored file has:
 behind the secret `:` `;` `=` `/` `|` `(` `>` `<` also end it, and in front of it
 `<` `;` `/` `|` also start it. A rule that consumes the separator behind its value goes on
@@ -297,7 +303,26 @@ It passes: variables and references (`$NAME`, `${…}`, `{{…}}`, `<…>`; in Y
 tag `!…` and an alias `*…`), placeholders (those of the quoted rule, and a value
 that holds `changeme`, `example` or `xxxx`, starts with `your-`, or is made of
 words such as `test`, `password`, `secret` only), numbers, paths, URLs and text
-with spaces, in a flow mapping too. A comment behind the value is no part of it. The markers are those
+with spaces, in a flow mapping too.
+
+The unquoted form also lets these pass, each only as the whole value:
+
+- encrypted content: `ENC[…]` and `ENC(…)`, the bracket closing the value;
+- references: `os.environ/NAME`, `process.env.NAME`, `secrets.NAME`,
+  `ENV[NAME]`, `env(NAME)`, `$__file{path}`, `vault:` with a path that has a
+  `/`, and a full resource name starting with `arn:`. A `NAME` holds letters,
+  digits and `_` only;
+- placeholders: `[[NAME]]`, `((NAME))`, `@NAME@`, `@@NAME@@`, `__NAME__`, and
+  upper-case letters in two parts or more joined by `_` (`REPLACE_ME`);
+- translations: letters of any script only, in a file under a directory
+  `locale`, `locales`, `i18n`, `l10n`, `lang`, `langs` or `translations`;
+- names of the interface, in any directory: letters only with `password` as one
+  of their words (`PasswordInput`);
+- names of resources, for a `secret`, `token`, `api_key` or `apikey` key only:
+  lower-case words joined by hyphens, digits only as a part of 1 to 3, with or
+  without `v` before them (`my-app-tls-v2`).
+
+A comment behind the value is no part of it. The markers are those
 of the quoted form. Every check that knows the name of the file judges it
 (`check-push`, `scan`, `Scan`, `PushGate`, `ScanPublication`), and `review`
 withholds such a line. `check-text`, `ScanText` and `Redact` know no name and do
