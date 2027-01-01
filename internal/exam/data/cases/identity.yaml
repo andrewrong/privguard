@@ -195,3 +195,55 @@
     - "a@example.com b@example.net c@example.org d@sub.example.com"
     - "e@zq.example f@zq.test g@zq.invalid h@zq.localhost i@host.docker.internal"
     - ["noreply", "@", "zqmail.zz no-reply", "@", "zqmail.zz donotreply", "@", "zqmail.zz j", "@", "users.noreply.zqmail.zz"]
+# A listed word within a whole time zone name passes; the word by itself and
+# what only looks like a name do not. Names are in fragments.
+- id: timezone-pass
+  op: text
+  words: [[Eu, rope], [Lis, bon]]
+  lines:
+    - ['tz = ', Eu, rope, '/', Lis, bon]
+    - ['/usr/share/zoneinfo/', Eu, rope, '/', Lis, bon]
+    - ['时区', Eu, rope, '/', Lis, bon, '。']
+  redacted:
+    - ['tz = ', Eu, rope, '/', Lis, bon]
+    - ['/usr/share/zoneinfo/', Eu, rope, '/', Lis, bon]
+    - ['时区', Eu, rope, '/', Lis, bon, '。']
+- id: timezone-hit
+  op: text
+  words: [[Eu, rope], [Lis, bon]]
+  lines:
+    - [Eu, rope]
+    - ['city: ', Lis, bon]
+    - [Eu, rope, '/', Lis, bon, ' ', Lis, bon]
+    - [Eu, rope, '/Nowhereville']
+    - [As, 'ia/', Lis, bon]
+    - [Eu, rope, '/', lis, bon]
+    - [EuR, ope, '/', Lis, bon]
+    - [Eu, rope, '/', Lis, bon, '_id']
+    - [x, Eu, rope, '/', Lis, bon]
+    - ['data/', Eu, rope, '/', Lis, bon]
+    - [Eu, rope, '/', Lis, bon, '.json']
+  redacted:
+    - ['[redacted:owner-literal]']
+    - ['city: ', '[redacted:owner-literal]']
+    - [Eu, rope, '/', Lis, bon, ' ', '[redacted:owner-literal]']
+    - ['[redacted:owner-literal]', '/Nowhereville']
+    - [As, 'ia/', '[redacted:owner-literal]']
+    - ['[redacted:owner-literal]', '/', '[redacted:owner-literal]']
+    - ['[redacted:owner-literal]', '/', '[redacted:owner-literal]']
+    - ['[redacted:owner-literal]', '/', '[redacted:owner-literal]', '_id']
+    - [x, '[redacted:owner-literal]', '/', '[redacted:owner-literal]']
+    - ['data/', '[redacted:owner-literal]', '/', '[redacted:owner-literal]']
+    - ['[redacted:owner-literal]', '/', '[redacted:owner-literal]', '.json']
+  want:
+    - {rule: P2, kind: owner-literal, file: stdin, line: 1}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 3}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 4}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 5}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 6, count: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 7, count: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 8, count: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 9, count: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 10, count: 2}
+    - {rule: P2, kind: owner-literal, file: stdin, line: 11, count: 2}

@@ -1,6 +1,7 @@
 package privguard
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -78,6 +79,9 @@ type Config struct {
 	// kind "real-data", and no inline marker exempts it. SecretsOnly ignores
 	// it.
 	Vault ValueFinder
+	// zones is shared by the scanners of one check, so that a time zone name
+	// is looked up once for all; nil: the scanner has its own.
+	zones *zoneNames
 }
 
 // minOwnSecret is the shortest own secret that is matched.
@@ -151,6 +155,7 @@ type Scanner struct {
 	noMarks  bool
 	prints   map[string]bool
 	approved map[ApprovedImage]bool
+	zones    *zoneNames
 	vault    ValueFinder // nil: none
 	// each: one finding for every match and names as they are (see Judge).
 	each bool
@@ -165,7 +170,7 @@ func New(cfg Config) (*Scanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := &Scanner{gl: gl, reasons: map[string]bool{}, prints: map[string]bool{}, approved: map[ApprovedImage]bool{}, noMarks: cfg.NoMarkers}
+	sc := &Scanner{gl: gl, reasons: map[string]bool{}, prints: map[string]bool{}, approved: map[ApprovedImage]bool{}, noMarks: cfg.NoMarkers, zones: cmp.Or(cfg.zones, newZoneNames())}
 	for _, o := range cfg.OwnSecrets {
 		if len(o) >= minOwnSecret {
 			sc.own = append(sc.own, o)
@@ -188,7 +193,9 @@ func New(cfg Config) (*Scanner, error) {
 		if !utf8.ValidString(lit) { // its pattern would not compile
 			return nil, fmt.Errorf("privguard: a literal is %w", ErrTermsNotUTF8)
 		}
-		sc.rules = append(sc.rules, termRule(lit))
+		r := termRule(lit)
+		r.except = sc.zones.within
+		sc.rules = append(sc.rules, r)
 	}
 	for _, p := range cfg.ExtraPatterns {
 		re, err := regexp.Compile(p)

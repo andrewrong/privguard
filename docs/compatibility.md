@@ -381,6 +381,12 @@ number beside `_` (see [design.md](design.md#rules)): content that passed may be
 refused, and `fake` refuses a kept value that holds such a word. A comment
 behind a word of a list is no longer part of the word.
 
+## Newly passed
+
+A word of the words lists that is only a part of a whole time zone name is no
+longer reported or masked; by itself, and in what only looks like such a name,
+it is reported as before (see [design.md](design.md#rules)).
+
 ## Not promised
 
 - **The wording of messages**: everything the commands print for people on standard
