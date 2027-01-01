@@ -47,6 +47,13 @@ const (
 	widerEnds = `&)]},:|<>#\.`
 )
 
+// A Vault token of the old form is "s." and 24 characters, which a method of a
+// value called s can be too, its one number the size of a type. Where only
+// widerTail ends it, such a value is read as the name.
+const vaultID = "vault-service-token"
+
+var oneNumberRE = regexp.MustCompile(`^s\.[A-Za-z]*[0-9]+[A-Za-z]*$`)
+
 // curlUserID is the rule of a password given to curl; see curlRegex.
 const curlUserID = "curl-auth-user"
 
@@ -321,7 +328,11 @@ func (g *Set) scan(r *glRule, path, line string) []Match {
 	if r.wide == nil || !strings.ContainsAny(line, widerEnds) {
 		return out
 	}
-	return union(out, g.accepted(r, line, findall.Submatches(r.wide, line, r.secretSpan, nil)))
+	wider := g.accepted(r, line, findall.Submatches(r.wide, line, r.secretSpan, nil))
+	if r.id == vaultID {
+		wider = slices.DeleteFunc(wider, func(m Match) bool { return oneNumberRE.MatchString(line[m.Start:m.End]) })
+	}
+	return union(out, wider)
 }
 
 // accepted are the secrets of the matches of r in line that no check clears.

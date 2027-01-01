@@ -1,0 +1,76 @@
+# Near misses of what the unquoted password rule and the Vault rule let pass:
+# each is refused. Values a rule matches are in fragments.
+- id: unquoted-partial-reference-hit
+  op: text
+  file: deploy/values.yaml
+  lines:
+    - ['pass', 'word: ', 'ENC[', 'Zq7wVx', '3nRk9t', ']', 'Zq7wVx']
+    - ['pass', 'word: ', 'ENC(', 'Zq7wVx', '3nRk9t', ')', 'Zq7wVx']
+    - ['pass', 'word: ', 'os.environ/', 'Zq7wVx', '3nRk9t', '-x']
+    - ['pass', 'word: ', 'process.env.', 'Zq7wVx', '3nRk9t', '.x']
+    - ['pass', 'word: ', 'secrets.', 'Zq7wVx', '3nRk9t', '!']
+    - ['pass', 'word: ', 'ENV[', 'Zq7wVx', '3nRk9t']
+    - ['pass', 'word: ', 'env(', 'Zq7wVx', '3nRk9t', ')x']
+    - ['pass', 'word: ', '$__file{', 'Zq7wVx', '3nRk9t', '}x']
+    - ['pass', 'word: ', 'vault:', 'Zq7wVx', '3nRk9t']
+    - ['pass', 'word: ', 'arn:', 'Zq7wVx', '3nRk9t']
+    - ['pass', 'word: ', '[[', 'Zq7wVx', '3nRk9t', ']]x']
+    - ['pass', 'word: ', '((', 'Zq7wVx', '3nRk9t']
+    - ['pass', 'word: ', '@@', 'Zq7wVx', '3nRk9t', '@']
+    - ['pass', 'word: ', '__', 'Zq7wVx', '3nRk9t']
+    - ['pass', 'word: ', 'REPLACE_ME', 'Zq7wVx', '3nRk9t']
+    - ['pass', 'word: ', 'PasswordInput', '2']
+    - ['pass', 'word: ', 'my-app-tls', '-v2']
+  want:
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 1}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 2}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 3}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 4}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 5}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 6}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 7}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 8}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 9}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 10}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 11}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 12}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 13}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 14}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 15}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 16}
+    - {rule: P1, kind: password-literal, file: deploy/values.yaml, line: 17}
+- id: unquoted-catalog-word-with-digit-hit
+  op: text
+  file: locales/nl.yaml
+  lines:
+    - ['pass', 'word: ', 'Wachtwoord', '1']
+  want:
+    - {rule: P1, kind: password-literal, file: locales/nl.yaml, line: 1}
+- id: unquoted-word-outside-catalog-hit
+  op: text
+  file: config/app.yaml
+  lines:
+    - ['pass', 'word: ', 'Wachtwoord']
+  want:
+    - {rule: P1, kind: password-literal, file: config/app.yaml, line: 1}
+- id: unquoted-resource-name-with-year-hit
+  op: text
+  file: app.ini
+  lines:
+    - ['client_', 'secret', '=', 'my-app-tls', '-2024']
+  want:
+    - {rule: P1, kind: password-literal, file: app.ini, line: 1}
+- id: vault-token-two-numbers-hit
+  op: text
+  lines:
+    - ['see (', 's', '.', 'Qm7Rk2Vx', 'TbLpHnWd', 'FzGcJyNa', ')']
+    - ['see ', 's', '.', 'Qm7Rk2Vx', 'TbLpHnWd', 'FzGcJyNa', ',']
+  want:
+    - {rule: P1, kind: vault-service-token, file: stdin, line: 1}
+    - {rule: P1, kind: vault-service-token, file: stdin, line: 2}
+- id: vault-token-one-number-quoted-hit
+  op: text
+  lines:
+    - ['v = "', 's', '.', 'QmRkVxTb', 'LpHn48Wd', 'FzGcJyNa', '"']
+  want:
+    - {rule: P1, kind: vault-service-token, file: stdin, line: 1}

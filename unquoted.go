@@ -28,7 +28,8 @@ func configFile(name string) bool {
 const (
 	configKey = `["']?([A-Za-z0-9_.-]+)["']?[ \t]*[:=][ \t]*`
 	lineStart = `^[ \t]*(?:-[ \t]+|[#;]+[ \t]*|export[ \t]+)*`
-	flowValue = `((?:\$\{[^{}\r\n]*\}|\{\{[^{}\r\n]*\}\}|[^ \t\r\n,{}\]])+)`
+	flowValue = `((?:\$\{[^{}\r\n]*\}|\{\{[^{}\r\n]*\}\}|\$__file\{[^{}\r\n]*\}|` +
+		`ENC\[[^\[\] \t\r\n{}]*\]|ENC\([^() \t\r\n{}]*\)|\[\[\w+\]\]|ENV\[\w+\]|[^ \t\r\n,{}\]])+)`
 )
 
 // The two places of a key are matched apart: what one match takes, such as
@@ -38,17 +39,27 @@ var (
 	unquotedFlowRE = regexp.MustCompile(`[{,][ \t]*` + configKey + flowValue)
 )
 
-// unquotedRules are the password rule for the files of configFile: for YAML,
-// where "!" and "*" start a tag and an alias, and for the others.
+// fileKind is what the name of a configuration file says about its values.
+type fileKind struct {
+	yaml    bool // "!" and "*" start a tag and an alias
+	catalog bool // it lies among translations (see inCatalog)
+}
+
+func kindOfFile(name string) fileKind {
+	return fileKind{yaml: yamlFile(name), catalog: inCatalog(name)}
+}
+
+// unquotedRules are the password rule for the files of configFile, one pair
+// for each fileKind.
 func unquotedRules() []rule {
-	of := func(yaml bool, re *regexp.Regexp, span func(string, []int) (int, int, bool)) rule {
+	of := func(kind fileKind, re *regexp.Regexp, span func(string, []int) (int, int, bool)) rule {
 		return rule{rule: RuleSecrets, kind: passwordKind, secret: true, markable: true, re: re,
-			files: func(name string) bool { return configFile(name) && yamlFile(name) == yaml },
+			files: func(name string) bool { return configFile(name) && kindOfFile(name) == kind },
 			span:  span, pre: mayNameSecret}
 	}
 	var out []rule
-	for _, yaml := range []bool{true, false} {
-		out = append(out, of(yaml, unquotedLineRE, lineSpan(yaml)), of(yaml, unquotedFlowRE, flowSpan(yaml)))
+	for _, kind := range []fileKind{{}, {yaml: true}, {catalog: true}, {yaml: true, catalog: true}} {
+		out = append(out, of(kind, unquotedLineRE, lineSpan(kind)), of(kind, unquotedFlowRE, flowSpan(kind)))
 	}
 	return out
 }
@@ -66,20 +77,20 @@ func mayNameSecret(s string) bool {
 
 // lineSpan reads the value of a match of unquotedLineRE, and says whether it
 // is a password written out.
-func lineSpan(yaml bool) func(line string, m []int) (int, int, bool) {
+func lineSpan(kind fileKind) func(line string, m []int) (int, int, bool) {
 	return func(line string, m []int) (int, int, bool) {
 		s, e := m[4], m[5]
-		return s, e, commentOnly(line[e:]) && !quoted(line[s:]) && unquotedPassword(line[m[2]:m[3]], line[s:e], yaml)
+		return s, e, commentOnly(line[e:]) && !quoted(line[s:]) && unquotedPassword(line[m[2]:m[3]], line[s:e], kind)
 	}
 }
 
 // flowSpan is lineSpan for unquotedFlowRE: the value of an entry of a flow
 // mapping may also be followed by what ends the entry. The "{" of
 // "${name:-word}" opens no mapping.
-func flowSpan(yaml bool) func(line string, m []int) (int, int, bool) {
+func flowSpan(kind fileKind) func(line string, m []int) (int, int, bool) {
 	return func(line string, m []int) (int, int, bool) {
 		s, e := m[4], m[5]
-		return s, e, entryEnds(line[e:]) && !strings.HasSuffix(line[:m[0]], "$") && unquotedPassword(line[m[2]:m[3]], line[s:e], yaml)
+		return s, e, entryEnds(line[e:]) && !strings.HasSuffix(line[:m[0]], "$") && unquotedPassword(line[m[2]:m[3]], line[s:e], kind)
 	}
 }
 
@@ -133,7 +144,7 @@ func keyClass(key string) int {
 	return noSecret
 }
 
-func unquotedPassword(key, value string, yaml bool) bool {
+func unquotedPassword(key, value string, kind fileKind) bool {
 	class := keyClass(key)
 	if class == noSecret || utf8.RuneCountInString(value) < minPassword {
 		return false
@@ -141,11 +152,14 @@ func unquotedPassword(key, value string, yaml bool) bool {
 	if class == tokenKey && !(strings.ContainsFunc(value, unicode.IsLetter) && strings.ContainsFunc(value, unicode.IsDigit)) {
 		return false
 	}
-	if yaml && (value[0] == '!' || aliasRE.MatchString(value)) {
+	if kind.yaml && (value[0] == '!' || aliasRE.MatchString(value)) {
 		return false
 	}
 	return !forPeople(value) && !reference(value) && !standsFor(value) &&
-		!numberRE.MatchString(value) && !filePath(value) && !urlRE.MatchString(value)
+		!numberRE.MatchString(value) && !filePath(value) && !urlRE.MatchString(value) &&
+		!wholeValueRE.MatchString(value) &&
+		!(kind.catalog && onlyLetters(value)) && !interfaceName(value) &&
+		!(class == tokenKey && resourceRE.MatchString(value))
 }
 
 var (

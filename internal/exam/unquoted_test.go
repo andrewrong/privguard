@@ -51,3 +51,54 @@ func TestExamCatchesUnquotedPasswordAndKeyBody(t *testing.T) {
 	})
 	noProblems(t)
 }
+
+// A program that passes more than the whole forms of a reference, a
+// placeholder or a name, or more than a method name as a Vault token, differs
+// from the exam.
+//
+// covers: A6
+func TestExamCatchesWiderPasswordExceptions(t *testing.T) {
+	set := embedded(t)
+	// refused: a text case expects a hit of kind on a line of a file that is as
+	// is says.
+	refused := func(kind string, is func(file, line string) bool) bool {
+		return anyCase(set, opText, func(c Case) bool {
+			return !c.Private && slices.ContainsFunc(c.Want, func(h Hit) bool {
+				return h.Kind == kind && !h.Warn && h.Line > 0 && is(c.File, string(c.Lines[h.Line-1]))
+			})
+		})
+	}
+	// A line that holds all the parts, in a file whose name holds in.
+	password := func(in string, parts ...string) {
+		t.Helper()
+		if !refused("password-literal", func(file, line string) bool {
+			return file != "" && strings.Contains(file, in) &&
+				!slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(line, p) })
+		}) {
+			t.Errorf("no refused password with %q in a file with %q", parts, in)
+		}
+	}
+	for _, part := range []string{
+		"ENC[", "ENC(", "os.environ/", "process.env.", "secrets.", "ENV[", "env(", "$__file{", "vault:", "arn:",
+		"[[", "((", "@@", "__", "REPLACE_ME",
+		"PasswordInput", "my-app-tls",
+	} {
+		password(".yaml", part)
+	}
+	password("locales/", "Wachtwoord1")
+	password("config/", "Wachtwoord")
+	password(".ini", "secret", "-2024")
+	// A token of two numbers before punctuation, and one of one number in
+	// quotes.
+	token := "s" + "."
+	for name, is := range map[string]func(string) bool{
+		"two numbers before a bracket": func(l string) bool { return strings.HasSuffix(l, ")") },
+		"two numbers before a comma":   func(l string) bool { return strings.HasSuffix(l, ",") },
+		"one number in quotes":         func(l string) bool { return strings.HasSuffix(l, `"`) },
+	} {
+		if !refused("vault-service-token", func(_, line string) bool { return strings.Contains(line, token) && is(line) }) {
+			t.Errorf("no case with a Vault token of %s", name)
+		}
+	}
+	noProblems(t)
+}
