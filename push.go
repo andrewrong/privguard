@@ -2,6 +2,7 @@ package privguard
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -48,6 +49,7 @@ func ParsePushRefs(in io.Reader) ([]PushRef, error) {
 type PushCheck struct {
 	// Terms is the owner's words list.
 	Terms []string
+	zones *zoneNames // see Config.zones
 	// NoMarkers ignores inline allow markers (a public repository). Otherwise
 	// markers count, with the reasons registered in .privguard/allow.yaml as a
 	// remote already has it.
@@ -100,7 +102,8 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 	if len(pushed) == 0 {
 		return nil
 	}
-	names, err := New(Config{Literals: c.Terms, NoMarkers: true, Vault: c.Vault})
+	zones := cmp.Or(c.zones, newZoneNames())
+	names, err := New(Config{Literals: c.Terms, NoMarkers: true, Vault: c.Vault, zones: zones})
 	if err != nil {
 		return err
 	}
@@ -130,7 +133,7 @@ func (c PushCheck) Check(ctx context.Context, dir string, refs []PushRef) error 
 		}
 		known[t] = true
 	}
-	cfg := Config{Literals: c.Terms, NoMarkers: c.NoMarkers, Approved: c.Approved, Vault: c.Vault}
+	cfg := Config{Literals: c.Terms, NoMarkers: c.NoMarkers, Approved: c.Approved, Vault: c.Vault, zones: zones}
 	if !c.NoMarkers {
 		for _, id := range published {
 			cfg.AllowReasons = append(cfg.AllowReasons, allowReasonsAt(ctx, dir, id)...)

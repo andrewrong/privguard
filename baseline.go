@@ -132,11 +132,11 @@ func (t *tally) summary() []KindSummary {
 }
 
 // termScanner is a scanner of the terms alone (nil without terms).
-func termScanner(terms []string) (*Scanner, error) {
+func termScanner(terms []string, zones *zoneNames) (*Scanner, error) {
 	if len(terms) == 0 {
 		return nil, nil
 	}
-	all, err := New(Config{Literals: terms, NoMarkers: true})
+	all, err := New(Config{Literals: terms, NoMarkers: true, zones: zones})
 	if err != nil {
 		return nil, err
 	}
@@ -194,29 +194,29 @@ func scanWorkers(base, termSc *Scanner, t *tally) (jobs chan scanJob, wait func(
 // scanned by one worker per CPU. No inline allow marker is honoured, and a
 // term or other match that is part of a file name is masked in the result.
 func ScanTree(ctx context.Context, dir, ref string, terms []string) (Baseline, error) {
-	b, _, err := scanTree(ctx, dir, ref, terms, nil, false)
+	b, _, err := scanTree(ctx, dir, ref, terms, nil, false, newZoneNames())
 	return b, err
 }
 
 // ScanTreeHits scans like ScanTree and returns every finding (file, line,
 // rule, kind; never the matched text), sorted by file and line.
 func ScanTreeHits(ctx context.Context, dir, ref string, terms []string) ([]Finding, error) {
-	_, hits, err := scanTree(ctx, dir, ref, terms, nil, true)
+	_, hits, err := scanTree(ctx, dir, ref, terms, nil, true, newZoneNames())
 	return hits, err
 }
 
 // scanTree looks for the values of known in base only: the scanner of the
 // terms reads the same text again and would report them twice.
-func scanTree(ctx context.Context, dir, ref string, terms []string, known ValueFinder, keep bool) (Baseline, []Finding, error) {
+func scanTree(ctx context.Context, dir, ref string, terms []string, known ValueFinder, keep bool, zones *zoneNames) (Baseline, []Finding, error) {
 	base, err := New(Config{NoMarkers: true, Vault: known})
 	if err != nil {
 		return Baseline{}, nil, err
 	}
-	termSc, err := termScanner(terms)
+	termSc, err := termScanner(terms, zones)
 	if err != nil {
 		return Baseline{}, nil, err
 	}
-	names, err := New(Config{Literals: terms, Vault: known})
+	names, err := New(Config{Literals: terms, Vault: known, zones: zones})
 	if err != nil {
 		return Baseline{}, nil, err
 	}

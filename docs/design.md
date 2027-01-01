@@ -479,6 +479,25 @@ ASCII ones; any other character beside a word always ends it.
 | digits without letters | what is no letter and no digit, `_` among them | letters and digits |
 | any other, 2 or 3 letters and digits among them | what is no letter, no digit and not `_` | letters, digits, `_`; the Kelvin sign behind the word |
 
+One exception: a word that lies within a whole time zone name, and is only a
+part of it, is no hit, since code writes such names everywhere and both halves
+may well be words of a list.
+
+- A name is two or three parts joined by slashes, each starting with a capital
+  letter and made of ASCII letters, digits, `_`, `-` and `+`, and it is a name
+  of the IANA time zone database, in the case it is written in. The program asks
+  the data of the system and the copy built into it, so a machine without time
+  zone data judges the same; a system may know a few old names more.
+- The name must stand by itself. No letter, digit, `_`, `-` or slash may touch
+  it, nor a dot with a letter beyond it (Chinese, Japanese and Korean characters
+  may). A directory `zoneinfo` in front is the one path that may.
+- Only the word inside the name passes: the same word elsewhere on the line is
+  reported, as is a name with its slash percent-encoded, and a word of a list
+  that is the whole name or more than it.
+- It is an exception of the words lists alone: values of the vault and every
+  other rule judge the name as any text. Names are looked up only when a word
+  is hit, each once in a check.
+
 For speed, the expression of a word runs only on a content that holds the word,
 case folded as the expression folds it, and for a numeric word with the ignored
 spaces, commas and dashes taken out. This only rules words out: it changes no

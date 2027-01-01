@@ -46,13 +46,18 @@ func inIdentifier(outer, inner, before, after, next rune) bool {
 	return unicode.IsUpper(after) && (unicode.IsLower(before) || unicode.IsUpper(before) && unicode.IsLower(next))
 }
 
+// cjk reports a character of Chinese, Japanese or Korean writing.
+func cjk(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+}
+
 // boundaryOf is where word may begin and end, by what it is written with.
 func boundaryOf(word string) boundary {
 	var count int
 	var letter, latin bool
 	for _, r := range word {
 		switch {
-		case unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul):
+		case cjk(r):
 			return besideCJK
 		case unicode.IsLetter(r):
 			letter, latin = true, latin || unicode.Is(unicode.Latin, r)

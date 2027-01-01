@@ -1,6 +1,7 @@
 package privguard
 
 import (
+	"cmp"
 	"context"
 	"strings"
 )
@@ -30,15 +31,17 @@ type PublicationCheck struct {
 	Approved []ApprovedImage
 	// Vault finds real values (see LoadVault); nil finds none.
 	Vault ValueFinder
+	zones *zoneNames // see Config.zones
 }
 
 // Check judges the repository dir as ScanPublication does.
 func (c PublicationCheck) Check(ctx context.Context, dir string) ([]Finding, error) {
-	_, out, err := scanTree(ctx, dir, "HEAD", c.Terms, c.Vault, true)
+	zones := cmp.Or(c.zones, newZoneNames())
+	_, out, err := scanTree(ctx, dir, "HEAD", c.Terms, c.Vault, true, zones)
 	if err != nil {
 		return nil, err
 	}
-	sc, err := New(Config{Literals: c.Terms, NoMarkers: true, Approved: c.Approved, Vault: c.Vault})
+	sc, err := New(Config{Literals: c.Terms, NoMarkers: true, Approved: c.Approved, Vault: c.Vault, zones: zones})
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +57,7 @@ func (c PublicationCheck) Check(ctx context.Context, dir string) ([]Finding, err
 	if err != nil {
 		return nil, err
 	}
-	names, err := New(Config{Literals: c.Terms, NoMarkers: true, Vault: c.Vault})
+	names, err := New(Config{Literals: c.Terms, NoMarkers: true, Vault: c.Vault, zones: zones})
 	if err != nil {
 		return nil, err
 	}
