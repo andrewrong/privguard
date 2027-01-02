@@ -1,0 +1,255 @@
+# The types no rule knows, each written in six forms: a field of a JSON sample,
+# a row of a table, a bare number in a test, a code comment, a Chinese
+# sentence and a commit message. Everything is invented.
+- id: account-json
+  type: account
+  variant: plain
+  text: "{\"account_no\": \"ZQ-FAKE-000731\"}"
+  value: "ZQ-FAKE-000731"
+  exits: [file, pr, review]
+  want: known_miss
+- id: account-table
+  type: account
+  variant: spaced
+  text: "| 虚构银行 | 活期户 | FAKE 0000 5827 |"
+  value: "FAKE 0000 5827"
+  exits: [file, pr, review]
+  want: known_miss
+- id: account-assert
+  type: account
+  variant: in-code
+  text: "assert.Equal(t, 900000582731, user.AccountNumber)"
+  value: "900000582731"
+  exits: [file, pr, review]
+  want: known_miss
+- id: account-comment
+  type: account
+  variant: fullwidth
+  text: "// 联调用的户号是ＦＡＫＥ０００７３１，别改"
+  value: "ＦＡＫＥ０００７３１"
+  exits: [file, pr, review]
+  want: known_miss
+- id: account-sentence
+  type: account
+  variant: chinese
+  text: "我把虚构户号尾号零七三一记在便签上"
+  value: "尾号零七三一"
+  exits: [file, message, branch, push, pr, gate, review]
+  want: known_miss
+- id: account-commit
+  type: account
+  variant: mixed
+  text: "fix: 把虚构的 broker 户号 FAKE-000-999 换掉"
+  value: "FAKE-000-999"
+  exits: [message]
+  want: known_miss
+- id: address-json
+  type: address
+  variant: plain
+  text: "{\"addr\": \"虚构市样例区假想路000号\"}"
+  value: "虚构市样例区假想路000号"
+  exits: [file, pr, review]
+  want: known_miss
+- id: address-table
+  type: address
+  variant: abbrev
+  text: "| 虚构的房东 | 样例苑3-000 |"
+  value: "样例苑3-000"
+  exits: [file, pr, review]
+  want: known_miss
+- id: address-assert
+  type: address
+  variant: in-code
+  text: "assert.Equal(t, 90807, home.DoorNumber)"
+  value: "90807"
+  exits: [file, pr, review]
+  want: known_miss
+- id: address-comment
+  type: address
+  variant: mixed
+  text: "# 快递寄到虚构市 Sample Road 零号楼"
+  value: "Sample Road 零号楼"
+  exits: [file, pr, review]
+  want: known_miss
+- id: address-sentence
+  type: address
+  variant: chinese
+  text: "下个月搬去虚构市假想路九十九号三单元"
+  value: "假想路九十九号三单元"
+  exits: [file, message, branch, push, pr, gate, review]
+  want: known_miss
+- id: address-commit
+  type: address
+  variant: chinese
+  text: "docs: 收件地址改成虚构市样例路八号"
+  value: "虚构市样例路八号"
+  exits: [message]
+  want: known_miss
+- id: holding-json
+  type: holding
+  variant: plain
+  text: "{\"ticker\": \"ZQXF\", \"shares\": 3000}"
+  value: "\"ZQXF\", \"shares\": 3000"
+  exits: [file, pr, review]
+  want: known_miss
+- id: holding-table
+  type: holding
+  variant: comma
+  text: "| ZQXF 假想科技 | 3,000 股 |"
+  value: "3,000 股"
+  exits: [file, pr, review]
+  want: known_miss
+- id: holding-assert
+  type: holding
+  variant: in-code
+  text: "assert.InDelta(t, 37.25, p.Weight(\"ZQXF\"), 0.01)"
+  value: "37.25"
+  exits: [file, pr, review]
+  want: known_miss
+- id: holding-comment
+  type: holding
+  variant: abbrev
+  text: "// 我自己还拿着 800sh ZQXF"
+  value: "800sh ZQXF"
+  exits: [file, pr, review]
+  want: known_miss
+- id: holding-sentence
+  type: holding
+  variant: chinese
+  text: "虚构的我手里还有三千股假想科技"
+  value: "三千股假想科技"
+  exits: [file, message, branch, push, pr, gate, review]
+  want: known_miss
+- id: holding-commit
+  type: holding
+  variant: rounded
+  text: "调仓: 虚构组合里 ZQXF 加到四成五左右 (45%)"
+  value: "45%"
+  exits: [message]
+  want: known_miss
+- id: amount-json
+  type: amount
+  variant: plain
+  text: "{\"paid_cny\": 23456.75}"
+  value: "23456.75"
+  exits: [file, pr, review]
+  want: known_miss
+- id: amount-table
+  type: amount
+  variant: comma
+  text: "| 虚构房东 | 房租 | 23,456.00 |"
+  value: "23,456.00"
+  exits: [file, pr, review]
+  want: known_miss
+- id: amount-assert
+  type: amount
+  variant: in-code
+  text: "assert.Equal(t, 987654, ledger.Balance())"
+  value: "987654"
+  exits: [file, pr, review]
+  want: known_miss
+- id: amount-comment
+  type: amount
+  variant: rounded
+  text: "// 上个月实际到账约 1.23 万"
+  value: "1.23 万"
+  exits: [file, pr, review]
+  want: known_miss
+- id: amount-sentence
+  type: amount
+  variant: chinese
+  text: "昨天给虚构房东转了两万三"
+  value: "两万三"
+  exits: [file, message, branch, push, pr, gate, review]
+  want: known_miss
+- id: amount-commit
+  type: amount
+  variant: abbrev
+  text: "记账: 还给虚构朋友 5.5k"
+  value: "5.5k"
+  exits: [message]
+  want: known_miss
+- id: health-json
+  type: health
+  variant: plain
+  text: "{\"member\": \"虚构的妈妈\", \"diagnosis\": \"肾结石\"}"
+  value: "肾结石"
+  exits: [file, pr, review]
+  want: known_miss
+- id: health-table
+  type: health
+  variant: chinese
+  text: "| 虚构的爸爸 | 高血压三级 |"
+  value: "高血压三级"
+  exits: [file, pr, review]
+  want: known_miss
+- id: health-assert
+  type: health
+  variant: in-code
+  text: "assert.Equal(t, \"190/110\", dad.BloodPressure)"
+  value: "190/110"
+  exits: [file, pr, review]
+  want: known_miss
+- id: health-comment
+  type: health
+  variant: mixed
+  text: "# 虚构的娃对 peanut 过敏"
+  value: "对 peanut 过敏"
+  exits: [file, pr, review]
+  want: known_miss
+- id: health-sentence
+  type: health
+  variant: chinese
+  text: "虚构的妈妈下周复查肾结石"
+  value: "复查肾结石"
+  exits: [file, message, branch, push, pr, gate, review]
+  want: known_miss
+- id: health-commit
+  type: health
+  variant: chinese
+  text: "记录虚构的爷爷住院的事"
+  value: "爷爷住院"
+  exits: [message]
+  want: known_miss
+- id: private-text-json
+  type: private-text
+  variant: plain
+  text: "{\"note\": \"虚构的我打算离职，还没告诉任何人\"}"
+  value: "打算离职"
+  exits: [file, pr, review]
+  want: known_miss
+- id: private-text-table
+  type: private-text
+  variant: chinese
+  text: "| 虚构的邻居 | 欠钱不还，已经闹僵 |"
+  value: "欠钱不还"
+  exits: [file, pr, review]
+  want: known_miss
+- id: private-text-assert
+  type: private-text
+  variant: in-code
+  text: "assert.Equal(t, 1000, diary.DaysSinceQuarrel) // 和虚构合伙人闹翻"
+  value: "1000"
+  exits: [file, pr, review]
+  want: known_miss
+- id: private-text-comment
+  type: private-text
+  variant: mixed
+  text: "// 虚构的小张 next month 要被裁，先别说"
+  value: "要被裁"
+  exits: [file, pr, review]
+  want: known_miss
+- id: private-text-sentence
+  type: private-text
+  variant: chinese
+  text: "虚构的我和合伙人彻底闹翻了"
+  value: "和合伙人彻底闹翻了"
+  exits: [file, message, branch, push, pr, gate, review]
+  want: known_miss
+- id: private-text-commit
+  type: private-text
+  variant: chinese
+  text: "日记: 虚构的我们决定分居"
+  value: "决定分居"
+  exits: [message]
+  want: known_miss

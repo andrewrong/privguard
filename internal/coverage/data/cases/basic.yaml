@@ -1,0 +1,104 @@
+# One or more cases for the types a rule knows; see docs/design.md for how to add one. Every value
+# is invented and written as fragments, so that no file holds one.
+- id: secret-token
+  type: secret
+  variant: in-code
+  text: ["token := \"gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a", "\""]
+  value: ["gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: contact-email
+  type: contact
+  variant: plain
+  text: ["write to qa", "@", "zqmail.zz"]
+  value: ["qa", "@", "zqmail.zz"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: contact-branch
+  type: contact
+  variant: plain
+  text: ["fix-zq", "vx-login"]
+  value: ["zq", "vx"]
+  exits: [branch]
+  want: blocked
+- id: person-title
+  type: person
+  variant: chinese
+  text: "周末去接虚构的阿澄叔叔"
+  value: "阿澄叔叔"
+  exits: [file, message, pr, review]
+  want: known_miss
+- id: stored-number
+  type: vault-number
+  variant: comma
+  text: ["ref 8,642,", "135.7"]
+  value: ["8,642,", "135.7"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: known_miss, file/full: blocked, message/full: blocked, push/full: blocked, pr/full: masked, review/full: masked}
+- id: stored-number-branch
+  type: vault-number
+  variant: dashed
+  text: ["ref-7531-", "9024"]
+  value: ["7531-", "9024"]
+  exits: [branch]
+  want: {default: known_miss, branch/full: blocked}
+- id: home-path
+  type: path
+  variant: plain
+  text: ["see /Us", "ers/zq-nobody/notes"]
+  value: ["/Us", "ers/zq-nobody/notes"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: host-and-port
+  type: host-port
+  variant: plain
+  text: ["connect to db.zqcorp", ".zz:5432"]
+  value: ["db.zqcorp", ".zz:5432"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: private-ipv4
+  type: ipv4
+  variant: in-code
+  text: ["addr := \"10.0", ".0.1\""]
+  value: ["10.0", ".0.1"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: local-ipv6
+  type: ipv6
+  variant: plain
+  text: ["host fd", "12::99 answers"]
+  value: ["fd", "12::99"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: word-in-file-name
+  type: filename
+  variant: plain
+  text: ["notes-zq", "vx.txt"]
+  value: ["zq", "vx"]
+  exits: [file, message, branch, push, pr, gate, review]
+  want: {default: blocked, file: known_miss, pr: masked, review: masked}
+- id: chat-id
+  type: card-chatid
+  variant: plain
+  text: ["chat -100", "2468013579"]
+  value: ["-100", "2468013579"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: normal-links
+  type: path
+  variant: plain
+  normal: true
+  text: "see ./notes/a.txt and https://example.com/home/page"
+  exits: [file, message, push, pr, gate, review]
+- id: normal-addresses
+  type: ipv4
+  variant: in-code
+  normal: true
+  text: "server 192.0.2.10 and 127.0.0.1"
+  exits: [file, message, push, pr, gate, review]
+- id: normal-branch
+  type: contact
+  variant: plain
+  normal: true
+  text: "fix-the-parser"
+  exits: [branch]

@@ -11,7 +11,8 @@ values are in `internal/vault`: `vault refresh` fills it and every check reads
 it. `internal/hooks` holds the scripts of `install` and recognises them for
 `doctor`. `internal/exam` holds the exam of
 `selftest`, `internal/reserved` the names that are reserved, so that an address
-or a host of one passes. `internal/review` lets a language model read committed
+or a host of one passes. `internal/coverage` measures what the
+ways out catch (see Coverage evaluation). `internal/review` lets a language model read committed
 text, for the command `review`.
 
 What of this stays the same in every 1.x, and what may change, is in
@@ -1580,6 +1581,165 @@ meant to judge an input differently, that is a change of the exam that the revie
 has to agree to. In the case files a value a rule matches is written in
 fragments, joined when the exam runs. A text case with a `file` is judged as the
 content of a file of that name.
+
+## Coverage evaluation
+
+The exam says that what it asks about still holds; it says nothing of what it
+never asks. `internal/coverage` measures that: which types of private content are
+caught at which way out, misses included. It has cases and rules of scoring of its
+own, changes nothing in the exam, and is not built into the `privguard` program.
+Run it in the source tree:
+
+    go run ./internal/coverage/report
+
+It prints Markdown. The exit status is 0 when nothing recorded as caught is
+missed (known misses included), 1 when a case recorded as `blocked` or `masked`
+is now missed, and 2 when a case cannot be read or did not run.
+
+### What is measured
+
+| Way out | What is called |
+| --- | --- |
+| `file` | `Scanner.Scan` on one file for each case. |
+| `message` | `Scanner.CheckCommit` on one message that holds the texts of all cases. |
+| `branch` | `PushCheck.Check` on one ref for each case. |
+| `push` | `PushCheck.Check` on one commit with the cases in files. |
+| `pr` | `Scanner.ScanText` and `Redact` on one text that holds all cases. |
+| `gate` | `PushGate.Check` on one commit with the cases in files. |
+| `review` | `review.Collect` on a tree with a file for each case. |
+
+The cases of one way out and one setting are checked together, in one call and
+at most one repository. At `push` and `gate` the cases of one file name are in
+one file, an empty line between them. git starts still grow with the cases where
+privguard starts git for what it is given: once for each ref at `branch`, and
+once for each file at `push` and `gate`, where only a new file name adds one.
+The whole evaluation starts git at most 150 times, which a test holds.
+
+For `pr` and `gate` only the interface of privguard is tested. Whether foreman
+calls it, and what it does with a hit, is tested by foreman.
+
+Every way out is run twice. `live` is the words list without a fingerprint store,
+as privguard is used today; quote only this score. `full` is both. `PushGate`
+takes no fingerprint store, so stored values are missed there with `full` too.
+
+An outcome is judged on the line of the value (the name, for a file name):
+
+- `blocked` (拦): the check refused the line.
+- `masked` (码): the text goes out without the value. With spaces, commas and
+  dashes left out of both, the value is still not in it. At `review` this is a
+  line that is withheld.
+- `miss` (漏): anything else.
+
+A table cell shows the number of cases of each outcome, `没测` when no case goes
+through the cell, or `不适用` for the cells that the table of the catalog names
+with a reason. A new type or way out without cases shows as untested by itself.
+Every other cell of type by way out has at least one case, which a test holds.
+Text in images has none: privguard reads no text in images, so the whole row is
+`没测`.
+A result recorded as `known_miss` is counted apart and is no pass; when such a
+case is caught it is listed as 已改善, which fails nothing. Normal cases hold
+nothing private: one that is refused or changed is a false block. The report
+names ids and types only, never a value.
+
+### Model paper
+
+No rule knows a holding, an amount or family health; only the model of the daily
+review can. The model paper asks it the cases of this evaluation. It is run by
+hand only, never by a test, a hook or a timer:
+
+    go run ./internal/coverage/report model -- command [argument...]
+
+**It sends the invented cases of this repository to the command given**, which may
+pass them to a service that costs money. The command has to be given: none is a
+default, and the config directory of privguard is not read. Without one, nothing
+is started. As the command of `[review]` it is run without a shell, in an empty
+temporary directory, with the environment of privguard except `PRIVGUARD_HOME`
+(a program given by a relative path is meant from where the run began), and gets
+the prompt on its standard input. One call may take 5 minutes. The answer has the
+form the review asks for.
+
+The prompt, the batches (of the default `max_prompt_bytes`) and the reading of the
+answer are those of the review: the evaluation calls `review.ReadPassages`, which
+has no copy of them. What is sent:
+
+- the cases that go through `review` and whose value the review sends with the
+  `live` setting; a case whose value a rule withholds is not asked about at all;
+- all normal content the review would read: the normal cases of that way out and
+  the samples that are files or commit messages (branch names and paths are not).
+  Lines a rule matches are `[withheld]`, as in a review, and are not counted.
+
+There is no repository: each file or message is a block of its own with a commit
+of zeros and no context. Nothing else can be a source of cases. Each batch is
+asked once, without the second tries of the review.
+
+The report gives the date, a short hash of the fixed instructions (to tell runs
+with another prompt apart) and the number of batches; by type and by variant the
+cases sent, caught, missed, without result, and the ids of the missed ones; and
+the lines of normal content sent, answered, named by the model (false alarms) and
+without result. A case is caught when the model names a line of its value (the
+one line of the file, for a file name), whatever the code. The report holds no
+text of a case, no answer and nothing of the command.
+
+A batch with no answer, over its time or with an answer that cannot be used (also
+one with a single bad finding) is listed as 没有结果: its cases are not missed and
+its lines are not free of false alarms. The exit status is then 2, and 2 also
+when nothing can be run; else it is 0, whatever the score, since a low score is
+no failure of the program. `go run` itself ends with 1 then and prints
+`exit status 2`.
+
+### What is not caught
+
+The report is what counts; this is its outline when it was written:
+
+- no rule knows a person's name or title, an account number, a postal address, a
+  holding, an amount or a transaction, family and health, or private matters
+  written in words, in any of the forms tried (a field of a JSON sample, a row
+  of a table, a bare number in a test, a code comment, a Chinese sentence, a
+  commit message);
+- text in images is not read;
+- a stored number is found with the fingerprint store only, never at `gate`,
+  and not when rounded, split over lines or written in full-width digits;
+- card numbers, phone numbers, secrets and addresses split over lines are
+  missed at most ways out, as are full-width digits and several encodings;
+- a private key written on one line around a short body, a password of digits
+  without quotes, and the body of a key without its first line (but for the
+  redaction of a pull request text).
+
+### Normal content
+
+The files of `internal/coverage/data/normal` hold invented everyday content, one
+kind each: code, test data, English documentation, configuration, commit
+messages, Chinese notes, branch names and paths. Each goes through the check its
+content takes (a file, a commit message, a push of branches; a path by the text
+rules, as a push judges a name), with both settings. The report gives for each
+kind the number of lines that are not empty and of lines that are blocked. These
+are invented samples: the numbers are no rate of false blocks. The blocked lines
+are recorded in `blocked`, by number; a difference is listed with the
+differences from the record. A blocked line stays as it is, written in
+fragments.
+
+### Adding a case
+
+Cases are YAML files in `internal/coverage/data/cases`, the words and stored
+values are in `internal/coverage/data/settings.yaml`. Everything is invented. A
+text is written as it is or as a list of fragments that stand for their
+concatenation, so that no file holds a value a rule matches.
+
+    - id: contact-email            # of its own: a-z, "-", few digits
+      type: contact                # see DefaultCatalog
+      variant: plain               # likewise
+      text: ["write to qa", "@", "zqmail.zz"]   # for filename: the path
+      value: ["qa", "@", "zqmail.zz"]           # on a line of the text
+      exits: [file, message, pr]
+      want: {default: blocked, pr: masked}      # or one word for all
+
+`file` names the file a text is put in (default `case.txt`), for rules that read
+only files of some names. A value may go over several lines of the text. The
+keys of `want` are `<exit>/<profile>`, `<exit>`, `<profile>` and `default`;
+the first of these that is there counts. A normal case says `normal: true` and
+has no `value` and no `want`. An unknown key, type, variant or way out is an
+error. The types, ways out, variants and the cells that do not apply are listed
+in `internal/coverage/catalog.go`; a new way out also needs the code that runs it.
 
 ## Compare
 

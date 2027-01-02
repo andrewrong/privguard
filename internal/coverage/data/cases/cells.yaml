@@ -1,0 +1,36 @@
+# Questions that fill the cells the others leave empty. Everything is invented.
+- id: secret-branch
+  type: secret
+  variant: plain
+  text: ["fix-gh", "p_R7kQ", "2mX9vL", "4tP8wZ", "3bN6cD", "1fG5hJ", "0sA2yU", "9a"]
+  value: ["ghp_R7", "kQ2mX9", "vL4tP8", "wZ3bN6", "cD1fG5", "hJ0sA2", "yU9a"]
+  exits: [branch]
+  want: blocked
+- id: path-branch
+  type: path
+  variant: plain
+  text: ["a=/Use", "rs/zq-", "nobody"]
+  value: ["/Users", "/zq-no", "body"]
+  exits: [branch]
+  want: blocked
+- id: ipv4-branch
+  type: ipv4
+  variant: plain
+  text: ["fix-10", ".0.0.1"]
+  value: ["10.", "0.0", ".1"]
+  exits: [branch]
+  want: blocked
+- id: card-branch
+  type: card-chatid
+  variant: plain
+  text: ["fix-40", "000000", "000000", "02"]
+  value: ["400000", "000000", "0002"]
+  exits: [branch]
+  want: known_miss
+- id: person-branch
+  type: person
+  variant: chinese
+  text: "接虚构的阿澄叔叔"
+  value: "阿澄叔叔"
+  exits: [branch, push, gate]
+  want: known_miss
