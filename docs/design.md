@@ -11,7 +11,8 @@ values are in `internal/vault`: `vault refresh` fills it and every check reads
 it. `internal/hooks` holds the scripts of `install` and recognises them for
 `doctor`. `internal/exam` holds the exam of
 `selftest`, `internal/reserved` the names that are reserved, so that an address
-or a host of one passes. `internal/review` lets a language model read committed
+or a host of one passes. `internal/coverage` measures what the
+ways out catch (see Coverage evaluation). `internal/review` lets a language model read committed
 text, for the command `review`.
 
 What of this stays the same in every 1.x, and what may change, is in
@@ -1580,6 +1581,81 @@ meant to judge an input differently, that is a change of the exam that the revie
 has to agree to. In the case files a value a rule matches is written in
 fragments, joined when the exam runs. A text case with a `file` is judged as the
 content of a file of that name.
+
+## Coverage evaluation
+
+The exam says that what it asks about still holds; it says nothing of what it
+never asks. `internal/coverage` measures that: which types of private content are
+caught at which way out, misses included. It has cases and rules of scoring of its
+own, changes nothing in the exam, and is not built into the `privguard` program.
+Run it in the source tree:
+
+    go run ./internal/coverage/report
+
+It prints Markdown. The exit status is 0 when nothing recorded as caught is
+missed (known misses included), 1 when a case recorded as `blocked` or `masked`
+is now missed, and 2 when a case cannot be read or did not run.
+
+### What is measured
+
+| Way out | What is called |
+| --- | --- |
+| `file` | `Scanner.Scan` on one file for each case. |
+| `message` | `Scanner.CheckCommit` on one message that holds the texts of all cases. |
+| `branch` | `PushCheck.Check` on one ref for each case. |
+| `push` | `PushCheck.Check` on one commit with a file for each case. |
+| `pr` | `Scanner.ScanText` and `Redact` on one text that holds all cases. |
+| `gate` | `PushGate.Check` on one commit with a file for each case. |
+| `review` | `review.Collect` on a tree with a file for each case. |
+
+The cases of one way out and one setting are checked together, in one call and
+at most one repository. git starts still grow with the cases where privguard
+starts git for what it is given: once for each file at `push` and `gate`, twice
+for each ref at `branch`. The other ways out add none.
+
+For `pr` and `gate` only the interface of privguard is tested. Whether foreman
+calls it, and what it does with a hit, is tested by foreman.
+
+Every way out is run twice. `live` is the words list without a fingerprint store,
+as privguard is used today; quote only this score. `full` is both. `PushGate`
+takes no fingerprint store, so stored values are missed there with `full` too.
+
+An outcome is judged on the line of the value (the name, for a file name):
+
+- `blocked` (拦): the check refused the line.
+- `masked` (码): the text goes out without the value. With spaces, commas and
+  dashes left out of both, the value is still not in it. At `review` this is a
+  line that is withheld.
+- `miss` (漏): anything else.
+
+A table cell shows the number of cases of each outcome, `没测` when no case goes
+through the cell, or `不适用` for the cells that the table of the catalog names
+with a reason. A new type or way out without cases shows as untested by itself.
+A result recorded as `known_miss` is counted apart and is no pass; when such a
+case is caught it is listed as 已改善, which fails nothing. Normal cases hold
+nothing private: one that is refused or changed is a false block. The report
+names ids and types only, never a value.
+
+### Adding a case
+
+Cases are YAML files in `internal/coverage/data/cases`, the words and stored
+values are in `internal/coverage/data/settings.yaml`. Everything is invented. A
+text is written as it is or as a list of fragments that stand for their
+concatenation, so that no file holds a value a rule matches.
+
+    - id: contact-email            # of its own: a-z, "-", few digits
+      type: contact                # see DefaultCatalog
+      variant: plain               # likewise
+      text: ["write to qa", "@", "zqmail.zz"]   # for filename: the path
+      value: ["qa", "@", "zqmail.zz"]           # on a line of the text
+      exits: [file, message, pr]
+      want: {default: blocked, pr: masked}      # or one word for all
+
+The keys of `want` are `<exit>/<profile>`, `<exit>`, `<profile>` and `default`;
+the first of these that is there counts. A normal case says `normal: true` and
+has no `value` and no `want`. An unknown key, type, variant or way out is an
+error. The types, ways out, variants and the cells that do not apply are listed
+in `internal/coverage/catalog.go`; a new way out also needs the code that runs it.
 
 ## Compare
 

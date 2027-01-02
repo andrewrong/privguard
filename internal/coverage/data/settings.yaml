@@ -1,0 +1,5 @@
+# The invented settings privguard is run with: the words list of both settings
+# and the values of the fingerprint store of "full". Texts written as a list of
+# fragments stand for their concatenation.
+words: [["zq", "vx"]]
+vault: [["8642", "135.7"], ["7531", "9024"]]
