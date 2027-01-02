@@ -30,6 +30,7 @@ func kindHints() map[string]string {
 		"abs-path":        "an absolute path that starts with a user-home, volume or private-temp prefix. Use a relative path, a placeholder directory name, or build the path at run time (t.TempDir, an environment variable)." + allowNote,
 		"email":           "an email address that is not a noreply or reserved example address. Use a reserved example domain or a noreply address." + allowNote,
 		"ipv4":            "an IPv4 address other than loopback, 0.0.0.0 or a documentation range. Use loopback, a placeholder name, or a configuration value." + allowNote,
+		"ipv6":            "a global, unique local or link-local IPv6 address. Use ::1, an address of a documentation range (2001:db8::/32, 3fff::/20), or a configuration value." + allowNote,
 		"host-port":       "a host name followed by a port. Use a placeholder name or build the address at run time in the test." + allowNote,
 		"chat-id":         "a chat id shape (a minus sign, 100, then nine or more digits). Use a short fake id or inject the id at run time." + allowNote,
 		"phone":           "a phone number (a mainland China mobile number, or an international number starting with a plus sign). Use the documented fake number 138 0000 0000." + allowNote,

@@ -149,9 +149,40 @@ directory you give it and the `core.hooksPath` that was set before.
 | Rule | Content |
 | --- | --- |
 | P1 secrets | The embedded gitleaks rule set, private keys, credentials in URLs, password literals. |
-| P2 identity | Home and volume paths, email addresses, IPv4 and host:port, chat ids, phone numbers, bank card numbers, the words lists, real values of the vault. |
+| P2 identity | Home and volume paths, email addresses, IPv4, IPv6 and host:port, chat ids, phone numbers, bank card numbers, the words lists, real values of the vault. |
 | P3 files | File type allow list (see File types), size limits, binary content, forbidden kinds (keys, databases, archives, env files). |
 | P4 commit | Author, committer and tagger addresses must be noreply addresses. |
+
+### IPv6 addresses
+
+`ipv6` is an address of global unicast (`2000::/3`), a unique local one
+(`fc00::/7`) or a link-local one (`fe80::/10`), in any case, shortened or
+written in full, in brackets before a port, with a zone (`%en0`, which belongs
+to the match), with a prefix length, or before the punctuation of a sentence.
+The addresses of public DNS services are reported, as for IPv4. A candidate is a
+whole run of letters, digits, `_`, `.` and `:`, so no address is cut out of a
+longer word; a word with one colon in front of it (`ip:`) is a label and no part
+of it. `net/netip` decides what is an address, so scopes of code, style
+pseudo-elements, times, hardware addresses and hashes written with colons are
+none. Two decimal numbers alone in the brackets of an index (`rows[2000::3]`)
+are the start and step of a slice. Dotted IPv4-mapped addresses are outside the
+three ranges and are judged as IPv4, as before.
+
+These pass:
+
+- every address outside the three ranges, loopback `::1` and the unspecified `::`
+  among them;
+- the documentation ranges `2001:db8::/32` (RFC 3849) and `3fff::/20`
+  (RFC 9637). The second one passes this rule only: for the host of a URL with a
+  password it is not a reserved address;
+- exactly three single addresses, never their neighbours: `fe80::1`, which the
+  loopback interface of every macOS machine carries, and `fd00::5` and
+  `2001:db9::1:1`, two made-up values of this repository's own tests that were
+  published in its history before this rule. CI scans the whole history, so they
+  would refuse it for ever;
+- a network: a prefix length of 32 or less with no host bit set (`2000::/3`). A
+  longer prefix is reported, because a /48, /56 or /64 usually stands for one
+  household or one machine.
 
 ### File types
 
