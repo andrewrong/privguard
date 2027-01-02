@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/andrewrong/privguard/internal/review"
 )
 
 // reviewConfig is the table [review] of config.toml.
@@ -23,7 +25,9 @@ func (c reviewConfig) timeout() time.Duration {
 	return time.Duration(valueOr(c.TimeoutSeconds, 300)) * time.Second
 }
 
-func (c reviewConfig) maxPromptBytes() int { return int(valueOr(c.MaxPromptBytes, 200_000)) }
+func (c reviewConfig) maxPromptBytes() int {
+	return int(valueOr(c.MaxPromptBytes, review.DefaultMaxPromptBytes))
+}
 
 func (c reviewConfig) maxCalls() int { return int(valueOr(c.MaxCalls, 10)) }
 

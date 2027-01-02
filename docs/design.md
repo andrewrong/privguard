@@ -1641,6 +1641,52 @@ case is caught it is listed as 已改善, which fails nothing. Normal cases hold
 nothing private: one that is refused or changed is a false block. The report
 names ids and types only, never a value.
 
+### Model paper
+
+No rule knows a holding, an amount or family health; only the model of the daily
+review can. The model paper asks it the cases of this evaluation. It is run by
+hand only, never by a test, a hook or a timer:
+
+    go run ./internal/coverage/report model -- command [argument...]
+
+**It sends the invented cases of this repository to the command given**, which may
+pass them to a service that costs money. The command has to be given: none is a
+default, and the config directory of privguard is not read. Without one, nothing
+is started. As the command of `[review]` it is run without a shell, in an empty
+temporary directory, with the environment of privguard except `PRIVGUARD_HOME`
+(a program given by a relative path is meant from where the run began), and gets
+the prompt on its standard input. One call may take 5 minutes. The answer has the
+form the review asks for.
+
+The prompt, the batches (of the default `max_prompt_bytes`) and the reading of the
+answer are those of the review: the evaluation calls `review.ReadPassages`, which
+has no copy of them. What is sent:
+
+- the cases that go through `review` and whose value the review sends with the
+  `live` setting; a case whose value a rule withholds is not asked about at all;
+- all normal content the review would read: the normal cases of that way out and
+  the samples that are files or commit messages (branch names and paths are not).
+  Lines a rule matches are `[withheld]`, as in a review, and are not counted.
+
+There is no repository: each file or message is a block of its own with a commit
+of zeros and no context. Nothing else can be a source of cases. Each batch is
+asked once, without the second tries of the review.
+
+The report gives the date, a short hash of the fixed instructions (to tell runs
+with another prompt apart) and the number of batches; by type and by variant the
+cases sent, caught, missed, without result, and the ids of the missed ones; and
+the lines of normal content sent, answered, named by the model (false alarms) and
+without result. A case is caught when the model names a line of its value (the
+one line of the file, for a file name), whatever the code. The report holds no
+text of a case, no answer and nothing of the command.
+
+A batch with no answer, over its time or with an answer that cannot be used (also
+one with a single bad finding) is listed as 没有结果: its cases are not missed and
+its lines are not free of false alarms. The exit status is then 2, and 2 also
+when nothing can be run; else it is 0, whatever the score, since a low score is
+no failure of the program. `go run` itself ends with 1 then and prints
+`exit status 2`.
+
 ### What is not caught
 
 The report is what counts; this is its outline when it was written:
