@@ -44,6 +44,7 @@ func builtinRules() []rule {
 			keep: func(l string, s, e int) bool { return notPlaceholderEmail(l, s, e) && !forgeSSH(l, s, e) }},
 		{rule: RuleIdentity, kind: "ipv4", re: regexp.MustCompile(
 			`(?:^|[^\w.])(` + ipv4 + `(?::\d{1,5})?)(?:$|[^\w])`), pre: hasDigitDotDigit, keep: validIPv4, mask: lookalike.MaskBrowserVersions, span: ipv4Span},
+		ipv6Rule(),
 		{rule: RuleIdentity, kind: "host-port", re: regexp.MustCompile(
 			`(?:^|[^\w.-])((?:localhost|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}):\d{2,5})\b`),
 			pre: hasColonDigits, keep: func(l string, s, e int) bool {

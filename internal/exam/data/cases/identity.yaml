@@ -84,6 +84,35 @@
     - {rule: P2, kind: ipv4, file: stdin, line: 12}
     - {rule: P2, kind: ipv4, file: stdin, line: 13}
     - {rule: P2, kind: ipv4, file: stdin, line: 14}
+# IPv6: global, unique local and link-local addresses name real machines.
+- id: ipv6-hit
+  op: text
+  lines:
+    - ["server 2001:2:", ":a1 answers"]
+    - ["ip:FDFF:FFFF:", "FFFF::1."]
+    - ["http://[fe80:", ":aaaa:bbbb%en0]:8080/x"]
+    - ["host 2001:0002:0000:0000:", "0000:0000:0000:00a1"]
+    - ["route 2001:2:0:1:", ":/64"]
+  redacted:
+    - "server [redacted:ipv6] answers"
+    - "ip:[redacted:ipv6]."
+    - "http://[[redacted:ipv6]]:8080/x"
+    - "host [redacted:ipv6]"
+    - "route [redacted:ipv6]/64"
+  want:
+    - {rule: P2, kind: ipv6, file: stdin, line: 1}
+    - {rule: P2, kind: ipv6, file: stdin, line: 2}
+    - {rule: P2, kind: ipv6, file: stdin, line: 3}
+    - {rule: P2, kind: ipv6, file: stdin, line: 4}
+    - {rule: P2, kind: ipv6, file: stdin, line: 5}
+- id: ipv6-pass
+  op: text
+  lines:
+    - "[::1]:8080 and [::]:80, 2001:db8::1, 3fff::1"
+    - "fe80::1%lo0 fd00::5 2001:db9::1:1"
+    - "allow 2000::/3, fc00::/7, fe80::/10 and 2001:2::/32"
+    - "Foo::add(); a::after; use crate::db::add; x[::2] rows[2000::3]"
+    - "12:34:56 00:1a:2b:3c:4d:5e ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89"
 - id: host-port-hit
   op: text
   lines: [["connect db.zqhost", ".zz:5432"]]

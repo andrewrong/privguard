@@ -110,13 +110,17 @@ func concatenates(s string) bool {
 // networkRange reports whether after, the text following the address host,
 // makes it a network in CIDR form: a prefix length of /24 or shorter with all
 // host bits zero. A host address with a "/N" suffix is not one.
-func networkRange(host, after string) bool {
+func networkRange(host, after string) bool { return wideNetwork(host, after, 24) }
+
+// wideNetwork reports that after makes host a network of at most most bits,
+// with no bit of a host set.
+func wideNetwork(host, after string, most int) bool {
 	m := prefixLenRE.FindStringSubmatch(after)
 	if m == nil {
 		return false
 	}
 	p, err := netip.ParsePrefix(host + "/" + m[1])
-	return err == nil && p.Bits() <= 24 && p.Masked() == p
+	return err == nil && p.Bits() <= most && p.Masked() == p
 }
 
 // prefixLenRE is "/N" with nothing that would make it part of a URL path.
