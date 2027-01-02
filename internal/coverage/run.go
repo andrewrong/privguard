@@ -24,7 +24,10 @@ type Item struct {
 }
 
 // Results are the outcomes of a run.
-type Results struct{ Items []Item }
+type Results struct {
+	Items   []Item
+	Samples []Sampled
+}
 
 // verdict is what a way out did with one case.
 type verdict struct {
@@ -86,6 +89,9 @@ func (s Set) Run(ctx context.Context, checks Checks) (Results, error) {
 				out.Items = append(out.Items, s.runExit(ctx, e, p, exit.ID, cases)...)
 			}
 		}
+		for _, sample := range s.Samples {
+			out.Samples = append(out.Samples, s.runSample(ctx, e, p, sample))
+		}
 	}
 	return out, ctx.Err()
 }
@@ -134,6 +140,9 @@ func (s Set) scrub(text string) string {
 	hidden := append(slices.Clone(s.words), s.vault...)
 	for _, c := range s.Cases {
 		hidden = append(hidden, string(c.Value), string(c.Text))
+	}
+	for _, sample := range s.Samples {
+		hidden = append(hidden, sample.lines()...)
 	}
 	slices.SortFunc(hidden, func(a, b string) int { return len(b) - len(a) })
 	for _, v := range hidden {

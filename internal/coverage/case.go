@@ -47,6 +47,9 @@ type Case struct {
 	// Text holds the value; for the type "filename" it is the path of a file.
 	Text  exam.Str `yaml:"text"`
 	Value exam.Str `yaml:"value"`
+	// File is the name of the file the text is put in, "case.txt" when there is
+	// none: some rules read only files of some names.
+	File string `yaml:"file"`
 	// Normal: the text holds nothing private and must pass. Such a case has no
 	// value and nothing recorded.
 	Normal bool     `yaml:"normal"`
@@ -76,13 +79,24 @@ func (w wants) at(exit, profile string) Want {
 	return ""
 }
 
-// lines are the numbers, from 0, of the lines of the text that hold the value;
-// for a normal case all of them.
+// lines are the numbers, from 0, of the lines of the text that hold the value:
+// where no line holds it alone, those of the first fewest lines in a row that
+// hold it together. For a normal case they are all of them.
 func (c Case) lines() []int {
+	all := strings.Split(string(c.Text), "\n")
 	var out []int
-	for i, line := range strings.Split(string(c.Text), "\n") {
+	for i, line := range all {
 		if c.Normal || holds(line, string(c.Value)) {
 			out = append(out, i)
+		}
+	}
+	for n := 2; len(out) == 0 && n <= len(all); n++ {
+		for i := 0; len(out) == 0 && i+n <= len(all); i++ {
+			if holds(strings.Join(all[i:i+n], "\n"), string(c.Value)) {
+				for j := i; j < i+n; j++ {
+					out = append(out, j)
+				}
+			}
 		}
 	}
 	return out
@@ -92,6 +106,7 @@ func (c Case) lines() []int {
 type Set struct {
 	Catalog Catalog
 	Cases   []Case
+	Samples []Sample
 	words   []string
 	vault   []string
 }
@@ -115,6 +130,9 @@ func Load(fsys fs.FS, cat Catalog) (Set, error) {
 	}
 	names, err := fs.Glob(fsys, "cases/*.yaml")
 	if err != nil {
+		return set, err
+	}
+	if set.Samples, err = loadSamples(fsys); err != nil {
 		return set, err
 	}
 	seen := map[string]bool{}
@@ -154,6 +172,10 @@ func (cat Catalog) check(c Case) error {
 		return errors.New("its type is not in the list")
 	case !listed(cat.Variants, c.Variant):
 		return errors.New("its variant is not in the list")
+	case !c.Normal && cat.Untested[c.Type] != "":
+		return errors.New("its type is not tested")
+	case strings.ContainsAny(c.File, `/\`) || c.File != "" && c.Type == typeFileName:
+		return errors.New("its file is no name of a file, or its text already is one")
 	case len(c.Exits) == 0:
 		return errors.New("it goes through no exit")
 	case c.Normal && (c.Value != "" || len(c.Want) > 0):

@@ -17,6 +17,7 @@ func Write(w io.Writer, cat Catalog, r Results) error {
 	for _, p := range profiles {
 		writeProfile(&b, cat, r.of(p), p)
 	}
+	writeSamples(&b, r)
 	writeTotals(&b, r)
 	writeUntested(&b, cat, r)
 	writeKnown(&b, cat, r)
@@ -125,6 +126,15 @@ func writeDiffering(b *strings.Builder, cat Catalog, r Results) {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("%s：%s，记录 %s，实际 %s", i.line(cat), how, i.Want, i.Got))
+	}
+	for _, s := range r.Samples {
+		name := fmt.Sprintf("[%s] %s %s", s.Profile, title(sampleKinds, s.Kind), s.Kind)
+		switch {
+		case s.Err != "":
+			lines = append(lines, name+"：没跑成："+s.Err)
+		case !slices.Equal(s.Blocked, s.Recorded):
+			lines = append(lines, fmt.Sprintf("%s：误拦的行变了，记录 %v，实际 %v", name, s.Recorded, s.Blocked))
+		}
 	}
 	list(b, "和记录不一致的题", lines)
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 )
 
 // The exit codes of the evaluation.
@@ -37,6 +38,9 @@ func Main(ctx context.Context, fsys fs.FS, checks Checks, stdout, stderr io.Writ
 // exitCode is the worst of what happened to the cases.
 func (r Results) exitCode() int {
 	code := exitClean
+	if slices.ContainsFunc(r.Samples, func(s Sampled) bool { return s.Err != "" }) {
+		return exitCannot
+	}
 	for _, i := range r.Items {
 		switch i.standing() {
 		case notRun:

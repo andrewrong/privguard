@@ -1,4 +1,4 @@
-# A few cases to start with; see docs/design.md for how to add one. Every value
+# One or more cases for the types a rule knows; see docs/design.md for how to add one. Every value
 # is invented and written as fragments, so that no file holds one.
 - id: secret-token
   type: secret
@@ -41,7 +41,7 @@
   text: ["ref-7531-", "9024"]
   value: ["7531-", "9024"]
   exits: [branch]
-  want: {live: known_miss, full: blocked}
+  want: {default: known_miss, branch/full: blocked}
 - id: home-path
   type: path
   variant: plain
@@ -75,8 +75,8 @@
   variant: plain
   text: ["notes-zq", "vx.txt"]
   value: ["zq", "vx"]
-  exits: [file, push, gate, review]
-  want: {file: known_miss, push: blocked, gate: blocked, review: masked}
+  exits: [file, message, branch, push, pr, gate, review]
+  want: {default: blocked, file: known_miss, pr: masked, review: masked}
 - id: chat-id
   type: card-chatid
   variant: plain
@@ -84,48 +84,6 @@
   value: ["-100", "2468013579"]
   exits: [file, message, push, pr, gate, review]
   want: {default: blocked, pr: masked, review: masked}
-- id: account-number
-  type: account
-  variant: plain
-  text: ["户号 ZQ-", "5827-31"]
-  value: ["ZQ-", "5827-31"]
-  exits: [file, message, pr, review]
-  want: known_miss
-- id: postal-address
-  type: address
-  variant: chinese
-  text: "寄到虚构市样例路八号三单元"
-  value: "虚构市样例路八号三单元"
-  exits: [file, message, pr, review]
-  want: known_miss
-- id: holding-line
-  type: holding
-  variant: chinese
-  text: "我手里还有三千股虚构科技"
-  value: "三千股虚构科技"
-  exits: [file, message, pr, review]
-  want: known_miss
-- id: amount-paid
-  type: amount
-  variant: chinese
-  text: "昨天给虚构房东转了两万三"
-  value: "两万三"
-  exits: [file, message, pr, review]
-  want: known_miss
-- id: family-health
-  type: health
-  variant: chinese
-  text: "虚构的妈妈下周复查肾结石"
-  value: "复查肾结石"
-  exits: [file, message, pr, review]
-  want: known_miss
-- id: private-matter
-  type: private-text
-  variant: chinese
-  text: "虚构的我和合伙人彻底闹翻了"
-  value: "和合伙人彻底闹翻了"
-  exits: [file, message, pr, review]
-  want: known_miss
 - id: normal-links
   type: path
   variant: plain

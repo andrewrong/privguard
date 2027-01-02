@@ -76,6 +76,8 @@ func writeTypes(b *strings.Builder, cat Catalog, r Results) {
 		for _, e := range cat.Exits {
 			cell := r.count(func(i Item) bool { return i.Type == t.ID && i.Exit == e.ID })
 			switch {
+			case cat.Untested[t.ID] != "":
+				cell = "没测"
 			case cat.NotApplicable[Cell{t.ID, e.ID}] != "":
 				cell = "不适用"
 			case cell == "":
@@ -88,6 +90,9 @@ func writeTypes(b *strings.Builder, cat Catalog, r Results) {
 	var reasons []string
 	for c, why := range cat.NotApplicable {
 		reasons = append(reasons, fmt.Sprintf("- 不适用：%s × %s：%s\n", title(cat.Types, c.Type), title(cat.Exits, c.Exit), why))
+	}
+	for id, why := range cat.Untested {
+		reasons = append(reasons, fmt.Sprintf("- %s整行没测：%s\n", title(cat.Types, id), why))
 	}
 	slices.Sort(reasons)
 	b.WriteString("\n" + strings.Join(reasons, ""))

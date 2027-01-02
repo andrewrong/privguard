@@ -62,15 +62,15 @@ func TestCoverageGitStarts(t *testing.T) {
 }
 
 // Branch, push, gate and review cases share one repository for each way out and
-// setting. privguard itself still starts git for what it is given, whether the
-// cases are merged or not: once for each file of a pushed or gated commit
-// (cat-file, commitdiff.go), twice for each ref of a push (cat-file -t,
-// push.go, and ls-tree of its tip), and for a review not at all. Anything above
-// that, such as a repository for each case, is a failure here.
+// setting. privguard itself still starts git for what it is given: once for each
+// ref of a push (cat-file -t, push.go), once for each file of a pushed or gated
+// commit (cat-file, commitdiff.go), of which cases of one file name are one, and
+// for a review not at all. Anything above that, such as a repository for each
+// case, is a failure here.
 func TestCoverageGitStartsRepoExits(t *testing.T) {
 	starts := countGit(t)
 	for exit, perCase := range map[string]int{
-		coverage.ExitBranch: 2, coverage.ExitPush: 1, coverage.ExitGate: 1, coverage.ExitReview: 0,
+		coverage.ExitBranch: 1, coverage.ExitPush: 0, coverage.ExitGate: 0, coverage.ExitReview: 0,
 	} {
 		count := func(n int) int {
 			var cases []string

@@ -39,7 +39,15 @@ func (c Case) file(i int) (name string, content []byte) {
 	if c.Type == typeFileName {
 		return caseDir(i) + string(c.Text), []byte("x\n")
 	}
-	return caseDir(i) + "case.txt", []byte(string(c.Text) + "\n")
+	return caseDir(i) + c.fileName(), []byte(string(c.Text) + "\n")
+}
+
+// fileName is the name of the file of a case whose text is its content.
+func (c Case) fileName() string {
+	if c.File != "" {
+		return c.File
+	}
+	return "case.txt"
 }
 
 // refused reports whether one of the findings of the case is about a line of
@@ -107,8 +115,7 @@ func runMessage(_ context.Context, e env, p profile, cases []Case) ([]verdict, e
 		return nil, err
 	}
 	text, starts := joined(cases)
-	found := e.checks.Message(sc, privguard.Commit{ID: "x", AuthorName: "coverage", AuthorEmail: noreply,
-		CommitterName: "coverage", CommitterEmail: noreply, Message: text})
+	found := e.checks.Message(sc, commitOf(text))
 	if err := located(found); err != nil {
 		return nil, err
 	}
@@ -117,6 +124,12 @@ func runMessage(_ context.Context, e env, p profile, cases []Case) ([]verdict, e
 		out[i] = verdict{refused: c.refused(within(found, starts[i], c)), sent: c.sent(strings.Split(string(c.Text), "\n"))}
 	}
 	return out, nil
+}
+
+// commitOf is a commit of the evaluation with the message text.
+func commitOf(text string) privguard.Commit {
+	return privguard.Commit{ID: "x", AuthorName: "coverage", AuthorEmail: noreply,
+		CommitterName: "coverage", CommitterEmail: noreply, Message: text}
 }
 
 // located is an error for a finding that is on no line: it cannot be told
@@ -144,9 +157,10 @@ func runPR(_ context.Context, e env, p profile, cases []Case) ([]verdict, error)
 	out := make([]verdict, len(cases))
 	for i, c := range cases {
 		own := strings.Split(string(c.Text), "\n")
-		sent := own // nothing was found: the text goes out as it is
-		if c.refused(within(found, starts[i], c)) {
-			sent = lines[starts[i] : starts[i]+len(own)]
+		sent := lines[starts[i] : starts[i]+len(own)]
+		// A normal case with no finding goes out as it is.
+		if c.Normal && !c.refused(within(found, starts[i], c)) {
+			sent = own
 		}
 		out[i] = verdict{sent: c.sent(sent)}
 	}

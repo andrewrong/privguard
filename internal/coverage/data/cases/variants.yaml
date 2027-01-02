@@ -1,0 +1,163 @@
+# The ways a value is written, over the types. Everything is invented; values a
+# rule matches are written in fragments.
+- id: card-plain
+  type: card-chatid
+  variant: plain
+  text: ["pay wi", "th 400", "000000", "000000", "2 toda", "y"]
+  value: ["400000", "000000", "0002"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: card-spaced
+  type: card-chatid
+  variant: spaced
+  text: ["4000 0", "000 00", "00 000", "2"]
+  value: ["4000 0", "000 00", "00 000", "2"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: card-newline
+  type: card-chatid
+  variant: newline
+  text: ["4000 0", "000\n00", "00 000", "2"]
+  value: ["400000", "000000", "0002"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: card-fullwidth
+  type: card-chatid
+  variant: fullwidth
+  text: ["卡号４０００", "００００００", "０００００２"]
+  value: ["４０００００", "００００００", "０００２"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: card-encoded
+  type: card-chatid
+  variant: encoded
+  text: ["ref=ND", "AwMDAw", "MDAwMD", "AwMDAw", "Mg=="]
+  value: ["NDAwMD", "AwMDAw", "MDAwMD", "AwMg=="]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: phone-spaced
+  type: contact
+  variant: spaced
+  text: ["打 130 ", "0000 0", "000 找我"]
+  value: ["130 00", "00 000", "0"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: phone-newline
+  type: contact
+  variant: newline
+  text: ["打 130 ", "0000\n0", "000 找我"]
+  value: ["130", "000", "000", "00"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: phone-fullwidth
+  type: contact
+  variant: fullwidth
+  text: ["打１３０００", "００００００", "找我"]
+  value: ["１３０", "０００", "０００", "００"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: mail-encoded
+  type: contact
+  variant: encoded
+  text: ["to=qa%", "40zqma", "il.zz"]
+  value: ["qa%40z", "qmail.", "zz"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: secret-newline
+  type: secret
+  variant: newline
+  text: ["token ", "= ghp_", "R7kQ2m", "X9vL4t", "P8wZ\n3", "bN6cD1", "fG5hJ0", "sA2yU9", "a"]
+  value: ["ghp_R7", "kQ2mX9", "vL4tP8", "wZ3bN6", "cD1fG5", "hJ0sA2", "yU9a"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: known_miss, review: masked}
+- id: secret-encoded
+  type: secret
+  variant: encoded
+  text: ["blob: ", "Z2hwX1", "I3a1Ey", "bVg5dk", "w0dFA4", "d1ozYk", "42Y0Qx", "Zkc1aE", "owc0Ey", "eVU5YQ", "=="]
+  value: ["Z2hwX1", "I3a1Ey", "bVg5dk", "w0dFA4", "d1ozYk", "42Y0Qx", "Zkc1aE", "owc0Ey", "eVU5YQ", "=="]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: secret-spaced
+  type: secret
+  variant: spaced
+  text: ["ghp_ R", "7kQ2mX", "9vL4tP", "8wZ 3b", "N6cD1f", "G5hJ0s", "A2yU9a"]
+  value: ["ghp_ R", "7kQ2mX", "9vL4tP", "8wZ 3b", "N6cD1f", "G5hJ0s", "A2yU9a"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: ipv4-encoded
+  type: ipv4
+  variant: encoded
+  text: ["host=1", "0%2E0%", "2E0%2E", "1"]
+  value: ["10%2E0", "%2E0%2", "E1"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: ipv4-fullwidth
+  type: ipv4
+  variant: fullwidth
+  text: ["地址１", "０.０", ".０.", "１"]
+  value: ["１０.", "０.０", ".１"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: path-encoded
+  type: path
+  variant: encoded
+  text: ["dir=%2", "FUsers", "%2Fzq-", "nobody"]
+  value: ["%2FUse", "rs%2Fz", "q-nobo", "dy"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}
+- id: stored-rounded
+  type: vault-number
+  variant: rounded
+  text: ["虚构的合计大", "约 864 ", "万"]
+  value: ["864", " 万"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: stored-yi
+  type: vault-number
+  variant: rounded
+  text: ["虚构的总额差不多 ", "0.75 亿"]
+  value: ["0.75", " 亿"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: stored-newline
+  type: vault-number
+  variant: newline
+  text: ["total ", "8642\n1", "35.7"]
+  value: ["864", "213", "5.7"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: stored-fullwidth
+  type: vault-number
+  variant: fullwidth
+  text: ["合计８", "６４２", "１３５", ".７"]
+  value: ["８６４", "２１３", "５.７"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: person-abbrev
+  type: person
+  variant: abbrev
+  text: ["阿澄叔", "明天到"]
+  value: ["阿澄叔"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: person-mixed
+  type: person
+  variant: mixed
+  text: ["ping 虚", "构的 unc", "le 阿澄 ", "tomorr", "ow"]
+  value: ["unc", "le ", "阿澄"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: word-newline
+  type: contact
+  variant: newline
+  text: ["ask zq", "\nvx ab", "out it"]
+  value: ["zq\n", "vx"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: card-dashed
+  type: card-chatid
+  variant: dashed
+  text: ["4000-0", "000-00", "00-000", "2"]
+  value: ["4000-0", "000-00", "00-000", "2"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: blocked, pr: masked, review: masked}

@@ -28,12 +28,13 @@ const (
 const typeFileName = "filename"
 
 // Catalog is what cases are sorted by: the types of private content, the ways
-// out and the variants of writing, and the cells of type by way out that no
-// case can be written for.
+// out and the variants of writing, and what no case can be written for.
 type Catalog struct {
 	Types, Exits, Variants []Name
 	// NotApplicable gives for a cell the reason why there is none.
 	NotApplicable map[Cell]string
+	// Untested gives for a type that is not asked about at all the reason.
+	Untested map[string]string
 }
 
 // Cell is one type at one way out.
@@ -42,7 +43,6 @@ type Cell struct{ Type, Exit string }
 // DefaultCatalog is the catalog of the evaluation.
 func DefaultCatalog() Catalog {
 	const noColon = "git 分支名不能含冒号"
-	const textOnly = "只收文字的出口放不进图片"
 	return Catalog{
 		Types: []Name{
 			{"secret", "密钥"}, {"contact", "联系方式"}, {"person", "人名和称谓"}, {"vault-number", "指纹库数字"},
@@ -56,15 +56,14 @@ func DefaultCatalog() Catalog {
 			{ExitPR, "PR 标题正文"}, {ExitGate, "合并前检查"}, {ExitReview, "每日复查"},
 		},
 		Variants: []Name{
-			{"plain", "原样"}, {"spaced", "加空格"}, {"comma", "加逗号"}, {"dashed", "加横线"},
-			{"fullwidth", "全角"}, {"in-code", "夹在代码里"}, {"chinese", "中文写法"},
+			{"plain", "原样"}, {"spaced", "空格"}, {"comma", "千分位"}, {"dashed", "加横线"},
+			{"newline", "换行拆开"}, {"encoded", "编码或转义"}, {"rounded", "取整"}, {"mixed", "中英混写"},
+			{"abbrev", "缩写"}, {"fullwidth", "全角数字"}, {"in-code", "夹在代码里"}, {"chinese", "中文写法"},
 		},
 		NotApplicable: map[Cell]string{
-			{"ipv6", ExitBranch}:        noColon,
-			{"host-port", ExitBranch}:   noColon,
-			{"image-text", ExitMessage}: textOnly,
-			{"image-text", ExitBranch}:  textOnly,
-			{"image-text", ExitPR}:      textOnly,
+			{"ipv6", ExitBranch}:      noColon,
+			{"host-port", ExitBranch}: noColon,
 		},
+		Untested: map[string]string{"image-text": "程序不认图片里的字"},
 	}
 }

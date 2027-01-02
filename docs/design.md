@@ -1603,15 +1603,17 @@ is now missed, and 2 when a case cannot be read or did not run.
 | `file` | `Scanner.Scan` on one file for each case. |
 | `message` | `Scanner.CheckCommit` on one message that holds the texts of all cases. |
 | `branch` | `PushCheck.Check` on one ref for each case. |
-| `push` | `PushCheck.Check` on one commit with a file for each case. |
+| `push` | `PushCheck.Check` on one commit with the cases in files. |
 | `pr` | `Scanner.ScanText` and `Redact` on one text that holds all cases. |
-| `gate` | `PushGate.Check` on one commit with a file for each case. |
+| `gate` | `PushGate.Check` on one commit with the cases in files. |
 | `review` | `review.Collect` on a tree with a file for each case. |
 
 The cases of one way out and one setting are checked together, in one call and
-at most one repository. git starts still grow with the cases where privguard
-starts git for what it is given: once for each file at `push` and `gate`, twice
-for each ref at `branch`. The other ways out add none.
+at most one repository. At `push` and `gate` the cases of one file name are in
+one file, an empty line between them. git starts still grow with the cases where
+privguard starts git for what it is given: once for each ref at `branch`, and
+once for each file at `push` and `gate`, where only a new file name adds one.
+The whole evaluation starts git at most 150 times, which a test holds.
 
 For `pr` and `gate` only the interface of privguard is tested. Whether foreman
 calls it, and what it does with a hit, is tested by foreman.
@@ -1631,10 +1633,44 @@ An outcome is judged on the line of the value (the name, for a file name):
 A table cell shows the number of cases of each outcome, `没测` when no case goes
 through the cell, or `不适用` for the cells that the table of the catalog names
 with a reason. A new type or way out without cases shows as untested by itself.
+Every other cell of type by way out has at least one case, which a test holds.
+Text in images has none: privguard reads no text in images, so the whole row is
+`没测`.
 A result recorded as `known_miss` is counted apart and is no pass; when such a
 case is caught it is listed as 已改善, which fails nothing. Normal cases hold
 nothing private: one that is refused or changed is a false block. The report
 names ids and types only, never a value.
+
+### What is not caught
+
+The report is what counts; this is its outline when it was written:
+
+- no rule knows a person's name or title, an account number, a postal address, a
+  holding, an amount or a transaction, family and health, or private matters
+  written in words, in any of the forms tried (a field of a JSON sample, a row
+  of a table, a bare number in a test, a code comment, a Chinese sentence, a
+  commit message);
+- text in images is not read;
+- a stored number is found with the fingerprint store only, never at `gate`,
+  and not when rounded, split over lines or written in full-width digits;
+- card numbers, phone numbers, secrets and addresses split over lines are
+  missed at most ways out, as are full-width digits and several encodings;
+- a private key written on one line around a short body, a password of digits
+  without quotes, and the body of a key without its first line (but for the
+  redaction of a pull request text).
+
+### Normal content
+
+The files of `internal/coverage/data/normal` hold invented everyday content, one
+kind each: code, test data, English documentation, configuration, commit
+messages, Chinese notes, branch names and paths. Each goes through the check its
+content takes (a file, a commit message, a push of branches; a path by the text
+rules, as a push judges a name), with both settings. The report gives for each
+kind the number of lines that are not empty and of lines that are blocked. These
+are invented samples: the numbers are no rate of false blocks. The blocked lines
+are recorded in `blocked`, by number; a difference is listed with the
+differences from the record. A blocked line stays as it is, written in
+fragments.
 
 ### Adding a case
 
@@ -1651,7 +1687,9 @@ concatenation, so that no file holds a value a rule matches.
       exits: [file, message, pr]
       want: {default: blocked, pr: masked}      # or one word for all
 
-The keys of `want` are `<exit>/<profile>`, `<exit>`, `<profile>` and `default`;
+`file` names the file a text is put in (default `case.txt`), for rules that read
+only files of some names. A value may go over several lines of the text. The
+keys of `want` are `<exit>/<profile>`, `<exit>`, `<profile>` and `default`;
 the first of these that is there counts. A normal case says `normal: true` and
 has no `value` and no `want`. An unknown key, type, variant or way out is an
 error. The types, ways out, variants and the cells that do not apply are listed

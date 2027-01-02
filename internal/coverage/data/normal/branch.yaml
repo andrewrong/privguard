@@ -1,0 +1,12 @@
+# Invented everyday content of the kind branch; see docs/design.md.
+kind: branch
+blocked: []
+lines:
+  - "main"
+  - "release/2.14"
+  - "feat/bulk-discount"
+  - "fix/order-404"
+  - "chore/go-1.24.2"
+  - "docs/timezone-europe-berlin"
+  - "dependabot/go_modules/example.com/lib/v5-5.7.1"
+  - "hotfix/2026-03-14"

@@ -1,0 +1,24 @@
+# Three misses the fixed exam of selftest records as passing; the exam stays as
+# it is. Everything is invented.
+- id: key-one-line
+  type: secret
+  variant: plain
+  text: ["-----B", "EGIN P", "RIVATE", " KEY--", "---zqb", "ody---", "--END ", "PRIVAT", "E KEY-", "----"]
+  value: ["zqb", "ody"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: password-numeric
+  type: secret
+  variant: plain
+  file: app.yaml
+  text: ["passwo", "rd: 80", "808080"]
+  value: ["808", "080", "80"]
+  exits: [file, message, push, pr, gate, review]
+  want: known_miss
+- id: key-body-only
+  type: secret
+  variant: newline
+  text: ["Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9x\n-", "----EN", "D PRIV", "ATE KE", "Y-----"]
+  value: ["Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9xZq", "9xZq9x", "Zq9x"]
+  exits: [file, message, push, pr, gate, review]
+  want: {default: known_miss, pr: masked}

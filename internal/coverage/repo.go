@@ -3,6 +3,7 @@ package coverage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,7 +13,7 @@ import (
 )
 
 // repo is a repository of two commits: an empty one, and one that adds the
-// files.
+// files. A remote has the first.
 type repo struct{ dir, base, head string }
 
 // makeRepo makes a repository in a new directory below root. It has no working
@@ -28,30 +29,41 @@ func makeRepo(ctx context.Context, root string, files []Document) (repo, error) 
 	}
 	var stream bytes.Buffer
 	data := func(content string) { fmt.Fprintf(&stream, "data %d\n%s\n", len(content), content) }
-	commit := func() {
+	commit := func(mark int) {
 		// 2000-01-01T00:00:00Z
-		fmt.Fprintf(&stream, "commit refs/heads/main\ncommitter coverage <%s> 946684800 +0000\n", noreply)
+		fmt.Fprintf(&stream, "commit refs/heads/main\nmark :%d\ncommitter coverage <%s> 946684800 +0000\n", mark, noreply)
 		data("coverage\n")
 	}
-	commit()
-	commit()
+	commit(1)
+	// With no remote-tracking ref a push reads the file types of every pushed
+	// ref, one start of git for each.
+	stream.WriteString("reset refs/remotes/origin/main\nfrom :1\n\n")
+	commit(2)
 	for _, f := range files {
 		// A quoted path: a name may hold what ends an unquoted one.
 		fmt.Fprintf(&stream, "M 100644 inline %s\n", quotePath(f.Name))
 		data(strings.Join(f.Lines, "\n") + "\n")
 	}
-	if _, err := git(ctx, dir, stream.Bytes(), "fast-import", "--quiet"); err != nil {
+	// The ids of the two commits come back with the import, not from another
+	// start of git.
+	marks := dir + "-marks"
+	if _, err := git(ctx, dir, stream.Bytes(), "fast-import", "--quiet", "--export-marks="+marks); err != nil {
 		return repo{}, err
 	}
-	out, err := git(ctx, dir, nil, "rev-parse", "HEAD~1", "HEAD")
+	raw, err := os.ReadFile(marks)
 	if err != nil {
 		return repo{}, err
 	}
-	ids := strings.Fields(out)
-	if len(ids) != 2 {
-		return repo{}, fmt.Errorf("git rev-parse: %d ids", len(ids))
+	ids := map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		mark, id, _ := strings.Cut(line, " ")
+		ids[mark] = id
 	}
-	return repo{dir: dir, base: ids[0], head: ids[1]}, nil
+	r := repo{dir: dir, base: ids[":1"], head: ids[":2"]}
+	if r.base == "" || r.head == "" {
+		return repo{}, errors.New("git fast-import: a commit has no id")
+	}
+	return r, nil
 }
 
 func quotePath(name string) string {

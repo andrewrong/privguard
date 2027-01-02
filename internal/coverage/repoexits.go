@@ -22,9 +22,43 @@ func documents(cases []Case) []Document {
 	return out
 }
 
+// sharedFiles are the files of the cases where git is started for each file:
+// the cases of one file name are in one file, an empty line between them, and a
+// case whose text is a name has a file of its own.
+type sharedFiles struct {
+	documents []Document
+	file      []int // the number of the file of each case
+	start     []int // the line of that file, from 0, where its text starts
+}
+
+func share(cases []Case) sharedFiles {
+	out := sharedFiles{file: make([]int, len(cases)), start: make([]int, len(cases))}
+	byName := map[string]int{}
+	for i, c := range cases {
+		n, ok := byName[c.fileName()]
+		if !ok || c.Type == typeFileName {
+			n = len(out.documents)
+			name, _ := c.file(n)
+			out.documents = append(out.documents, Document{Name: name})
+			if c.Type != typeFileName {
+				byName[c.fileName()] = n
+			}
+		}
+		d := &out.documents[n]
+		out.file[i], out.start[i] = n, len(d.Lines)
+		_, content := c.file(n)
+		d.Lines = append(d.Lines, strings.Split(strings.TrimSuffix(string(content), "\n"), "\n")...)
+		if c.Type != typeFileName {
+			d.Lines = append(d.Lines, "")
+		}
+	}
+	return out
+}
+
 // runPush pushes one commit with the files of the cases.
 func runPush(ctx context.Context, e env, p profile, cases []Case) ([]verdict, error) {
-	r, err := makeRepo(ctx, e.root, documents(cases))
+	files := share(cases)
+	r, err := makeRepo(ctx, e.root, files.documents)
 	if err != nil {
 		return nil, err
 	}
@@ -33,13 +67,14 @@ func runPush(ctx context.Context, e env, p profile, cases []Case) ([]verdict, er
 	if err != nil {
 		return nil, err
 	}
-	return fileVerdicts(cases, found)
+	return files.verdicts(cases, found)
 }
 
 // runGate asks the gate about the commit that adds the files of the cases. The
 // gate takes no fingerprint store: it is run as it is with either setting.
 func runGate(ctx context.Context, e env, p profile, cases []Case) ([]verdict, error) {
-	r, err := makeRepo(ctx, e.root, documents(cases))
+	files := share(cases)
+	r, err := makeRepo(ctx, e.root, files.documents)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +86,7 @@ func runGate(ctx context.Context, e env, p profile, cases []Case) ([]verdict, er
 	if err != nil {
 		return nil, err
 	}
-	return fileVerdicts(cases, found)
+	return files.verdicts(cases, found)
 }
 
 // runBranch pushes one commit under a ref for each case.
@@ -112,19 +147,23 @@ func caseOf(name, prefix string, cases int) (int, error) {
 	return i, nil
 }
 
-// fileVerdicts gives the findings about files to their cases.
-func fileVerdicts(cases []Case, found []privguard.Finding) ([]verdict, error) {
-	own := make([][]privguard.Finding, len(cases))
+// verdicts gives the findings about files to their cases.
+func (s sharedFiles) verdicts(cases []Case, found []privguard.Finding) ([]verdict, error) {
+	of := make([][]privguard.Finding, len(s.documents))
 	for _, f := range found {
-		i, err := caseOf(f.File, "", len(cases))
+		i, err := caseOf(f.File, "", len(s.documents))
 		if err != nil {
 			return nil, err
 		}
-		own[i] = append(own[i], f)
+		of[i] = append(of[i], f)
 	}
 	out := make([]verdict, len(cases))
 	for i, c := range cases {
-		out[i] = verdict{refused: c.refusedFile(own[i]), sent: c.sent(strings.Split(string(c.Text), "\n"))}
+		own := of[s.file[i]]
+		if c.Type != typeFileName {
+			own = within(own, s.start[i], c)
+		}
+		out[i] = verdict{refused: c.refusedFile(own), sent: c.sent(strings.Split(string(c.Text), "\n"))}
 	}
 	return out, nil
 }
